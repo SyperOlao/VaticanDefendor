@@ -21,7 +21,7 @@
 - API: `auth`, `game_backend`, `wallet`, `inventory`, `shop`, `rating`, `analytics`.
 - Workers: `game_rewards`, `game_rating_results`, `wallet_worker`, `inventory_worker`, `shop_worker`, `rating_worker`, `analytics_worker`.
 - PostgreSQL: семь отдельных БД сервисов и отдельная БД метаданных Superset.
-- RabbitMQ с management UI, ClickHouse, MinIO (S3), Superset и его Redis.
+- RabbitMQ с management UI, ClickHouse, Silo (S3, совместим с MinIO), Superset и его Redis.
 - Caddy gateway — единый Backend URL клиента.
 - Одноразовые миграции всех семи сервисов, создание схемы ClickHouse, инициализация S3 bucket и Superset.
 
@@ -61,13 +61,27 @@ Gateway направляет `/v1/auth/*` и `/v1/guests` в auth, wallet в wal
 
 ### Подключение Unity
 
-Команда создаёт корневой `.env` с текущим адресом gateway, если файла ещё нет. Адрес можно задать через `VD_BACKEND_URL`. В редакторе выберите **VaticanDefendor → Network → Play Local Online**. Unity перечитывает `.env` при каждом запуске онлайн-режима.
+В Editor запустите **VaticanDefendor → Network → Play Local Online**. Editor выбирает файл по переменной `VD_BACKEND_ENV`, переданной при запуске процесса, и перечитывает его при каждом входе в Play Mode.
 
-Адрес выбирается в таком порядке: `-vdBackendUrl`, `VD_BACKEND_URL` из окружения процесса, корневой `.env` в режиме **Play Local Online**, затем `NetworkDeployment`, если такой ресурс есть. Клиентская и серверная сборки получают параметры из окружения процесса. Для HTTP на loopback нужен `VD_INSECURE_LOCAL_BACKEND=true` или флаг `-vdInsecureLocalBackend`. Внешний gateway требует HTTPS и может запускаться через `compose.online.yaml`.
+| `VD_BACKEND_ENV` | Файл в корне проекта | Gateway |
+| --- | --- | --- |
+| `local` или переменная отсутствует | `.env` | `http://127.0.0.1:28087` |
+| `sacura` | `.env.sacura` | `https://sacura-test.duckdns.org` |
+
+`./backend/infra/up.sh` создаёт локальный `.env` при первом запуске. Для запуска Editor или сборки из терминала можно также передать параметры из нужного файла напрямую.
+
+```sh
+set -a
+. ./.env.sacura
+set +a
+# Запустите процесс Unity или клиентскую сборку из этой оболочки.
+```
+
+Приоритет адреса при запуске: `-vdBackendUrl`, затем `VD_BACKEND_URL` из окружения процесса, выбранный env-файл в Editor и ресурс `NetworkDeployment`. Для loopback HTTP требуется `VD_INSECURE_LOCAL_BACKEND=true` или `-vdInsecureLocalBackend`. DTLS-сертификат Sacura проверяется по публичному CA в `NetworkDeployment`; при запуске более ранней сборки с Sacura нужен PEM этого CA через `VD_DTLS_CA_FILE`.
 
 Для внешнего развёртывания предусмотрен отдельный [запуск Dedicated Server через Docker и DTLS](../unity_dedicated_server/README.md).
 
-MinIO хранит данные в постоянном томе. Инициализатор `shop_media_init` создаёт бакет `vatican-shop-media`, открывает публичное чтение для `shop/items/*` и `avatars/*`, загружает PNG из `media/avatars/`; анонимная запись/listing закрыты. Внутренний endpoint — `http://shop-s3:9000`, клиентский media URL по умолчанию строится из `VD_SHOP_S3_HOST_PORT` и `VD_SHOP_S3_BUCKET`; явный `VD_SHOP_MEDIA_BASE_URL` имеет приоритет.
+Silo хранит S3-данные в постоянном томе. Инициализатор `shop_media_init` создаёт бакет `vatican-shop-media`, открывает публичное чтение для `shop/items/*` и `avatars/*`, загружает PNG из `media/avatars/`; анонимная запись/listing закрыты. Внутренний endpoint — `http://shop-s3:9000`, клиентский media URL по умолчанию строится из `VD_SHOP_S3_HOST_PORT` и `VD_SHOP_S3_BUCKET`; явный `VD_SHOP_MEDIA_BASE_URL` имеет приоритет.
 
 Superset включает восемь тематических дашбордов и read-only доступ к ClickHouse. Подробности: [superset/README.ru.md](superset/README.ru.md), [PERFORMANCE.ru.md](../docs/infra/superset/PERFORMANCE.ru.md), [DEMO.ru.md](../docs/infra/superset/DEMO.ru.md).
 
@@ -129,3 +143,17 @@ docker compose logs -f inventory_worker
 Межсервисные транспорты по умолчанию: auth и чтения inventory/wallet — gRPC; команды wallet/inventory/rating — RabbitMQ. `wallet_commands` обрабатывает финансовые команды, `wallet_grpc` отдаёт их результаты внутри сети Compose. Никаких дополнительных процессов вручную поднимать не нужно. Аудит и причины выбора HTTP для контента/аналитики — `backend/docs/INTERSERVICE_AUDIT.ru.md`.
 
 Общий указатель API, авторизация и примеры первых запросов: [SWAGGER.ru.md](../docs/SWAGGER.ru.md).
+
+
+## Production на Sacura
+
+- Публичные API и медиа доступны по `https://sacura-test.duckdns.org`. Проверка готовности — `/health/ready`. Общий Caddy использует правила из `Caddyfile.sacura`. Dedicated Server доступен по DTLS на `7979/udp`. Служебные HTTP-порты и базы доступны через loopback сервера.
+- GitHub Actions запускает проверки на push и pull request, а после успешного прогона для `main` выкладывает проверенный SHA в окружение `production`. Повтор возможен через **Run workflow** для `main`. Для подключения используются секреты `SACURA_SSH_KEY` и `SACURA_SSH_HOST_KEY`. SSH-ключ запускает только `/usr/local/sbin/vatican-sacura-deploy` из `deploy-sacura.sh`.
+- Настройки и пароли Docker-бэкенда лежат на сервере в `/etc/vatican-defendor/backend.env`. Compose использует проект и тома `vatican-prod`. Скрипт проверяет миграции, состояние контейнеров, HTTPS readiness и загрузку аватара. Симлинк `/opt/vatican-defendor/current` указывает на последний проверенный релиз.
+- Linux-сборка Unity хранится в `/opt/vatican-defendor/dedicated`. Её обновляют отдельной сборкой из Unity 6000.6.6f1 по [инструкции Dedicated Server](../unity_dedicated_server/README.md). При обновлении контента публикуют новый ContentRelease и правила прогрессии, затем меняют закреплённый ID в `/etc/vatican-defendor/dedicated.env` и обновляют контейнер в свободном слоте.
+
+```sh
+cd /opt/vatican-defendor/dedicated
+docker compose --env-file /etc/vatican-defendor/dedicated.env -p vatican-dedicated-prod \
+  -f compose.yaml -f compose.sacura.yaml up -d --build
+```

@@ -54,7 +54,14 @@ namespace VaticanDefendor.Network
 #if UNITY_EDITOR
         public static NetworkLaunchArguments ParseEditorOnline(string[] args)
         {
-            string path = System.IO.Path.Combine(UnityEngine.Application.dataPath, "..", ".env");
+            string environment = Environment.GetEnvironmentVariable("VD_BACKEND_ENV");
+            string fileName = environment switch
+            {
+                null or "" or "local" => ".env",
+                "sacura" => ".env.sacura",
+                _ => throw new ArgumentException("VD_BACKEND_ENV must be 'local' or 'sacura'.")
+            };
+            string path = System.IO.Path.Combine(UnityEngine.Application.dataPath, "..", fileName);
             string fileUrl = null;
             string fileAllowHttp = null;
             if (System.IO.File.Exists(path))
@@ -88,6 +95,12 @@ namespace VaticanDefendor.Network
                         fileAllowHttp = value;
                     }
                 }
+            }
+
+            if (environment == "sacura" && string.IsNullOrWhiteSpace(fileUrl) &&
+                GetValue(args, "-vdBackendUrl") == null && Environment.GetEnvironmentVariable(BackendUrlVariable) == null)
+            {
+                throw new InvalidOperationException("Set VD_BACKEND_URL in the project's .env.sacura.");
             }
 
             return Parse(args, true, fileUrl, fileAllowHttp);

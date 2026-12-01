@@ -90,8 +90,8 @@ def compose_config():
     return json.loads(compose("config", "--format", "json", capture=True))
 
 
-def verify(config, *, require_initializers=False):
-    ids = compose("ps", "--all", "--quiet", capture=True).split()
+def verify(config, *, require_initializers=False, compose_runner=compose):
+    ids = compose_runner("ps", "--all", "--quiet", capture=True).split()
     if not ids:
         raise RuntimeError("No stack containers found")
     containers = json.loads(subprocess.check_output(["docker", "inspect", *ids], text=True))
@@ -157,15 +157,16 @@ def up(backend_only):
     if not backend_only:
         dedicated.seed_local_rules(compose, config, release)
         dedicated.start(compose, config, slot, release, protocol, binary)
-        path = dedicated.ROOT / ".env"
-        gateway_port = config["services"]["gateway"]["ports"][0]["published"]
-        try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        except FileExistsError:
-            pass
-        else:
-            with os.fdopen(fd, "w") as stream:
-                stream.write(f"VD_BACKEND_URL=http://127.0.0.1:{gateway_port}\nVD_INSECURE_LOCAL_BACKEND=true\n")
+
+    path = dedicated.ROOT / ".env"
+    gateway_port = config["services"]["gateway"]["ports"][0]["published"]
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        pass
+    else:
+        with os.fdopen(fd, "w") as stream:
+            stream.write(f"VD_BACKEND_URL=http://127.0.0.1:{gateway_port}\nVD_INSECURE_LOCAL_BACKEND=true\n")
 
 
 def main():

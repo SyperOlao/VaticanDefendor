@@ -1,0 +1,13 @@
+services:
+  gateway:
+    networks:
+      data_net:
+      auth_net:
+      sacura_edge:
+        aliases:
+          - vatican-prod-gateway
+
+networks:
+  sacura_edge:
+    external: true
+    name: sacura-staging_edge

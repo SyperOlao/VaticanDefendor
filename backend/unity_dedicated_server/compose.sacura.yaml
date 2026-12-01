@@ -1,0 +1,8 @@
+services:
+  unity_server:
+    image: vatican-dedicated-server:production
+    network_mode: host
+    ports: !reset []
+    environment:
+      VD_INSECURE_LOCAL_BACKEND: "true"
+    restart: unless-stopped
