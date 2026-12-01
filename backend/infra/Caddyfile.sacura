@@ -8,3 +8,12 @@ handle / {
 handle @vatican {
     reverse_proxy vatican-prod-gateway:8080
 }
+
+@supersetEntry path /analytics /analytics/ /superset /superset/
+handle @supersetEntry {
+    redir /analytics/superset/dashboard/vatican-runs/ 302
+}
+
+handle /analytics/* {
+    reverse_proxy vatican-prod-superset:8088
+}

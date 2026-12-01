@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from bootstrap import provision_superset
+from bootstrap import dashboard_url, provision_superset
 from player_catalog import PLAYER_DATASET, COLUMN_LABELS, activity_sql, board
 from presentation import identity
 from production_presentation import DESCRIPTION_CSS
@@ -47,7 +47,7 @@ def provision_player_dashboard(admin, target, reader, *, demo=False, reference_a
                 continue
             positions=json.loads(dashboard.position_json)
             intro=positions.get('MARKDOWN-INTRO',{}).get('meta',{})
-            link=f'[Игрок](/superset/dashboard/{spec.slug}/)'
+            link=f'[Игрок]({dashboard_url(app, spec.slug)})'
             if intro.get('code'):
                 text=intro['code'].replace(' · '+link,'')
                 parts=text.split('\n\n')
@@ -56,7 +56,7 @@ def provision_player_dashboard(admin, target, reader, *, demo=False, reference_a
                 intro['code']='\n\n'.join(parts)
                 dashboard.position_json=json.dumps(positions,ensure_ascii=False)
         db.session.commit()
-    print('Player dashboard ready: /superset/dashboard/'+spec.slug+'/',flush=True)
+    print('Player dashboard ready: ' + dashboard_url(app, spec.slug), flush=True)
     return app
 
 

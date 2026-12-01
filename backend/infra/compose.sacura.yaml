@@ -7,6 +7,22 @@ services:
         aliases:
           - vatican-prod-gateway
 
+  superset_init:
+    environment:
+      SUPERSET_APP_ROOT: /analytics
+
+  superset:
+    environment:
+      SUPERSET_APP_ROOT: /analytics
+      VD_SUPERSET_BEHIND_HTTPS_PROXY: "true"
+    networks:
+      data_net:
+      sacura_edge:
+        aliases:
+          - vatican-prod-superset
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/analytics/health', timeout=3)"]
+
 networks:
   sacura_edge:
     external: true

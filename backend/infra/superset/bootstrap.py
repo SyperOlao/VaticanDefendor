@@ -46,6 +46,11 @@ def attribute_owner(model, owner):
     model.changed_by_fk = owner.id
 
 
+def dashboard_url(app, slug):
+    prefix = app.config['APPLICATION_ROOT'].rstrip('/')
+    return f'{prefix}/superset/dashboard/{slug}/'
+
+
 def provision_superset(target, reader, *, boards=None, namespace='', period=None, title_prefix='', plain_legends=False,
                        calculated_columns=None, metric_labels=None, column_labels=None, chart_title_prefix=None,
                        label_colors=None, dashboard_css=None, dataset_specs=None, navigation_boards=None,
@@ -194,7 +199,8 @@ def provision_superset(target, reader, *, boards=None, namespace='', period=None
                     chart.query_context = json.dumps(context, ensure_ascii=False)
                     charts[spec.key] = chart
         db.session.flush()
-        links = [f'[{board.title.split(" · ")[-1]}](/superset/dashboard/{board.slug}/)' for board in (navigation_boards or boards)]
+        links = [f'[{board.title.split(" · ")[-1]}]({dashboard_url(app, board.slug)})'
+                 for board in (navigation_boards or boards)]
         navigation = ' · '.join(links[:6]) + '\n\n' + ' · '.join(links[6:])
         for spec in boards:
             board = db.session.query(Dashboard).filter_by(uuid=object_identity('dashboard', spec.slug)).one_or_none()
@@ -220,7 +226,7 @@ def provision_superset(target, reader, *, boards=None, namespace='', period=None
         db.session.commit()
         print(f'Provisioned {len(dataset_specs)} datasets, {len(charts)} charts and {len(boards)} dashboards')
         for board in boards:
-            print('/superset/dashboard/' + board.slug + '/')
+            print(dashboard_url(app, board.slug))
     return app
 
 

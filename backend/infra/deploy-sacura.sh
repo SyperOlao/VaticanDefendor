@@ -69,5 +69,7 @@ curl --fail --silent --show-error --retry 5 --max-time 10 "$url/health/ready"
 printf '\n'
 curl --fail --silent --show-error --retry 5 --max-time 10 \
     --output /dev/null "$url/media/vatican-shop-media/avatars/knight-v1.png"
+curl --fail --silent --show-error --retry 5 --max-time 10 \
+    --output /dev/null "$url/analytics/health"
 ln -sfnT "$release" "$root/current"
 echo "Deployed $revision to $url"

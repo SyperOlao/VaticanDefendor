@@ -149,6 +149,7 @@ docker compose logs -f inventory_worker
 
 - Публичные API и медиа доступны по `https://sacura-test.duckdns.org`. Проверка готовности — `/health/ready`. Общий Caddy использует правила из `Caddyfile.sacura`. Dedicated Server доступен по DTLS на `7979/udp`. Служебные HTTP-порты и базы доступны через loopback сервера.
 - GitHub Actions запускает проверки на push и pull request, а после успешного прогона для `main` выкладывает проверенный SHA в окружение `production`. Повтор возможен через **Run workflow** для `main`. Для подключения используются секреты `SACURA_SSH_KEY` и `SACURA_SSH_HOST_KEY`. SSH-ключ запускает только `/usr/local/sbin/vatican-sacura-deploy` из `deploy-sacura.sh`.
+- [Superset на Sacura](https://sacura-test.duckdns.org/analytics/) доступен после входа. [Настройки аналитики](superset/README.ru.md)
 - Настройки и пароли Docker-бэкенда лежат на сервере в `/etc/vatican-defendor/backend.env`. Compose использует проект и тома `vatican-prod`. Скрипт проверяет миграции, состояние контейнеров, HTTPS readiness и загрузку аватара. Симлинк `/opt/vatican-defendor/current` указывает на последний проверенный релиз.
 - Linux-сборка Unity хранится в `/opt/vatican-defendor/dedicated`. Её обновляют отдельной сборкой из Unity 6000.6.6f1 по [инструкции Dedicated Server](../unity_dedicated_server/README.md). При обновлении контента публикуют новый ContentRelease и правила прогрессии, затем меняют закреплённый ID в `/etc/vatican-defendor/dedicated.env` и обновляют контейнер в свободном слоте.
 

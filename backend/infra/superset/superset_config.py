@@ -1,4 +1,4 @@
-"""Local Superset metadata/cache configuration; business data stays in ClickHouse."""
+"""Superset metadata and cache configuration for the local and Sacura stacks."""
 import os
 from urllib.parse import quote
 
@@ -11,13 +11,17 @@ SQLALCHEMY_TRACK_MODIFICATIONS = False
 WTF_CSRF_ENABLED = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
-SESSION_COOKIE_SECURE = False  # Localhost HTTP; no externally published listener.
+_behind_https_proxy = os.getenv('VD_SUPERSET_BEHIND_HTTPS_PROXY') == 'true'
+SESSION_COOKIE_SECURE = _behind_https_proxy
+if _behind_https_proxy:
+    SESSION_COOKIE_NAME = 'vatican_superset_session'
 AUTH_USER_REGISTRATION = False
 SUPERSET_WEBSERVER_TIMEOUT = 90
 SQLLAB_TIMEOUT = 30
 ROW_LIMIT = 10000
 SAMPLES_ROW_LIMIT = 1000
-ENABLE_PROXY_FIX = False
+ENABLE_PROXY_FIX = _behind_https_proxy
+PROXY_FIX_CONFIG = {'x_for': 1, 'x_proto': 1, 'x_host': 0, 'x_port': 0, 'x_prefix': 0}
 APP_NAME = 'VaticanDefendor · Analytics'
 BABEL_DEFAULT_LOCALE = 'ru'
 LANGUAGES = {'ru': {'flag': 'ru', 'name': 'Русский'}, 'en': {'flag': 'us', 'name': 'English'}}

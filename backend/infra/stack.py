@@ -113,7 +113,12 @@ def verify(config, *, require_initializers=False, compose_runner=compose):
     for name in ("auth", "game_backend", "wallet", "inventory", "shop", "rating", "analytics", "gateway", "superset", "shop_s3"):
         service = config["services"][name]
         port = service["ports"][0]["published"]
-        path = "/health" if name == "superset" else "/minio/health/live" if name == "shop_s3" else "/health/ready"
+        if name == "superset":
+            path = service["environment"].get("SUPERSET_APP_ROOT", "/").rstrip("/") + "/health"
+        elif name == "shop_s3":
+            path = "/minio/health/live"
+        else:
+            path = "/health/ready"
         with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=10) as response:
             if response.status != 200:
                 raise RuntimeError(f"{name} HTTP readiness failed: {response.status}")
