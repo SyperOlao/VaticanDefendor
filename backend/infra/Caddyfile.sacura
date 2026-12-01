@@ -17,3 +17,9 @@ handle @supersetEntry {
 handle /analytics/* {
     reverse_proxy vatican-prod-superset:8088
 }
+
+# Some Superset 6 frontend components request the bundled logo at an absolute path.
+handle /static/assets/images/superset-logo-horiz.png {
+    rewrite * /analytics{uri}
+    reverse_proxy vatican-prod-superset:8088
+}
