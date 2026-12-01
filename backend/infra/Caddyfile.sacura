@@ -11,7 +11,7 @@ handle @vatican {
 
 @supersetEntry path /analytics /analytics/ /superset /superset/
 handle @supersetEntry {
-    redir /analytics/superset/dashboard/vatican-runs/ 302
+    redir * /analytics/superset/dashboard/vatican-runs/ 302
 }
 
 handle /analytics/* {
