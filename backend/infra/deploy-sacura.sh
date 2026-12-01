@@ -71,5 +71,11 @@ curl --fail --silent --show-error --retry 5 --max-time 10 \
     --output /dev/null "$url/media/vatican-shop-media/avatars/knight-v1.png"
 curl --fail --silent --show-error --retry 5 --max-time 10 \
     --output /dev/null "$url/analytics/health"
+analytics_start=$(curl --fail --silent --show-error --max-time 10 --output /dev/null \
+    --write-out '%{redirect_url}' "$url/analytics/")
+if [[ $analytics_start != "$url/analytics/superset/dashboard/vatican-runs/" ]]; then
+    echo "The Superset entry must redirect to the runs dashboard." >&2
+    exit 1
+fi
 ln -sfnT "$release" "$root/current"
 echo "Deployed $revision to $url"

@@ -15,6 +15,8 @@ _behind_https_proxy = os.getenv('VD_SUPERSET_BEHIND_HTTPS_PROXY') == 'true'
 SESSION_COOKIE_SECURE = _behind_https_proxy
 if _behind_https_proxy:
     SESSION_COOKIE_NAME = 'vatican_superset_session'
+    _app_root = os.getenv('SUPERSET_APP_ROOT', '/').rstrip('/')
+    APP_ICON = _app_root + '/static/assets/images/superset-logo-horiz.png'
 AUTH_USER_REGISTRATION = False
 SUPERSET_WEBSERVER_TIMEOUT = 90
 SQLLAB_TIMEOUT = 30
