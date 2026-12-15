@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 public sealed class CombatRenderSurface : MonoBehaviour
 {
@@ -12,7 +13,17 @@ public sealed class CombatRenderSurface : MonoBehaviour
 
     public void SetSurface(VaticanDefendor.RiverMapConfiguration Configuration)
     {
+        if (Surface == Configuration)
+        {
+            return;
+        }
         Surface = Configuration;
+        CameraOverrideOption DepthMode = CameraOverrideOption.UsePipelineSettings;
+        if (Configuration != null)
+        {
+            DepthMode = CameraOverrideOption.On;
+        }
+        OutputCamera.GetUniversalAdditionalCameraData().requiresDepthOption = DepthMode;
     }
 
     public void Refresh()

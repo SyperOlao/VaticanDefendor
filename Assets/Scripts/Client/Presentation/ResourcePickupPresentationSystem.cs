@@ -29,10 +29,10 @@ public partial class ResourcePickupPresentationSystem : SystemBase
     private readonly Dictionary<uint, PickupVisual> Visuals = new Dictionary<uint, PickupVisual>();
     private readonly HashSet<uint> Present = new HashSet<uint>();
     private readonly List<uint> Removed = new List<uint>();
+    private readonly List<UnityEngine.Object> GeneratedAssets = new List<UnityEngine.Object>();
     private ClientPresentationDefinition Settings;
     private RenderMeshArray RenderMeshes;
-    private Mesh[] Meshes;
-    private Material[] Materials;
+    private bool bRenderMeshesReady;
     private EntityQuery PickupOwner;
 
     protected override void OnCreate()
@@ -52,17 +52,16 @@ public partial class ResourcePickupPresentationSystem : SystemBase
         {
             return;
         }
-        if (Meshes == null)
+        if (!bRenderMeshesReady)
         {
-            Meshes = new[] { CreateBoards(), CreateStone(), CreateIngot() };
-            Materials = new[]
-            {
-                CreateMaterial("Pickup wood", Settings.WoodPickupColor, 0),
-                CreateMaterial("Pickup stone", Settings.StonePickupColor, 0),
-                CreateMaterial("Pickup iron", Settings.IronPickupColor, 0.65f)
-            };
-            RenderMeshes = new RenderMeshArray(Materials, Meshes);
+            (Mesh WoodMesh, Material WoodMaterial) = ResolveAppearance(Settings.WoodPickupMesh, Settings.WoodPickupMaterial,
+                CreateBoards, "Pickup wood", Settings.WoodPickupColor, 0);
+            (Mesh StoneMesh, Material StoneMaterial) = ResolveAppearance(Settings.StonePickupMesh, Settings.StonePickupMaterial,
+                CreateStone, "Pickup stone", Settings.StonePickupColor, 0);
+            (Mesh IronMesh, Material IronMaterial) = ResolveAppearance(null, null, CreateIngot, "Pickup iron", Settings.IronPickupColor, 0.65f);
+            RenderMeshes = new RenderMeshArray(new[] { WoodMaterial, StoneMaterial, IronMaterial }, new[] { WoodMesh, StoneMesh, IronMesh });
             RenderMeshes.Retain();
+            bRenderMeshesReady = true;
         }
         Dependency.Complete();
         Present.Clear();
@@ -123,13 +122,21 @@ public partial class ResourcePickupPresentationSystem : SystemBase
         }
     }
 
-    private static Material CreateMaterial(string Name, Color Tint, float Metallic)
+    private (Mesh Geometry, Material Surface) ResolveAppearance(
+        Mesh Geometry, Material Surface, System.Func<Mesh> CreateFallback, string Name, Color Tint, float Metallic)
     {
-        var Result = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = Name, enableInstancing = true };
-        Result.SetColor("_BaseColor", Tint);
-        Result.SetFloat("_Metallic", Metallic);
-        Result.SetFloat("_Smoothness", 0.15f + Metallic * 0.5f);
-        return Result;
+        if (Geometry != null && Surface != null)
+        {
+            return (Geometry, Surface);
+        }
+        Geometry = CreateFallback();
+        Surface = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = Name, enableInstancing = true };
+        Surface.SetColor("_BaseColor", Tint);
+        Surface.SetFloat("_Metallic", Metallic);
+        Surface.SetFloat("_Smoothness", 0.15f + Metallic * 0.5f);
+        GeneratedAssets.Add(Geometry);
+        GeneratedAssets.Add(Surface);
+        return (Geometry, Surface);
     }
 
     private static Mesh CreateBoards()
@@ -202,31 +209,20 @@ public partial class ResourcePickupPresentationSystem : SystemBase
 
     protected override void OnDestroy()
     {
-        if (Meshes == null)
+        if (!bRenderMeshesReady)
         {
             return;
         }
         RenderMeshes.Release();
-        foreach (Mesh Geometry in Meshes)
+        foreach (UnityEngine.Object Asset in GeneratedAssets)
         {
             if (Application.isPlaying)
             {
-                UnityEngine.Object.Destroy(Geometry);
+                UnityEngine.Object.Destroy(Asset);
             }
             else
             {
-                UnityEngine.Object.DestroyImmediate(Geometry);
-            }
-        }
-        foreach (Material Surface in Materials)
-        {
-            if (Application.isPlaying)
-            {
-                UnityEngine.Object.Destroy(Surface);
-            }
-            else
-            {
-                UnityEngine.Object.DestroyImmediate(Surface);
+                UnityEngine.Object.DestroyImmediate(Asset);
             }
         }
     }

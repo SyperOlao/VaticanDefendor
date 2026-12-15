@@ -1,0 +1,7 @@
+Uber Stylized Water by MatrixRex (MIT)
+https://github.com/MatrixRex/Uber-Stylized-Water
+Upstream commit: 1fdd16c6312611fef7fb248dee86cdd3fd456a1e
+
+Imported the runtime shader, its HLSL dependencies and the textures used by the river.
+The depth reconstruction uses the inverse view-projection matrix for the orthographic minimap.
+The shader uses Unity's standard material inspector.

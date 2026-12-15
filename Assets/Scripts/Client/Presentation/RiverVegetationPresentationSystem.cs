@@ -344,15 +344,16 @@ public partial class RiverVegetationPresentationSystem : SystemBase
         for (int Attempt = 0; Attempt < _settings.GrassInstances * 20 && Planted < _settings.GrassInstances; Attempt++)
         {
             float2 Position = Random.NextFloat2(-Map.WidthMeters * 0.5f, Map.WidthMeters * 0.5f);
-            float Density = math.sin(Position.x * 0.19f + math.sin(Position.y * 0.21f) * 1.6f) + math.cos(Position.y * 0.16f - Position.x * 0.08f);
-            if (Density < Random.NextFloat(-0.5f, 1.3f) || !CanPlant(Map, Position))
+            float Density = math.saturate(0.58f - RiverWorldPresentationSystem.MeadowVariation(Position, Map.Seed) * 0.64f);
+            if (Random.NextFloat() > Density * Density || !CanPlant(Map, Position))
             {
                 continue;
             }
             float3 Ground = RiverMapAccess.Position(Map, Position) - new float3(0, 0.025f, 0);
             RenderMeshArray Model = _grassModels[Random.NextInt(_grassModels.Length)];
             AddModel(Model,
-                float4x4.TRS(Ground, quaternion.RotateY(Random.NextFloat(0, math.PI * 2)), new float3(Random.NextFloat(0.7f, 1.3f))), Entity.Null);
+                float4x4.TRS(Ground, quaternion.RotateY(Random.NextFloat(0, math.PI * 2)),
+                    new float3(Random.NextFloat(0.78f, 1.22f))), Entity.Null);
             Planted++;
         }
     }

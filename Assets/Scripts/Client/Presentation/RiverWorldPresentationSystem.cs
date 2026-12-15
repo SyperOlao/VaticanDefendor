@@ -1,7 +1,10 @@
 #if !UNITY_SERVER || UNITY_EDITOR
+using System;
 using System.Collections.Generic;
 using Unity.Entities;
+using Unity.Entities.Graphics;
 using Unity.Mathematics;
+using Unity.NetCode;
 using Unity.Rendering;
 using Unity.Transforms;
 using UnityEngine;
@@ -31,6 +34,10 @@ public partial class RiverWorldPresentationSystem : SystemBase
     protected override void OnCreate()
     {
         RequireForUpdate<RiverMapState>();
+        if (World.IsClient())
+        {
+            RequireForUpdate<NetworkId>();
+        }
     }
 
     protected override void OnUpdate()
@@ -51,6 +58,7 @@ public partial class RiverWorldPresentationSystem : SystemBase
         }
         int SampleCount = Map.SampleCount;
         var Vertices = new Vector3[SampleCount * SampleCount];
+        var Surface = new Vector2[Vertices.Length];
         for (int Row = 0; Row < SampleCount; Row++)
         {
             for (int Column = 0; Column < SampleCount; Column++)
@@ -58,11 +66,15 @@ public partial class RiverWorldPresentationSystem : SystemBase
                 int Index = Row * SampleCount + Column;
                 Vertices[Index] = new Vector3((Column / (float)(SampleCount - 1) - 0.5f) * Map.WidthMeters,
                     Map.Heights[Index], (Row / (float)(SampleCount - 1) - 0.5f) * Map.WidthMeters);
+                Vector3 Point = Vertices[Index];
+                Surface[Index] = new Vector2(Point.y - Map.WaterLevel,
+                    MeadowVariation(new float2(Point.x, Point.z), Map.Seed));
             }
         }
-        var Ground = new List<int>[] { new List<int>(), new List<int>(), new List<int>() };
-        var Liquid = new List<int>();
-        var Shallows = new List<int>();
+        var Ground = new List<int>();
+        var Water = new List<int>();
+        var WaterVertices = new List<Vector3>();
+        float WaterHeight = Map.WaterLevel + 0.015f;
         for (int Row = 0; Row < SampleCount - 1; Row++)
         {
             for (int Column = 0; Column < SampleCount - 1; Column++)
@@ -75,53 +87,84 @@ public partial class RiverWorldPresentationSystem : SystemBase
                     {
                         continue;
                     }
-                    int Material = 0;
-                    if (Center.y < Map.WaterLevel + 0.5f)
-                    {
-                        Material = 1;
-                    }
-                    else if (Center.y > 2.5f)
-                    {
-                        Material = 2;
-                    }
-                    Ground[Material].AddRange(Triangle);
-                    if (Center.y < Map.WaterLevel - Map.WadingDepth)
-                    {
-                        Liquid.AddRange(Triangle);
-                    }
-                    else if (Center.y < Map.WaterLevel + 0.03f)
-                    {
-                        Shallows.AddRange(Triangle);
-                    }
+                    Ground.AddRange(Triangle);
+                    AddWaterTriangle(Triangle, Vertices, WaterHeight, WaterVertices, Water);
                 }
             }
         }
-        for (int Index = 0; Index < Ground.Length; Index++)
+        Mesh GroundMesh = CreateMesh(Vertices, Ground);
+        GroundMesh.uv = Surface;
+        _meshes.Add(GroundMesh);
+        Mesh WaterMesh = CreateMesh(WaterVertices.ToArray(), Water);
+        WaterMesh.name = "River water surface";
+        var WaterCoordinates = new Vector2[WaterVertices.Count];
+        for (int Index = 0; Index < WaterVertices.Count; Index++)
         {
-            _meshes.Add(CreateMesh(Vertices, Ground[Index]));
+            Vector3 Point = WaterVertices[Index];
+            WaterCoordinates[Index] = new Vector2(Point.x, Point.z);
         }
-        var WaterVertices = (Vector3[])Vertices.Clone();
-        for (int Index = 0; Index < WaterVertices.Length; Index++)
-        {
-            WaterVertices[Index].y = Map.WaterLevel + 0.015f;
-        }
-        _meshes.Add(CreateMesh(WaterVertices, Liquid));
-        _meshes.Add(CreateMesh(WaterVertices, Shallows));
+        WaterMesh.uv = WaterCoordinates;
+        WaterMesh.RecalculateTangents();
+        _meshes.Add(WaterMesh);
         _renderMeshes = new RenderMeshArray(Settings.Materials, _meshes.ToArray());
         _renderMeshes.Retain();
-        for (int Index = 0; Index < 4; Index++)
-        {
-            AddMesh(Index, Index);
-        }
-        AddMesh(4, 5);
+        AddMesh(0, 0, ShadowCastingMode.On);
+        Entity WaterVisual = AddMesh(1, 3, ShadowCastingMode.Off);
+        EntityManager.AddComponent<DepthSorted_Tag>(WaterVisual);
     }
 
-    private void AddMesh(int MeshIndex, int MaterialIndex)
+    private static void AddWaterTriangle(int[] Triangle, Vector3[] Ground, float WaterHeight,
+        List<Vector3> Vertices, List<int> Indices)
+    {
+        Span<Vector3> Polygon = stackalloc Vector3[4];
+        int Count = 0;
+        Vector3 Previous = Ground[Triangle[2]];
+        foreach (int Index in Triangle)
+        {
+            Vector3 Current = Ground[Index];
+            if ((Previous.y < WaterHeight && Current.y > WaterHeight) ||
+                (Previous.y > WaterHeight && Current.y < WaterHeight))
+            {
+                Polygon[Count++] = Vector3.LerpUnclamped(Previous, Current,
+                    (WaterHeight - Previous.y) / (Current.y - Previous.y));
+            }
+            if (Current.y <= WaterHeight)
+            {
+                Polygon[Count++] = Current;
+            }
+            Previous = Current;
+        }
+        if (Count < 3)
+        {
+            return;
+        }
+        int Start = Vertices.Count;
+        for (int Index = 0; Index < Count; Index++)
+        {
+            Vector3 Point = Polygon[Index];
+            Vertices.Add(new Vector3(Point.x, WaterHeight, Point.z));
+        }
+        for (int Index = 1; Index < Count - 1; Index++)
+        {
+            Indices.Add(Start);
+            Indices.Add(Start + Index);
+            Indices.Add(Start + Index + 1);
+        }
+    }
+
+    internal static float MeadowVariation(float2 Position, int Seed)
+    {
+        float2 Pattern = new float2(Seed & 1023, (Seed >> 10) & 1023);
+        return noise.snoise(Position * 0.115f + Pattern) * 0.75f + noise.snoise(Position * 0.31f + Pattern) * 0.25f;
+    }
+
+    private Entity AddMesh(int MeshIndex, int MaterialIndex, ShadowCastingMode Shadows)
     {
         Entity Visual = EntityManager.CreateEntity();
-        RenderMeshUtility.AddComponents(Visual, EntityManager, new RenderMeshDescription(ShadowCastingMode.On, true),
+        RenderMeshUtility.AddComponents(Visual, EntityManager, new RenderMeshDescription(Shadows, true),
             _renderMeshes, MaterialMeshInfo.FromRenderMeshArrayIndices(MaterialIndex, MeshIndex));
         EntityManager.SetComponentData(Visual, new LocalToWorld { Value = float4x4.identity });
+        return Visual;
     }
 
     private Mesh CreateMesh(Vector3[] Vertices, List<int> Triangles)
@@ -142,11 +185,11 @@ public partial class RiverWorldPresentationSystem : SystemBase
 #if UNITY_EDITOR
             if (!Application.isPlaying)
             {
-                Object.DestroyImmediate(Mesh);
+                UnityEngine.Object.DestroyImmediate(Mesh);
                 continue;
             }
 #endif
-            Object.Destroy(Mesh);
+            UnityEngine.Object.Destroy(Mesh);
         }
     }
 }

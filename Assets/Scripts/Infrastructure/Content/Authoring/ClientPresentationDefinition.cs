@@ -31,6 +31,10 @@ namespace VaticanDefendor.Content
 
         [SerializeField] private float _cameraImpactScale = 0.5f;
         [SerializeField, Min(0.1f)] private float _pickupMeshScale = 1;
+        [SerializeField] private Mesh _woodPickupMesh;
+        [SerializeField] private Material _woodPickupMaterial;
+        [SerializeField] private Mesh _stonePickupMesh;
+        [SerializeField] private Material _stonePickupMaterial;
         [SerializeField] private Color _woodPickupColor = new Color(0.65f, 0.39f, 0.16f);
         [SerializeField] private Color _stonePickupColor = new Color(0.50f, 0.55f, 0.57f);
         [SerializeField] private Color _ironPickupColor = new Color(0.58f, 0.70f, 0.76f);
@@ -38,6 +42,10 @@ namespace VaticanDefendor.Content
         [SerializeField] private Color _infiniteStoneColor = new Color(0.48f, 0.84f, 1f);
 
         public float PickupMeshScale => _pickupMeshScale;
+        public Mesh WoodPickupMesh => _woodPickupMesh;
+        public Material WoodPickupMaterial => _woodPickupMaterial;
+        public Mesh StonePickupMesh => _stonePickupMesh;
+        public Material StonePickupMaterial => _stonePickupMaterial;
         public Color WoodPickupColor => _woodPickupColor;
         public Color StonePickupColor => _stonePickupColor;
         public Color IronPickupColor => _ironPickupColor;

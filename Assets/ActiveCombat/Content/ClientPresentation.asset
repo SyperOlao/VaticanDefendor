@@ -36,6 +36,10 @@ MonoBehaviour:
   _buildingFadeOutSeconds: 0.22
   _cameraImpactScale: 0.5
   _pickupMeshScale: 1
+  _woodPickupMesh: {fileID: 4300000, guid: 947d5da36d55ecb4698c7074cd15a394, type: 2}
+  _woodPickupMaterial: {fileID: 2100000, guid: 9bf14d99baa607142a4fd076b81b6ca2, type: 2}
+  _stonePickupMesh: {fileID: 4300000, guid: 1d7b5f78a71dc684fa33ef0fc8c7e40a, type: 2}
+  _stonePickupMaterial: {fileID: 2100000, guid: 23f6f7ea612ed3d4793c71067ebe85dc, type: 2}
   _woodPickupColor: {r: 0.65, g: 0.39, b: 0.16, a: 1}
   _stonePickupColor: {r: 0.5, g: 0.55, b: 0.57, a: 1}
   _ironPickupColor: {r: 0.58, g: 0.7, b: 0.76, a: 1}
