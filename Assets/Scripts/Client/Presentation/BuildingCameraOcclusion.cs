@@ -1,4 +1,5 @@
 #if !UNITY_SERVER || UNITY_EDITOR
+using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Entities.Graphics;
@@ -21,6 +22,7 @@ internal struct BuildingOcclusion : IComponentData
 public partial class EcsWorldPresentationSystem
 {
     private EntityQuery _buildingOccluders;
+    private readonly Dictionary<int, int> _buildingFadeMaterials = new();
     private int _obstructingBuildingMaterialIndex;
     private int _buildingMapLayer;
     private int _buildingBattleLayer;
@@ -91,6 +93,10 @@ public partial class EcsWorldPresentationSystem
                     WorldVisualPart Part = EntityManager.GetComponentData<WorldVisualPart>(Fade);
                     Part.Color.w = Opacity;
                     EntityManager.SetComponentData(Fade, Part);
+                    Entity Original = Children[(Index - State.FadedPartStart) / 2].Value;
+                    int Material = EntityManager.GetComponentData<MaterialMeshInfo>(Original).Material;
+                    float Cutoff = _catalog.Materials[MaterialMeshInfo.StaticIndexToArrayIndex(Material)].GetFloat("_Cutoff");
+                    EntityManager.SetComponentData(Fade, new URPMaterialPropertyCutoff { Value = Cutoff * Opacity });
                 }
             }
             State.Opacity = Opacity;
@@ -146,7 +152,13 @@ public partial class EcsWorldPresentationSystem
         using var Originals = EntityManager.GetBuffer<WorldVisualChild>(Building).ToNativeArray(Allocator.Temp);
         foreach (WorldVisualChild Original in Originals)
         {
-            Entity Fade = CreateTranslucentPart(Original.Value, _obstructingBuildingMaterialIndex);
+            int OpaqueMaterial = EntityManager.GetComponentData<MaterialMeshInfo>(Original.Value).Material;
+            if (!_buildingFadeMaterials.TryGetValue(OpaqueMaterial, out int FadeMaterial))
+            {
+                FadeMaterial = _obstructingBuildingMaterialIndex;
+            }
+            Entity Fade = CreateTranslucentPart(Original.Value, FadeMaterial);
+            EntityManager.AddComponent<URPMaterialPropertyCutoff>(Fade);
             Entity Shadow = EntityManager.Instantiate(Original.Value);
             RenderFilterSettings Filter = EntityManager.GetSharedComponent<RenderFilterSettings>(Shadow);
             Filter.Layer = _buildingBattleLayer;

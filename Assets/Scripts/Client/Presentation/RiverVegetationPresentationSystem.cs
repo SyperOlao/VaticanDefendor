@@ -36,6 +36,8 @@ public partial class RiverVegetationPresentationSystem : SystemBase
     private EcsWorldPresentationSystem _occlusion;
     private RenderMeshArray[] _treeModels;
     private (Bounds Bounds, float4 Tint, float Cutoff)[][] _treeParts;
+    private int _mapSeed;
+    private int _firstRockModel;
     private int _infiniteWoodModel;
     private int _infiniteStoneModel;
     private RenderMeshArray[] _grassModels;
@@ -61,14 +63,16 @@ public partial class RiverVegetationPresentationSystem : SystemBase
             _settings = Resources.Load<RiverWorldMaterials>("RiverWorldMaterials");
             _occlusion = World.GetExistingSystemManaged<EcsWorldPresentationSystem>();
             var Materials = new Dictionary<Material, Material>();
-            foreach (RiverTreeOcclusionMaterial Pair in _settings.TreeOcclusionMaterials)
+            foreach (RiverTreeOcclusionMaterial Pair in _settings.OcclusionMaterials)
             {
                 Materials.Add(Pair.Opaque, Pair.Translucent);
             }
-            var Models = new RiverVegetationModel[_settings.Trees.Length + 2];
-            _settings.Trees.CopyTo(Models, 0);
-            _infiniteWoodModel = _settings.Trees.Length;
+            _firstRockModel = _settings.Trees.Length;
+            _infiniteWoodModel = _firstRockModel + _settings.Rocks.Length;
             _infiniteStoneModel = _infiniteWoodModel + 1;
+            var Models = new RiverVegetationModel[_infiniteStoneModel + 1];
+            _settings.Trees.CopyTo(Models, 0);
+            _settings.Rocks.CopyTo(Models, _firstRockModel);
             Models[_infiniteWoodModel] = _settings.InfiniteWood;
             Models[_infiniteStoneModel] = _settings.InfiniteStone;
             _treeModels = CreateModels(Models, Materials);
@@ -90,7 +94,9 @@ public partial class RiverVegetationPresentationSystem : SystemBase
                 }
             }
             _grassModels = CreateModels(_settings.Grass);
-            PopulateGrass(SystemAPI.ManagedAPI.GetSingleton<RiverMapState>().Configuration);
+            RiverMapConfiguration Map = SystemAPI.ManagedAPI.GetSingleton<RiverMapState>().Configuration;
+            _mapSeed = Map.Seed;
+            PopulateGrass(Map);
         }
         Dependency.Complete();
         _grassObstacles.Clear();
@@ -112,9 +118,11 @@ public partial class RiverVegetationPresentationSystem : SystemBase
                     Node = EntityManager.GetComponentData<ResourceNode>(Owner);
                 }
                 bool bWoodDeposit = Node.Kind == ResourceKind.Wood;
-                bool bInfiniteStone = Node.Kind == ResourceKind.Stone && Node.Infinite != 0;
-                bool bDepositVisual = bWoodDeposit || bInfiniteStone;
-                if (Structure.Kind != StructureKind.Tree)
+                bool bMineralDeposit = Node.Kind == ResourceKind.Stone || Node.Kind == ResourceKind.Iron;
+                bool bDepositVisual = bWoodDeposit || bMineralDeposit;
+                bool bTree = Structure.Kind == StructureKind.Tree;
+                bool bRock = Structure.Kind == StructureKind.Rock;
+                if (!bTree)
                 {
                     if (Node.Infinite != 0)
                     {
@@ -126,23 +134,33 @@ public partial class RiverVegetationPresentationSystem : SystemBase
                         _grassObstacles.Add((Transform.Position.xz, Extents, Structure.RotationRadians));
                     }
                     ObstacleHash = math.hash(new uint4(ObstacleHash, (uint)Structure.StructureId, math.hash(Transform.Position.xz), Node.Infinite));
-                    if (!bDepositVisual)
+                    if (!bRock && !bDepositVisual)
                     {
                         continue;
                     }
                 }
-                int ModelIndex = Structure.StructureId % _settings.Trees.Length;
-                if (bWoodDeposit)
+                uint Variant = math.hash(new uint2((uint)_mapSeed, (uint)Structure.StructureId));
+                int ModelIndex = (int)(Variant % (uint)_settings.Trees.Length);
+                float ModelScale = 1;
+                if (bRock || bMineralDeposit)
+                {
+                    if (Node.Kind == ResourceKind.Stone && Node.Infinite != 0)
+                    {
+                        ModelIndex = _infiniteStoneModel;
+                    }
+                    else
+                    {
+                        ModelIndex = _firstRockModel + (int)(Variant % (uint)_settings.Rocks.Length);
+                        ModelScale = Structure.HalfExtent / Transform.Scale;
+                    }
+                }
+                else if (bWoodDeposit)
                 {
                     ModelIndex = 0;
                     if (Node.Infinite != 0)
                     {
                         ModelIndex = _infiniteWoodModel;
                     }
-                }
-                else if (bInfiniteStone)
-                {
-                    ModelIndex = _infiniteStoneModel;
                 }
                 if (!EntityManager.HasBuffer<RiverTreeVisual>(Owner))
                 {
@@ -152,9 +170,10 @@ public partial class RiverVegetationPresentationSystem : SystemBase
                     {
                         EntityManager.AddComponent<WorldVisualAttached>(Owner);
                     }
-                    AddModel(_treeModels[ModelIndex], float4x4.identity, Owner, ModelIndex, bDepositVisual);
+                    AddModel(_treeModels[ModelIndex], float4x4.Scale(new float3(ModelScale)), Owner, ModelIndex, bDepositVisual);
                 }
-                UpdateTreeAppearance(Owner, Transform, ModelIndex, bWoodDeposit && Node.Infinite == 0 && Node.Remaining == 0);
+                Transform.Scale *= ModelScale;
+                UpdateTreeAppearance(Owner, Transform, ModelIndex, bDepositVisual && Node.Infinite == 0 && Node.Remaining == 0);
             }
         }
         using (TreeRemovalMarker.Auto())

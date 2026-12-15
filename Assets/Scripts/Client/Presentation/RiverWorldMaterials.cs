@@ -4,6 +4,7 @@ public sealed class RiverWorldMaterials : ScriptableObject
 {
     [SerializeField] private Material[] _materials;
     [SerializeField] private RiverVegetationModel[] _trees;
+    [SerializeField] private RiverVegetationModel[] _rocks;
     [SerializeField] private RiverVegetationModel[] _grass;
     [SerializeField] private RiverVegetationModel _infiniteWood;
     [SerializeField] private RiverVegetationModel _infiniteStone;
@@ -11,10 +12,11 @@ public sealed class RiverWorldMaterials : ScriptableObject
     [SerializeField, Min(0)] private int _grassInstances = 5200;
     public Material[] Materials => _materials;
     public RiverVegetationModel[] Trees => _trees;
+    public RiverVegetationModel[] Rocks => _rocks;
     public RiverVegetationModel[] Grass => _grass;
     public RiverVegetationModel InfiniteWood => _infiniteWood;
     public RiverVegetationModel InfiniteStone => _infiniteStone;
-    public RiverTreeOcclusionMaterial[] TreeOcclusionMaterials => _treeOcclusionMaterials;
+    public RiverTreeOcclusionMaterial[] OcclusionMaterials => _treeOcclusionMaterials;
     public int GrassInstances => _grassInstances;
 
 #if UNITY_EDITOR

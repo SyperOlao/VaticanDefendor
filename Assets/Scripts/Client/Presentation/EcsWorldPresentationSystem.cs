@@ -170,11 +170,24 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         {
             throw new System.InvalidOperationException("The obstructing building material is required.");
         }
-        var Materials = new Material[Catalog.Materials.Length + 1];
-        Catalog.Materials.CopyTo(Materials, 0);
-        Materials[Catalog.Materials.Length] = Presentation.ObstructingBuildingMaterial;
-        _obstructingBuildingMaterialIndex = MaterialMeshInfo.ArrayIndexToStaticIndex(Catalog.Materials.Length);
-        _meshes = new RenderMeshArray(Materials, Catalog.Meshes);
+        var Materials = new List<Material>(Catalog.Materials);
+        _obstructingBuildingMaterialIndex = MaterialMeshInfo.ArrayIndexToStaticIndex(Materials.Count);
+        Materials.Add(Presentation.ObstructingBuildingMaterial);
+        RiverWorldMaterials RiverMaterials = Resources.Load<RiverWorldMaterials>("RiverWorldMaterials");
+        if (RiverMaterials != null)
+        {
+            foreach (RiverTreeOcclusionMaterial Pair in RiverMaterials.OcclusionMaterials)
+            {
+                int OpaqueIndex = System.Array.IndexOf(Catalog.Materials, Pair.Opaque);
+                if (OpaqueIndex >= 0)
+                {
+                    _buildingFadeMaterials.Add(MaterialMeshInfo.ArrayIndexToStaticIndex(OpaqueIndex),
+                        MaterialMeshInfo.ArrayIndexToStaticIndex(Materials.Count));
+                    Materials.Add(Pair.Translucent);
+                }
+            }
+        }
+        _meshes = new RenderMeshArray(Materials.ToArray(), Catalog.Meshes);
         _meshes.Retain();
         foreach (CombatStaticDefinition Static in Catalog.StaticObjects)
         {
@@ -306,7 +319,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                             Model = 45;
                         }
                         if (bHasRiverMap && (Node.Kind == ResourceKind.Wood ||
-                            Node.Kind == ResourceKind.Stone && Node.Infinite != 0))
+                            Node.Kind == ResourceKind.Stone || Node.Kind == ResourceKind.Iron))
                         {
                             Model = -1;
                         }

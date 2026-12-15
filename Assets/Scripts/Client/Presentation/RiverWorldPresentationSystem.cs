@@ -1,16 +1,12 @@
 #if !UNITY_SERVER || UNITY_EDITOR
 using System.Collections.Generic;
-using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.NetCode;
 using Unity.Rendering;
 using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.Rendering;
 using VaticanDefendor;
-using VaticanDefendor.Combat;
-using VaticanDefendor.Construction;
 using VaticanDefendor.Maps;
 
 public struct RiverTreeVisual : ICleanupBufferElementData
@@ -25,11 +21,6 @@ public struct RiverVisualPart : IComponentData
     public float4x4 Offset;
 }
 
-public struct RiverRockVisual : ICleanupComponentData
-{
-    public Entity Value;
-}
-
 [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation | WorldSystemFilterFlags.Presentation)]
 [UpdateInGroup(typeof(PresentationSystemGroup))]
 public partial class RiverWorldPresentationSystem : SystemBase
@@ -37,17 +28,9 @@ public partial class RiverWorldPresentationSystem : SystemBase
     private readonly List<Mesh> _meshes = new List<Mesh>();
     private RenderMeshArray _renderMeshes;
     private bool _initialized;
-    private EntityQuery Rocks;
-    private EntityQuery RockOwners;
     protected override void OnCreate()
     {
         RequireForUpdate<RiverMapState>();
-        Rocks = GetEntityQuery(new EntityQueryDesc
-        {
-            All = new[] { ComponentType.ReadOnly<StructureInstance>(), ComponentType.ReadOnly<LocalTransform>(), ComponentType.ReadOnly<CombatHealth>() },
-            None = new[] { ComponentType.ReadOnly<RiverRockVisual>() }
-        });
-        RockOwners = GetEntityQuery(typeof(RiverRockVisual));
     }
 
     protected override void OnUpdate()
@@ -56,37 +39,6 @@ public partial class RiverWorldPresentationSystem : SystemBase
         {
             Initialize(SystemAPI.ManagedAPI.GetSingleton<RiverMapState>().Configuration);
             _initialized = true;
-        }
-        Dependency.Complete();
-        using (NativeArray<Entity> Owners = Rocks.ToEntityArray(Allocator.Temp))
-        {
-            foreach (Entity Owner in Owners)
-            {
-                StructureInstance Structure = EntityManager.GetComponentData<StructureInstance>(Owner);
-                if (Structure.Kind != StructureKind.Rock || EntityManager.GetComponentData<CombatHealth>(Owner).Dead != 0)
-                {
-                    continue;
-                }
-                float Radius = Structure.HalfExtent;
-                float3 Position = EntityManager.GetComponentData<LocalTransform>(Owner).Position;
-                Entity Visual = AddMesh(4, 4, float4x4.TRS(Position + new float3(0, Radius * 0.5f, 0),
-                    quaternion.EulerXYZ(0.13f, Structure.RotationRadians, 0.17f),
-                    new float3(Radius * 1.6f, Radius, Radius * 1.4f)), Entity.Null);
-                EntityManager.AddComponentData(Owner, new RiverRockVisual { Value = Visual });
-                EntityManager.AddComponent<WorldVisualAttached>(Owner);
-            }
-        }
-        using (NativeArray<Entity> Owners = RockOwners.ToEntityArray(Allocator.Temp))
-        {
-            foreach (Entity Owner in Owners)
-            {
-                if (EntityManager.HasComponent<LocalTransform>(Owner) && EntityManager.GetComponentData<CombatHealth>(Owner).Dead == 0)
-                {
-                    continue;
-                }
-                EntityManager.DestroyEntity(EntityManager.GetComponentData<RiverRockVisual>(Owner).Value);
-                EntityManager.RemoveComponent<RiverRockVisual>(Owner);
-            }
         }
     }
 
@@ -154,29 +106,22 @@ public partial class RiverWorldPresentationSystem : SystemBase
             WaterVertices[Index].y = Map.WaterLevel + 0.015f;
         }
         _meshes.Add(CreateMesh(WaterVertices, Liquid));
-        _meshes.Add(CreateBox());
         _meshes.Add(CreateMesh(WaterVertices, Shallows));
         _renderMeshes = new RenderMeshArray(Settings.Materials, _meshes.ToArray());
         _renderMeshes.Retain();
         for (int Index = 0; Index < 4; Index++)
         {
-            AddMesh(Index, Index, float4x4.identity, Entity.Null);
+            AddMesh(Index, Index);
         }
-        AddMesh(5, 5, float4x4.identity, Entity.Null);
+        AddMesh(4, 5);
     }
 
-    private Entity AddMesh(int MeshIndex, int MaterialIndex, float4x4 Matrix, Entity Owner)
+    private void AddMesh(int MeshIndex, int MaterialIndex)
     {
         Entity Visual = EntityManager.CreateEntity();
         RenderMeshUtility.AddComponents(Visual, EntityManager, new RenderMeshDescription(ShadowCastingMode.On, true),
             _renderMeshes, MaterialMeshInfo.FromRenderMeshArrayIndices(MaterialIndex, MeshIndex));
-        EntityManager.SetComponentData(Visual, new LocalToWorld { Value = Matrix });
-        if (Owner != Entity.Null)
-        {
-            EntityManager.AddComponentData(Visual, new RiverVisualPart { Owner = Owner, Offset = Matrix });
-            EntityManager.GetBuffer<RiverTreeVisual>(Owner).Add(new RiverTreeVisual { Value = Visual });
-        }
-        return Visual;
+        EntityManager.SetComponentData(Visual, new LocalToWorld { Value = float4x4.identity });
     }
 
     private Mesh CreateMesh(Vector3[] Vertices, List<int> Triangles)
@@ -187,16 +132,6 @@ public partial class RiverWorldPresentationSystem : SystemBase
         Result.RecalculateNormals();
         Result.RecalculateBounds();
         return Result;
-    }
-
-    private Mesh CreateBox()
-    {
-        var Vertices = new[]
-        {
-            new Vector3(-0.5f,-0.5f,-0.5f), new Vector3(0.5f,-0.5f,-0.5f), new Vector3(0.5f,0.5f,-0.5f), new Vector3(-0.5f,0.5f,-0.5f),
-            new Vector3(-0.5f,-0.5f,0.5f), new Vector3(0.5f,-0.5f,0.5f), new Vector3(0.5f,0.5f,0.5f), new Vector3(-0.5f,0.5f,0.5f)
-        };
-        return CreateMesh(Vertices, new List<int> {0,2,1,0,3,2,4,5,6,4,6,7,0,4,7,0,7,3,1,2,6,1,6,5,3,7,6,3,6,2,0,1,5,0,5,4});
     }
 
     protected override void OnDestroy()
