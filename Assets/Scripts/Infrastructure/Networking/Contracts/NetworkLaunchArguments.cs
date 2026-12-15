@@ -17,6 +17,8 @@ namespace VaticanDefendor.Network
         public bool SecureTransport { get; private set; }
         public string CertificateName { get; private set; }
         public string RunId { get; private set; }
+        public int CampaignStage { get; private set; }
+        public int CampaignSeed { get; private set; }
         public ushort Port { get; private set; }
         public string Host { get; private set; }
         public bool DevelopmentIdentity { get; private set; }
@@ -289,12 +291,14 @@ namespace VaticanDefendor.Network
 
 #if UNITY_EDITOR
         public static NetworkLaunchArguments CreateEditorLocal(string Role, string RunIdentifier,
-            ushort Port, string Ticket)
+            ushort Port, string Ticket, int CampaignStage = 0, int CampaignSeed = 0)
         {
             return new NetworkLaunchArguments
             {
                 Role = Role,
                 RunId = RunIdentifier,
+                CampaignStage = CampaignStage,
+                CampaignSeed = CampaignSeed,
                 BindAddress = "127.0.0.1",
                 Host = "127.0.0.1",
                 Port = Port,
@@ -309,7 +313,7 @@ namespace VaticanDefendor.Network
 
         public void ApplyBackendAssignment(string runId, string serverId, string host, ushort port, string credential,
             string profileDisplayName, int profileVersion, string transport = "udp-loopback",
-            string certificateName = "")
+            string certificateName = "", int campaignStage = 0, int campaignSeed = 0)
         {
             if (DevelopmentIdentity || Role != "client" || !Guid.TryParse(runId, out Guid parsed) ||
                 !Guid.TryParse(serverId, out Guid parsedServer) || parsedServer == Guid.Empty ||
@@ -333,12 +337,16 @@ namespace VaticanDefendor.Network
             ConnectionCredential = credential;
             ProfileDisplayName = profileDisplayName;
             ProfileVersion = profileVersion;
+            CampaignStage = campaignStage;
+            CampaignSeed = campaignSeed;
         }
 
         public void ForgetBackendRun()
         {
             if (DevelopmentIdentity || Role != "client") return;
             RunId = null;
+            CampaignStage = 0;
+            CampaignSeed = 0;
             ConnectionCredential = null;
         }
 

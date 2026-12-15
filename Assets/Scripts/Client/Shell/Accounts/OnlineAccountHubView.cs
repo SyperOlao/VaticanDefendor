@@ -152,13 +152,16 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        public void ShowLocalLobby(Action startRun)
+        private int _localCampaignStage;
+
+        public void ShowLocalLobby(Action startRun, int campaignStage = 1)
         {
             EndConnectionLoading();
             ActivateAccountCanvas(backgroundCamera: true);
             bShopOverlay = false;
             _hubAccount = null;
             _localStart = startRun;
+            _localCampaignStage = campaignStage;
             ShowHubHome();
         }
 
@@ -438,6 +441,17 @@ namespace VaticanDefendor.Client.Accounts
 
             Text brand = SiegeUiTheme.Wordmark(page);
             Place(brand.rectTransform, TopLeft, TopRight, 12, -138, -12, -34);
+            int stage = Math.Max(1, _hubAccount?.Profile?.campaignStage ?? _localCampaignStage);
+            int circle = InfernalCircles.Circle(stage);
+            int cycle = InfernalCircles.Cycle(stage);
+            string campaign = $"Круги ада {circle}/{InfernalCircles.CirclesPerCycle}";
+            if (cycle > 1)
+            {
+                campaign += $"\nПрохождение {cycle}";
+            }
+            Text progress = HubLabel(page, campaign, 27, SiegeUiTheme.Ink);
+            progress.alignment = TextAnchor.MiddleCenter;
+            Place(progress.rectTransform, Vector2.zero, BottomRight, 30, 169, -30, 235);
             if (_localStart != null)
             {
                 Text mode = HubLabel(page, "Локальная игра", 22, SiegeUiTheme.Muted);

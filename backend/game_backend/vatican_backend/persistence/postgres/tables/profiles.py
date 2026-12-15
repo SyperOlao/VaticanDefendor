@@ -13,9 +13,11 @@ class Profile(Base):
     account_id: Mapped[UUID] = mapped_column(primary_key=True)
     version: Mapped[int] = mapped_column(Integer)
     display_name: Mapped[str] = mapped_column(String(32))
+    campaign_stage: Mapped[int] = mapped_column(Integer, server_default='1')
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (
         CheckConstraint("version > 0", name="version_positive"),
+        CheckConstraint("campaign_stage >= 1", name="campaign_stage"),
         Index("ix_profiles_display_name_lower", func.lower(display_name)),
     )
 

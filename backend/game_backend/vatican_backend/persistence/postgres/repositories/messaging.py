@@ -1,4 +1,4 @@
-from ....application.catalog import RewardDestination, RewardEvent, RewardStatus
+from ....application.catalog import Outcome, RewardDestination, RewardEvent, RewardStatus
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4, uuid5
 from secrets import choice
@@ -27,9 +27,30 @@ class MessagingRepository:
                 payload={"accountId": str(run.account_id), "runId": str(run.id), "amount": reward}))
         configurations = ([weapon_configuration_id] if weapon_configuration_id is not None else
                           list(self.session.scalars(select(WeaponConfiguration.configuration_id))))
+        if run.campaign_stage is None:
+            configuration = choice(configurations)
+        else:
+            preferred = "sword.common"
+            if run.outcome == Outcome.VICTORY:
+                preferred = self._campaign_weapon(run.campaign_stage)
+            configuration = preferred if preferred in configurations else min(configurations)
         self.session.add(OutboxMessage(id=uuid5(run.id, "reward.inventory"), destination=RewardDestination.INVENTORY,
             event_name=RewardEvent.WEAPON, schema_version=1, aggregate_id=run.id,
-            payload={"accountId": str(run.account_id), "runId": str(run.id), "configurationId": choice(configurations), "snapshot": run.weapon_snapshot}))
+            payload={"accountId": str(run.account_id), "runId": str(run.id), "configurationId": configuration, "snapshot": run.weapon_snapshot}))
+
+    @staticmethod
+    def _campaign_weapon(stage):
+        circle = (stage - 1) % 100 + 1
+        if circle == 1:
+            return "spear.common"
+        if circle == 10:
+            return "axe.common"
+        if circle % 10 == 0:
+            milestone = circle // 10
+            weapon = ("sword", "spear", "axe")[(milestone - 2) % 3]
+            rarity = ("rare", "epic", "legendary")[(milestone - 2) // 3]
+            return f"{weapon}.{rarity}"
+        return "sword.common"
 
     def enqueue_rating(self, run, board_code, points):
         self.session.add(OutboxMessage(id=rating_message_id(run.id),destination=RewardDestination.RATING,

@@ -27,7 +27,8 @@ namespace VaticanDefendor.Server
 {
     public static class ServerCompositionRoot
     {
-        public static World Create(NetworkLaunchArguments launch, ContentRelease release, Action Restart = null)
+        public static World Create(NetworkLaunchArguments launch, ContentRelease release, Action Restart = null,
+            Action<RunOutcome> OnFinished = null)
         {
             GameplayConfiguration Configuration = release.GetGameplay();
             if (!release.TryGetDefaultHeroMovement(out HeroMovementSnapshot movement))
@@ -58,6 +59,53 @@ namespace VaticanDefendor.Server
                 lifetime.Initialize(world, Restart, launch.ShutdownRequestPath);
                 EntityManager entities = world.EntityManager;
                 launch.Motion.Apply(world);
+                using (EntityQuery driverQuery = entities.CreateEntityQuery(ComponentType.ReadWrite<NetworkStreamDriver>()))
+                {
+                    RefRW<NetworkStreamDriver> driver = driverQuery.GetSingletonRW<NetworkStreamDriver>();
+                    driver.ValueRW.RequireConnectionApproval = true;
+                    if (!NetworkEndpoint.TryParse(launch.BindAddress, launch.Port, out NetworkEndpoint endpoint))
+                    {
+                        throw new InvalidOperationException("Invalid server bind endpoint.");
+                    }
+                    if (!driver.ValueRW.Listen(endpoint))
+                    {
+                        throw new InvalidOperationException($"Could not listen on UDP port {launch.Port}.");
+                    }
+                }
+
+                ServerAssignment assignment = null;
+                RunCheckpointData checkpoint = null;
+                RunResultJournal resultJournal = null;
+                if (!launch.DevelopmentIdentity)
+                {
+                    backendGateway = new BackendServerGateway(launch.BackendUrl, launch.ServerId, launch.ServerSecret,
+                        launch.SecureTransport ? "dtls" : "udp-loopback", lifetime.StopToken);
+                    resultJournal = new RunResultJournal(launch.ServerId);
+                    resultJournal.RecoverBeforeReady(backendGateway, lifetime.StopToken);
+                    assignment = backendGateway.TryRecover(release.ReleaseId, JoinProtocol.Version);
+                    if (assignment != null)
+                    {
+                        checkpoint = JsonUtility.FromJson<RunCheckpointData>(assignment.snapshotJson);
+                        if (checkpoint == null)
+                        {
+                            throw new InvalidOperationException("Backend recovery checkpoint is empty.");
+                        }
+                        checkpoint.Validate(assignment.runId, assignment.accountId, release.ReleaseId);
+                        Debug.Log($"[Server] Recovering run={assignment.runId} from checkpoint tick={checkpoint.simulationTick}.");
+                    }
+                    else
+                    {
+                        backendGateway.Ready(release.ReleaseId, JoinProtocol.Version);
+                        Debug.Log($"[Server] Listening on UDP {launch.Port}; waiting for backend assignment as {launch.ServerId}.");
+                        assignment = backendGateway.WaitForAssignment(release.ReleaseId);
+                    }
+                }
+                int campaignStage = assignment?.campaignStage ?? launch.CampaignStage;
+                int campaignSeed = assignment?.campaignSeed ?? launch.CampaignSeed;
+                if (campaignSeed > 0)
+                {
+                    Configuration = SharedGameplayInitialization.ConfigureMap(release, campaignSeed);
+                }
                 Entity importance = entities.CreateSingleton(new GhostDistanceData
                 {
                     TileSize = new int3(launch.Motion.SnapshotTileMeters, 256, launch.Motion.SnapshotTileMeters),
@@ -165,7 +213,7 @@ namespace VaticanDefendor.Server
                     MinimumCommandIntervalSeconds = construction.MinimumCommandIntervalSeconds,
                     HeroClearanceMeters = construction.HeroClearanceMeters
                 }, Array.Empty<ConstructionDefinitionRuntime>());
-                SharedGameplayInitialization.Initialize(world, release, true);
+                SharedGameplayInitialization.Initialize(world, release, true, Configuration);
                 WaveScheduleSnapshot waves = release.WaveSchedule;
                 var waveConfig = new WaveScheduleConfig
                 {
@@ -193,29 +241,37 @@ namespace VaticanDefendor.Server
                 else if (Configuration.ChurchMaximumLevel > 0)
                 {
                     Entity Goal = entities.CreateEntity();
-                    entities.AddComponentData(Goal, new ChurchRunGoal { Level = Configuration.ChurchMaximumLevel });
+                    var churchGoal = new ChurchRunGoal { Level = Configuration.ChurchMaximumLevel };
+                    if (campaignStage > 0)
+                    {
+                        int circle = InfernalCircles.Circle(campaignStage);
+                        int difficulty = math.min(campaignStage - 1, 299);
+                        waveConfig.InitialEnemyCount += difficulty / 5;
+                        waveConfig.SpawnIntervalSeconds /= 1 + difficulty * 0.006f;
+                        waveConfig.WaveDelaySeconds /= 1 + difficulty * 0.005f;
+                        waveConfig.EntrancesPerWave = 1 + math.min((campaignStage - 1) / 25, 3);
+                        waveConfig.CampaignDifficulty = difficulty;
+                        if (circle == InfernalCircles.CirclesPerCycle)
+                        {
+                            churchGoal.FinalAssault = 1;
+                        }
+                    }
+                    entities.AddComponentData(Goal, churchGoal);
                 }
                 WaveSession.Create(entities, waveConfig);
                 Entity protocol = entities.CreateEntity(typeof(GameProtocolVersion));
                 entities.SetComponentData(protocol, new GameProtocolVersion { Version = JoinProtocol.Version });
-                using (EntityQuery driverQuery = entities.CreateEntityQuery(ComponentType.ReadWrite<NetworkStreamDriver>()))
-                {
-                    RefRW<NetworkStreamDriver> driver = driverQuery.GetSingletonRW<NetworkStreamDriver>();
-                    driver.ValueRW.RequireConnectionApproval = true;
-                    if (!NetworkEndpoint.TryParse(launch.BindAddress, launch.Port, out NetworkEndpoint endpoint))
-                        throw new InvalidOperationException("Invalid server bind endpoint.");
-                    if (!driver.ValueRW.Listen(endpoint))
-                    {
-                        throw new InvalidOperationException($"Could not listen on UDP port {launch.Port}.");
-                    }
-                }
                 if (launch.DevelopmentIdentity)
                 {
                     SharedGameplayInitialization.SetWeapons(entities, JsonUtility.FromJson<WeaponInventory>(Resources.Load<TextAsset>("DevelopmentWeapons").text));
                     Entity session = entities.CreateEntity(typeof(RunSession), typeof(DevelopmentIdentityGrant));
                     entities.SetComponentData(session, CreateSession(launch.RunId, launch.DevelopmentAccountId,
                         release.ReleaseId, movement, 0, string.Empty));
-                    entities.AddComponent<RunLifecycle>(RunSimulationSession.Create(entities, launch.RunId));
+                    entities.AddComponent<RunLifecycle>(RunSimulationSession.Create(entities, launch.RunId, campaignSeed));
+                    if (OnFinished != null)
+                    {
+                        world.GetExistingSystemManaged<RunTerminalSystem>().Finished += OnFinished;
+                    }
                     entities.SetComponentData(session, new DevelopmentIdentityGrant
                     {
                         Ticket = new FixedString128Bytes(launch.DevelopmentTicket),
@@ -228,28 +284,6 @@ namespace VaticanDefendor.Server
                 }
                 else
                 {
-                    backendGateway = new BackendServerGateway(launch.BackendUrl, launch.ServerId, launch.ServerSecret,
-                        launch.SecureTransport ? "dtls" : "udp-loopback", lifetime.StopToken);
-                    var resultJournal = new RunResultJournal(launch.ServerId);
-                    resultJournal.RecoverBeforeReady(backendGateway, lifetime.StopToken);
-                    ServerAssignment assignment = backendGateway.TryRecover(release.ReleaseId,
-                        JoinProtocol.Version);
-                    RunCheckpointData checkpoint = null;
-                    if (assignment != null)
-                    {
-                        checkpoint = JsonUtility.FromJson<RunCheckpointData>(assignment.snapshotJson);
-                        checkpoint?.Validate(assignment.runId, assignment.accountId,
-                            release.ReleaseId);
-                        if (checkpoint == null)
-                            throw new InvalidOperationException("Backend recovery checkpoint is empty.");
-                        Debug.Log($"[Server] Recovering run={assignment.runId} from checkpoint tick={checkpoint.simulationTick}.");
-                    }
-                    else
-                    {
-                        backendGateway.Ready(release.ReleaseId, JoinProtocol.Version);
-                        Debug.Log($"[Server] Listening on UDP {launch.Port}; waiting for backend assignment as {launch.ServerId}.");
-                        assignment = backendGateway.WaitForAssignment(release.ReleaseId);
-                    }
                     SharedGameplayInitialization.SetWeapons(entities, JsonUtility.FromJson<WeaponInventory>(assignment.weaponsJson));
                     movement = PrestigeRunBonuses.Read(assignment.prestigeJson).Apply(entities, movement);
                     Entity session = entities.CreateEntity(typeof(RunSession), typeof(BackendIdentityGrant));
@@ -259,7 +293,7 @@ namespace VaticanDefendor.Server
                     AssignedSession.ServerId = new FixedString64Bytes(launch.ServerId);
                     AssignedSession.RulesetId = new FixedString512Bytes(assignment.rulesetId);
                     entities.SetComponentData(session, AssignedSession);
-                    Entity lifecycleEntity = RunSimulationSession.Create(entities, assignment.runId);
+                    Entity lifecycleEntity = RunSimulationSession.Create(entities, assignment.runId, campaignSeed);
                     entities.AddComponent<RunLifecycle>(lifecycleEntity);
                     entities.SetComponentData(session, new BackendIdentityGrant
                     {

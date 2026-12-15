@@ -175,7 +175,7 @@ namespace VaticanDefendor.Server
                 !ulong.TryParse(randomState, NumberStyles.None, CultureInfo.InvariantCulture,
                     out ulong random) || random == 0 ||
                 wood < 0 || Stone < 0 || Iron < 0 || experience < 0 || kills < 0 || nextStructureId < 1 ||
-                waveNumber < 1 || totalSpawned < 0 || spawnedInWave < 0 || wavePhase > 4 ||
+                waveNumber < 1 || totalSpawned < 0 || spawnedInWave < 0 || wavePhase > WaveState.ClearingFinalAssault ||
                 !double.IsFinite(nextWaveEventSeconds) ||
                 targets == null || structures == null || occupiedCells == null ||
                 pendingSpawns == null || lifecyclePhase > (byte)RunPhase.ResultPending ||

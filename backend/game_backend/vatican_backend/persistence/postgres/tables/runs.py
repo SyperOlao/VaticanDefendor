@@ -34,6 +34,7 @@ class Run(IdentityMixin, CreatedAtMixin, Base):
     content_release_id: Mapped[str] = mapped_column(String(128))
     profile_version: Mapped[int] = mapped_column(Integer)
     profile_display_name: Mapped[str] = mapped_column(String(32))
+    campaign_stage: Mapped[int | None] = mapped_column(Integer)
     generation: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(16))
     assignment_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -51,6 +52,7 @@ class Run(IdentityMixin, CreatedAtMixin, Base):
         CheckConstraint("(simulation_mode = 'DEDICATED' AND server_id IS NOT NULL) OR (simulation_mode = 'LOCAL' AND server_id IS NULL)", name="simulation_mode"),
         CheckConstraint("status IN ('pending', 'ready', 'failed', 'completed')", name="status"),
         CheckConstraint("permanent_reward >= 0", name="reward_nonnegative"),
+        CheckConstraint("campaign_stage >= 1", name="campaign_stage"),
         CheckConstraint("reward_per_church_level >= 0", name="reward_rate_nonnegative"),
         Index("ix_runs_pending_expiry", "assignment_expires_at", postgresql_where=text("status = 'pending' AND started_at IS NULL")),
         Index("runs_account_idx", "account_id", text("created_at DESC")),

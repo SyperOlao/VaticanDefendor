@@ -14,6 +14,8 @@ namespace VaticanDefendor.Backend
     public sealed class BackendAssignment
     {
         public string runId;
+        public int campaignStage;
+        public int campaignSeed;
         public string serverId;
         public string host;
         public string transport;
@@ -38,6 +40,8 @@ namespace VaticanDefendor.Backend
     public sealed class ServerAssignment
     {
         public string rulesetId;
+        public int campaignStage;
+        public int campaignSeed;
         public bool recoveryPending;
         public bool assigned;
         public string runId;

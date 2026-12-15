@@ -9,6 +9,8 @@
     "VaticanDefendor.Network.Contracts",
     "VaticanDefendor.Server.Bootstrap",
     "VaticanDefendor.Combat.Dots",
+    "VaticanDefendor.Foundation",
+    "VaticanDefendor.RunRules.Dots",
     "Unity.Transforms",
     "Unity.Collections",
     "Unity.Entities",

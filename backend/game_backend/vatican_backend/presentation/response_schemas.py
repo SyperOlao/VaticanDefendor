@@ -29,6 +29,7 @@ class ProfileResponse(BaseModel):
     avatarAssetKey: str|None = Field(description='Ключ из каталога аватаров; null — аватар не выбран.')
     displayTimezoneIana: str = Field(description='Часовой пояс отображения; серверные timestamps остаются UTC.')
     locale: str = Field(description='Язык интерфейса.')
+    campaignStage: int = 1
 
 
 class PlayerDisplayName(BaseModel):
@@ -104,6 +105,8 @@ class RunStatusResponse(DocumentedResponse):
     certificateName: str|None = None
     contentReleaseId: str|None = None
     protocolVersion: int|None = None
+    campaignStage: int|None = None
+    campaignSeed: int|None = None
     profileVersion: int|None = None
     profileDisplayName: str|None = None
     grant: str|None = Field(default=None,description='Короткоживущий допуск к Unity-серверу. Это не accessToken auth.')
@@ -329,6 +332,8 @@ class ServerAssignmentResponse(DocumentedResponse):
     generation: int|None = None
     weaponsJson: str|None = None
     prestigeJson: str|None = None
+    campaignStage: int|None = None
+    campaignSeed: int|None = None
     snapshotJson: str|None = None
     checkpointAgeSeconds: float|None = None
     recoveryDisconnectedSeconds: float|None = None

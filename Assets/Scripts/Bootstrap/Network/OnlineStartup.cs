@@ -52,11 +52,12 @@ namespace VaticanDefendor.Bootstrap
             if (_view == null)
             {
                 _view = gameObject.AddComponent<OnlineAccountView>();
-                _view.Initialize(null, StartEditorRun, null, localLobby: true);
+                _view.Initialize(null, StartEditorRun, null, localLobby: true,
+                    localCampaignStage: NetworkPrototypeBootstrap.EditorCampaignStage);
             }
             else
             {
-                _view.ShowLocalLobby(StartEditorRun);
+                _view.ShowLocalLobby(StartEditorRun, NetworkPrototypeBootstrap.EditorCampaignStage);
             }
         }
 
@@ -346,7 +347,8 @@ namespace VaticanDefendor.Bootstrap
             ContentReleaseHash.Validate(release);
             _launch.ApplyBackendAssignment(assignment.runId, assignment.serverId, assignment.host,
                 checked((ushort)assignment.port), assignment.grant, assignment.profileDisplayName,
-                assignment.profileVersion, assignment.transport, assignment.certificateName);
+                assignment.profileVersion, assignment.transport, assignment.certificateName,
+                assignment.campaignStage, assignment.campaignSeed);
             _launch.RetainGuestToken(assignment.guestToken);
             // Legacy headless guest launch retains its issued token for retries and reconnect.
             if (string.IsNullOrEmpty(_account.AccessToken))

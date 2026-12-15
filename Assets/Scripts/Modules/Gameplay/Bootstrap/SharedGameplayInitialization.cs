@@ -20,9 +20,26 @@ namespace VaticanDefendor.Gameplay
 
     public static class SharedGameplayInitialization
     {
-        public static void Initialize(World World, ContentRelease Release, bool bServer)
+        public static GameplayConfiguration ConfigureMap(ContentRelease Release, int Seed)
         {
             GameplayConfiguration Configuration = Release.GetGameplay();
+            if (Seed > 0)
+            {
+                Configuration.RiverMap = Configuration.RiverMap.Generate(Seed);
+                for (int index = 0; index < Configuration.Deposits.Length; index++)
+                {
+                    RiverMapResource resource = Configuration.RiverMap.Resources[index];
+                    Configuration.Deposits[index].Horizontal = resource.Horizontal;
+                    Configuration.Deposits[index].Vertical = resource.Vertical;
+                }
+            }
+            return Configuration;
+        }
+
+        public static void Initialize(World World, ContentRelease Release, bool bServer,
+            GameplayConfiguration Configuration = null)
+        {
+            Configuration ??= Release.GetGameplay();
             if (Configuration == null || Configuration.Buildings == null ||
                 Configuration.Deposits == null || Configuration.GatheringRange <= 0 ||
                 Configuration.GatheringCycle <= 0 || Configuration.GatheringAmount < 1 ||

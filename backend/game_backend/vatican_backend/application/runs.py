@@ -18,13 +18,25 @@ from ..domain.clock import Clock, UtcClock
 from .settlements import delivery_response, settle
 
 
+CAMPAIGN_PROTOCOL = 12
+
+
+def campaign_fields(run):
+    if run.campaign_stage is None:
+        return {}
+    digest = hashlib.sha256(f"{run.account_id}:{run.campaign_stage}".encode("ascii")).digest()
+    seed = (int.from_bytes(digest[:4], "little") & 0x7fffffff) | 1
+    return {"campaignStage": run.campaign_stage, "campaignSeed": seed}
+
+
 def assignment_response(run):
     return {"assigned": True, "runId": str(run.id), "accountId": str(run.account_id),
             "contentReleaseId": run.content_release_id, "rulesetId": run.ruleset_id, "profileVersion": run.profile_version,
             "displayName": run.profile_display_name, "generation": run.generation,
             "weaponsJson": json.dumps(run.weapon_snapshot),
             "prestigeJson": json.dumps(run.prestige_snapshot or {"schemaVersion":1,"upgrades":[],"modifiers":[]}),
-            "assignmentExpiresAt": run.assignment_expires_at.isoformat() if run.assignment_expires_at else None}
+            "assignmentExpiresAt": run.assignment_expires_at.isoformat() if run.assignment_expires_at else None,
+            **campaign_fields(run)}
 
 
 
@@ -252,7 +264,8 @@ class RunUseCases:
             if candidate is None or candidate.server_id != server_id or candidate.simulation_mode != SimulationMode.DEDICATED:
                 raise ApplicationError(409, "Result assignment mismatch")
             # Lock the actual owner, never an account chosen by the submitted body.
-            if work.profiles.get(candidate.account_id, lock=True) is None:
+            profile = work.profiles.get(candidate.account_id, lock=True)
+            if profile is None:
                 raise ApplicationError(404, "Profile not found")
             server = work.runs.server(server_id, lock=True)
             run = work.runs.get(result.run_id, lock=True)
@@ -284,6 +297,10 @@ class RunUseCases:
                 if (run.status != RuntimeStatus.READY or server is None or server.current_run_id != run.id
                         or server.generation != result.generation or server.status != RuntimeStatus.OCCUPIED):
                     raise ApplicationError(409, "Run assignment is no longer current")
+                if run.campaign_stage is not None and result.outcome == Outcome.VICTORY:
+                    if result.church_level != 5 or run.campaign_stage != profile.campaign_stage:
+                        raise ApplicationError(409, "Campaign victory does not match the assigned circle")
+                    profile.campaign_stage = min(profile.campaign_stage + 1, 2_147_483_647)
                 receipt=settle(work,run,result,payload,digest,self.clock.now(),
                     rating_board=getattr(self.settings,'rating_board_code','run-xp'),analytics=True)
                 server.current_run_id = None
@@ -303,7 +320,7 @@ class RunUseCases:
                 "transport": slot.transport, "certificateName": slot.certificate_name,
                 "contentReleaseId": run.content_release_id, "protocolVersion": server.protocol_version,
                 "profileVersion": run.profile_version, "profileDisplayName": run.profile_display_name,
-                "grant": token, "grantExpiresAt": expires_at}
+                "grant": token, "grantExpiresAt": expires_at, **campaign_fields(run)}
 
     def _ready(self, work, run_id, account_id):
         local=work.runs.get(run_id)
@@ -397,6 +414,8 @@ class RunUseCases:
                         profile_display_name=profile.display_name, generation=server.generation + 1,
                         status=RuntimeStatus.PENDING, reward_per_church_level=policy.per_church_level if policy else None,
                         assignment_expires_at=self.clock.now() + timedelta(seconds=self.settings.assignment_lease_seconds))
+                    if server.protocol_version >= CAMPAIGN_PROTOCOL:
+                        run.campaign_stage = profile.campaign_stage
                     self.energy.spend(work, account_id, run.id, self.clock.now())
                     run.prestige_snapshot = prestige
                     run.weapon_snapshot = weapon_snapshot

@@ -46,6 +46,8 @@ namespace VaticanDefendor.Client.Shell
         private readonly List<TMP_Text> _structureLevels = new();
         private readonly List<(UnityEngine.UI.Image Frame, UnityEngine.UI.Image Stem, ResourceIconGraphic Icon, TMP_Text Infinity)> _depositMarkers = new();
         private readonly List<Rect> _depositMarkerBounds = new();
+        private readonly List<ClientStructureSnapshot> _exploredMapStructures = new();
+        private TacticalMapExploration _mapExploration;
         private TacticalBuildingGraphic _buildingMarkers;
         private IClientWorldPresentation _worldPresentation;
         private TMP_Text _buildStatus;
@@ -354,6 +356,13 @@ namespace VaticanDefendor.Client.Shell
                 Map.transform.position = new Vector3(0, 80, 0);
                 Map.orthographicSize = (Surface.WidthMeters * 0.5f + 2) / Mathf.Min(1, Map.aspect);
             }
+            float RevealRadius = _presentation.MapExplorationRadius;
+            if (_model.Combat.HeroDead)
+            {
+                RevealRadius = 0;
+            }
+            _mapExploration.Render(Map, _model.RunId, Surface?.WidthMeters ?? _presentation.MapSize * 2,
+                _model.HeroPosition, RevealRadius);
             UpdateTacticalMarkers(Map);
             UpdateDamageNumbers(Battle);
             UpdateStructureLevels(Battle);
@@ -362,13 +371,19 @@ namespace VaticanDefendor.Client.Shell
 
         private void UpdateTacticalMarkers(Camera Map)
         {
-            UpdateDepositMarkers(Map);
-            ClientStructureSnapshot[] Structures = null;
-            if (_split.gameObject.activeSelf && _model.HasHero)
+            _exploredMapStructures.Clear();
+            if (_split.gameObject.activeSelf && _model.HasHero && _model.Construction.Structures != null)
             {
-                Structures = _model.Construction.Structures;
+                foreach (ClientStructureSnapshot Structure in _model.Construction.Structures)
+                {
+                    if ((Structure.bCanInteract || Structure.InfiniteResource) && _mapExploration.IsExplored(Structure.Position))
+                    {
+                        _exploredMapStructures.Add(Structure);
+                    }
+                }
             }
-            _buildingMarkers.Render(Map, Structures, _depositMarkerBounds);
+            UpdateDepositMarkers(Map);
+            _buildingMarkers.Render(Map, _exploredMapStructures, _depositMarkerBounds);
         }
 
         private void UpdateDepositMarkers(Camera Map)
@@ -377,9 +392,9 @@ namespace VaticanDefendor.Client.Shell
             int Visible = 0;
             RectTransform MapImage = _mapSurface.Image.rectTransform;
             Rect Bounds = MapImage.rect;
-            if (_split.gameObject.activeSelf && _model.HasHero && _model.Construction.Structures != null)
+            if (_exploredMapStructures.Count > 0)
             {
-                foreach (ClientStructureSnapshot Structure in _model.Construction.Structures)
+                foreach (ClientStructureSnapshot Structure in _exploredMapStructures)
                 {
                     if (!Structure.InfiniteResource || Structure.Health <= 0)
                     {
@@ -399,7 +414,7 @@ namespace VaticanDefendor.Client.Shell
                         FrameImage.raycastTarget = false;
                         var StemObject = new GameObject("DepositStem", typeof(RectTransform), typeof(UnityEngine.UI.Image));
                         StemObject.transform.SetParent(MapImage, false);
-                        StemObject.transform.SetAsFirstSibling();
+                        StemObject.transform.SetSiblingIndex(_mapExploration.transform.GetSiblingIndex() + 1);
                         var Stem = StemObject.GetComponent<UnityEngine.UI.Image>();
                         Stem.raycastTarget = false;
                         GameObject Background = CombatUIFactory.Panel(Frame.transform, "Background",
@@ -760,6 +775,14 @@ namespace VaticanDefendor.Client.Shell
             _battleSurface = _battleArea.Find("BattleRenderSurface").GetComponent<CombatRenderSurface>();
             var BuildingMarkers = new GameObject("BuildingMarkers", typeof(RectTransform), typeof(CanvasRenderer), typeof(TacticalBuildingGraphic));
             RectTransform MapImage = _mapSurface.Image.rectTransform;
+            var Exploration = new GameObject("MapExploration", typeof(RectTransform), typeof(CanvasRenderer), typeof(TacticalMapExploration));
+            var ExplorationBounds = (RectTransform)Exploration.transform;
+            ExplorationBounds.SetParent(MapImage, false);
+            ExplorationBounds.SetAsFirstSibling();
+            CombatUIFactory.Stretch(ExplorationBounds, Vector2.zero, Vector2.zero);
+            _mapExploration = Exploration.GetComponent<TacticalMapExploration>();
+            _mapExploration.color = new Color32(24, 38, 25, 255);
+            _mapExploration.raycastTarget = false;
             var BuildingMarkerBounds = (RectTransform)BuildingMarkers.transform;
             BuildingMarkerBounds.SetParent(MapImage, false);
             BuildingMarkerBounds.pivot = MapImage.pivot;

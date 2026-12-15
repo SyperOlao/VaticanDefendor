@@ -41,13 +41,22 @@ namespace VaticanDefendor.Server
             CombatRunTuning combat = SystemAPI.GetSingleton<CombatRunTuning>();
             EnemyAgentRunTuning agent = SystemAPI.GetSingleton<EnemyAgentRunTuning>();
             NavigationFlowSystem navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
+            WaveScheduleConfig schedule = SystemAPI.GetSingleton<WaveScheduleConfig>();
             for (int index = 0; index < pending.Length; index++)
             {
                 WaveSpawnRequest request = pending[index];
                 float2 position = navigation.NearestWalkable(request.Position);
                 if (navigation.Map != null)
                 {
-                    RiverMapPoint Entry = navigation.Map.Entries[(int)(request.StableId % navigation.Map.Entries.Length)];
+                    int entryCount = navigation.Map.Entries.Length;
+                    int entryIndex = request.StableId % entryCount;
+                    if (schedule.EntrancesPerWave > 0)
+                    {
+                        int firstEntry = (request.WaveNumber - 1) % entryCount;
+                        int entranceOffset = request.StableId % schedule.EntrancesPerWave;
+                        entryIndex = (firstEntry + entranceOffset) % entryCount;
+                    }
+                    RiverMapPoint Entry = navigation.Map.Entries[entryIndex];
                     position = new float2(Entry.Horizontal, Entry.Vertical);
                     if (!navigation.IsStaticWalkable(position))
                     {
@@ -73,7 +82,8 @@ namespace VaticanDefendor.Server
                         break;
                     }
                 }
-                Health.Maximum = Selected.Health * (1 + (request.WaveNumber - 1) * Configuration.EnemyHealthGrowth);
+                Health.Maximum = Selected.Health * (1 + (request.WaveNumber - 1) * Configuration.EnemyHealthGrowth) *
+                    (1 + schedule.CampaignDifficulty * 0.008f);
                 Health.Current = Health.Maximum;
                 EntityManager.SetComponentData(enemy, Health);
                 EntityManager.SetComponentData(enemy, new PersistentTargetId
@@ -108,7 +118,9 @@ namespace VaticanDefendor.Server
                     DashDuration = Selected.DashDuration,
                     ThrustLength = Selected.ThrustLength,
                     ProjectileSpeed = Selected.ProjectileSpeed,
-                    Damage = Selected.Damage * Configuration.EnemyDamageMultiplier * (1 + (request.WaveNumber - 1) * Configuration.EnemyDamageGrowth),
+                    Damage = Selected.Damage * Configuration.EnemyDamageMultiplier *
+                        (1 + (request.WaveNumber - 1) * Configuration.EnemyDamageGrowth) *
+                        (1 + schedule.CampaignDifficulty * 0.004f),
                     AttackRadiusMeters = Selected.Range,
                     WindupSeconds = Selected.Windup,
                     RecoverySeconds = Selected.Recovery

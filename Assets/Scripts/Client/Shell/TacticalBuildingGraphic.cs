@@ -43,7 +43,7 @@ namespace VaticanDefendor.Client.Shell
         private readonly List<Rect> _deposits = new();
         private readonly List<Rect> _occupied = new();
 
-        public void Render(Camera Map, ClientStructureSnapshot[] Structures, IReadOnlyList<Rect> Deposits)
+        public void Render(Camera Map, IReadOnlyList<ClientStructureSnapshot> Structures, IReadOnlyList<Rect> Deposits)
         {
             _projected.Clear();
             if (Structures != null)

@@ -42,7 +42,8 @@ namespace VaticanDefendor.Client.Accounts
         [SerializeField] private Color ShopBackgroundColor = SiegeUiTheme.Background;
         [SerializeField] private Color ShopAccentColor = SiegeUiTheme.Brass;
 
-        public void Initialize(BackendAccountClient account, Action startRun, Action logout, bool localLobby = false)
+        public void Initialize(BackendAccountClient account, Action startRun, Action logout, bool localLobby = false,
+            int localCampaignStage = 1)
         {
             _logout = logout;
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -85,7 +86,7 @@ namespace VaticanDefendor.Client.Accounts
             _presenter = new OnlineAccountPresenter(this, account, startRun, _stop.Token);
             if (localLobby)
             {
-                ShowLocalLobby(startRun);
+                ShowLocalLobby(startRun, localCampaignStage);
             }
             else
             {

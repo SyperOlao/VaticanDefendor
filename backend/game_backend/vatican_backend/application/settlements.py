@@ -15,6 +15,7 @@ def settle(work,run,result,payload,payload_hash,at,*,rating_board=None,analytics
     reward=run.reward_per_church_level*result.church_level if result.outcome==Outcome.VICTORY else 0
     progression=ProgressionService().settle(work,run,result.stats,result.outcome)
     profile=work.profiles.bump(run.account_id)
+    run.outcome=result.outcome
     if weapon_configuration_id is None:work.messages.enqueue_rewards(run,reward)
     else:work.messages.enqueue_rewards(run,reward,weapon_configuration_id)
     if rating_board is not None and progression is not None:
@@ -24,6 +25,6 @@ def settle(work,run,result,payload,payload_hash,at,*,rating_board=None,analytics
         generation=run.generation,content_release_id=run.content_release_id,payload_hash=payload_hash,
         outcome=result.outcome,permanent_reward=reward,profile_version=profile.version,
         church_level=result.church_level,progression=progression,result_payload=payload)
-    run.status=RuntimeStatus.COMPLETED;run.outcome=result.outcome;run.permanent_reward=reward;run.completed_at=at
+    run.status=RuntimeStatus.COMPLETED;run.permanent_reward=reward;run.completed_at=at
     return {'runId':str(run.id),'outcome':result.outcome,'permanentReward':reward,
             'profileVersion':profile.version,'progression':progression}

@@ -35,11 +35,12 @@ namespace VaticanDefendor.Session
     public struct ChurchRunGoal : IComponentData
     {
         public int Level;
+        public byte FinalAssault;
     }
 
     public static class RunSimulationSession
     {
-        public static Entity Create(EntityManager entities, string runId)
+        public static Entity Create(EntityManager entities, string runId, int campaignSeed = 0)
         {
             if (!Guid.TryParse(runId, out Guid parsed) || parsed == Guid.Empty)
                 throw new ArgumentException("A stable RunId is required.", nameof(runId));
@@ -55,6 +56,10 @@ namespace VaticanDefendor.Session
             {
                 entities.AddComponentObject(entity, new RunMatchLedger());
                 entities.World.GetOrCreateSystemManaged<RunSimulationClockSystem>();
+            }
+            if (campaignSeed > 0)
+            {
+                seed = (uint)campaignSeed;
             }
             entities.SetComponentData(entity, new RunRandomState { Value = seed == 0 ? 1UL : seed });
             return entity;

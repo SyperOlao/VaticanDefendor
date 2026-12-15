@@ -139,12 +139,7 @@ namespace VaticanDefendor.Navigation
                 for (int Index = 0; Index < cells; Index++)
                 {
                     float2 Center = CellCenter(config, Index);
-                    float Margin = config.CellSizeMeters * 0.5f;
-                    if (!Map.CanWalk(Center.x, Center.y, 0.55f) ||
-                        !Map.CanWalk(Center.x - Margin, Center.y - Margin) ||
-                        !Map.CanWalk(Center.x + Margin, Center.y - Margin) ||
-                        !Map.CanWalk(Center.x - Margin, Center.y + Margin) ||
-                        !Map.CanWalk(Center.x + Margin, Center.y + Margin))
+                    if (!Map.CanTraverseCell(Center.x, Center.y, config.CellSizeMeters))
                     {
                         _staticBlocked[Index] = 1;
                     }

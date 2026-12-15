@@ -35,7 +35,8 @@ class ProfilesRepository:
         profile,preferences=row
         return ProfileDetails(profile.account_id,profile.version,profile.display_name,
             preferences.avatar_asset_key if preferences else None,
-            preferences.display_timezone_iana if preferences else 'UTC',preferences.locale if preferences else 'ru')
+            preferences.display_timezone_iana if preferences else 'UTC',preferences.locale if preferences else 'ru',
+            profile.campaign_stage)
 
     def update(self, account_id, expected_version, changes):
         values={'version':Profile.version+1,'updated_at':func.now()}

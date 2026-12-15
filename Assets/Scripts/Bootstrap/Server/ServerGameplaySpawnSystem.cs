@@ -207,6 +207,10 @@ namespace VaticanDefendor.Server
                 Occupied.Add(new float3(Deposit.Horizontal, Deposit.Vertical, MinimumFiniteDepositSpacing));
             }
             RunRandomState Random = SystemAPI.GetSingleton<RunRandomState>();
+            if (Map.IsGenerated)
+            {
+                Random.Value = 0x9E3779B97F4A7C15UL + (uint)Map.Seed;
+            }
             var Candidates = new List<float2>();
             for (int Attempt = 0; Attempt < CandidateAttempts; Attempt++)
             {
@@ -232,7 +236,10 @@ namespace VaticanDefendor.Server
                     Candidates.Add(Position);
                 }
             }
-            SystemAPI.SetSingleton(Random);
+            if (!Map.IsGenerated)
+            {
+                SystemAPI.SetSingleton(Random);
+            }
 
             int RequestedCount = Configuration.DistantDepositsPerResource * 2;
             List<float2> PlacedPositions = SelectDistantDepositPositions(Candidates, RequestedCount);

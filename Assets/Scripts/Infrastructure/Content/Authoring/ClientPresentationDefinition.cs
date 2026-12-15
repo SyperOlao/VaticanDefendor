@@ -9,6 +9,7 @@ namespace VaticanDefendor.Content
         [SerializeField] private Vector3 _battleCameraOffset = new Vector3(0, 13, -17);
         [SerializeField] private float _mapHeight = 45;
         [SerializeField] private float _mapSize = 22;
+        [SerializeField, Min(0.1f)] private float _mapExplorationRadius = 12;
         [SerializeField] private float _joystickRadius = 52;
         [SerializeField] private float _runRadius = 64;
         [SerializeField] private float _centerRadius = 18;
@@ -45,6 +46,7 @@ namespace VaticanDefendor.Content
         public Vector3 BattleCameraOffset => _battleCameraOffset;
         public float MapHeight => _mapHeight;
         public float MapSize => _mapSize;
+        public float MapExplorationRadius => _mapExplorationRadius;
         public float JoystickRadius => _joystickRadius;
         public float RunRadius => _runRadius;
         public float CenterRadius => _centerRadius;

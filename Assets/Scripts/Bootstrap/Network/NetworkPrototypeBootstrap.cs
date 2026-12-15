@@ -8,6 +8,9 @@ using VaticanDefendor.Network;
 #if UNITY_SERVER || UNITY_EDITOR
 using VaticanDefendor.Server;
 #endif
+#if UNITY_EDITOR
+using VaticanDefendor.RunRules;
+#endif
 #if !UNITY_SERVER || UNITY_EDITOR
 using VaticanDefendor.Client;
 #endif
@@ -22,6 +25,10 @@ namespace VaticanDefendor.Bootstrap
         private static bool _simulatorInstalled;
 #if UNITY_EDITOR
         private static World EditorServerWorld;
+        private const string EditorCampaignStageKey = "VaticanDefendor.EditorCampaignStage";
+        private const string EditorCampaignSeedKey = "VaticanDefendor.EditorCampaignSeed";
+
+        internal static int EditorCampaignStage => Mathf.Max(1, PlayerPrefs.GetInt(EditorCampaignStageKey, 1));
 #endif
 
         public override bool Initialize(string defaultWorldName)
@@ -107,13 +114,29 @@ namespace VaticanDefendor.Bootstrap
             DisposeOwnedWorld();
             string RunIdentifier = Guid.NewGuid().ToString("D");
             string Ticket = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+            int campaignStage = EditorCampaignStage;
+            if (!Guid.TryParse(PlayerPrefs.GetString(EditorCampaignSeedKey), out Guid campaignIdentity))
+            {
+                campaignIdentity = Guid.NewGuid();
+                PlayerPrefs.SetString(EditorCampaignSeedKey, campaignIdentity.ToString("D"));
+                PlayerPrefs.Save();
+            }
+            int campaignSeed = InfernalCircles.Seed(campaignIdentity, campaignStage);
             try
             {
                 QualitySettings.vSyncCount = 0;
                 Application.targetFrameRate = 60;
                 Application.runInBackground = true;
                 EditorServerWorld = ServerCompositionRoot.Create(
-                    NetworkLaunchArguments.CreateEditorLocal("server", RunIdentifier, 0, Ticket), Release);
+                    NetworkLaunchArguments.CreateEditorLocal("server", RunIdentifier, 0, Ticket, campaignStage, campaignSeed), Release,
+                    OnFinished: outcome =>
+                    {
+                        if (outcome == RunOutcome.Victory && EditorCampaignStage == campaignStage && campaignStage < int.MaxValue)
+                        {
+                            PlayerPrefs.SetInt(EditorCampaignStageKey, campaignStage + 1);
+                            PlayerPrefs.Save();
+                        }
+                    });
                 using EntityQuery Driver = EditorServerWorld.EntityManager.CreateEntityQuery(
                     ComponentType.ReadOnly<NetworkStreamDriver>());
                 using EntityQuery DebugSettings = EditorServerWorld.EntityManager.CreateEntityQuery(
@@ -139,7 +162,7 @@ namespace VaticanDefendor.Bootstrap
                     throw new InvalidOperationException("The Editor server has no endpoint matching the client transport.");
                 }
                 _ownedWorld = ClientCompositionRoot.Create(
-                    NetworkLaunchArguments.CreateEditorLocal("client", RunIdentifier, Port, Ticket), Release);
+                    NetworkLaunchArguments.CreateEditorLocal("client", RunIdentifier, Port, Ticket, campaignStage, campaignSeed), Release);
                 World.DefaultGameObjectInjectionWorld = _ownedWorld;
                 Application.quitting += DisposeOwnedWorld;
                 Debug.Log($"[EditorLocal] Client and server Worlds started in the Editor; port={Port}; run={RunIdentifier}.");

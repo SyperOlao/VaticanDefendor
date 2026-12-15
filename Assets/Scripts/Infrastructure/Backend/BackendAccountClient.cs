@@ -82,6 +82,7 @@ namespace VaticanDefendor.Backend
     [Serializable] public sealed class AccountProfile
     {
         public string accountId;
+        public int campaignStage;
         public string displayName;
         public string avatarAssetKey;
         public string displayTimezoneIana;

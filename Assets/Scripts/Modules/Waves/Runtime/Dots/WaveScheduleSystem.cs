@@ -19,10 +19,16 @@ namespace VaticanDefendor.Waves
         public int MaximumSimultaneousEnemies;
         public int MaximumWaves;
         public float SpawnRadiusMeters;
+        public int EntrancesPerWave;
+        public int CampaignDifficulty;
     }
 
     public struct WaveState : IComponentData
     {
+        public const byte Completed = 4;
+        public const byte SpawningFinalAssault = 5;
+        public const byte ClearingFinalAssault = 6;
+
         public int WaveNumber;
         public int SpawnedInWave;
         public int TotalSpawned;
@@ -87,8 +93,22 @@ namespace VaticanDefendor.Waves
                 SystemAPI.Query<RefRO<CombatHealth>>().WithAll<EnemyAgentTag>())
                 if (health.ValueRO.Dead == 0) living++;
 
+            if (state.Phase < WaveState.Completed &&
+                SystemAPI.TryGetSingleton(out ChurchRunGoal goal) && goal.FinalAssault != 0 &&
+                SystemAPI.GetSingleton<ChurchRunState>().Level >= goal.Level)
+            {
+                state.WaveNumber++;
+                state.SpawnedInWave = 0;
+                state.NextEventSeconds = time.ElapsedSeconds;
+                state.Phase = WaveState.SpawningFinalAssault;
+            }
             int Planned = config.InitialEnemyCount +
                 (math.min(state.WaveNumber, config.MaximumWaves) - 1) * config.EnemiesAddedPerWave;
+            bool bFinalAssault = state.Phase == WaveState.SpawningFinalAssault;
+            if (bFinalAssault)
+            {
+                Planned += math.max(8, Planned / 2);
+            }
             if (state.Phase == 0 && time.ElapsedSeconds >= state.NextEventSeconds)
             {
                 state.Phase = 1;
@@ -96,7 +116,7 @@ namespace VaticanDefendor.Waves
                 Debug.Log($"[Waves] Started wave {state.WaveNumber}; target count {Planned}.");
             }
 
-            if (state.Phase == 1)
+            if (state.Phase == 1 || bFinalAssault)
             {
                 int budget = config.MaximumSpawnsPerTick;
                 while (state.SpawnedInWave < Planned && budget-- > 0 &&
@@ -126,9 +146,23 @@ namespace VaticanDefendor.Waves
                     state.TotalSpawned++;
                     state.NextEventSeconds += config.SpawnIntervalSeconds;
                 }
-                if (state.SpawnedInWave == Planned) state.Phase = 2;
+                if (state.SpawnedInWave == Planned)
+                {
+                    if (bFinalAssault)
+                    {
+                        state.Phase = WaveState.ClearingFinalAssault;
+                    }
+                    else
+                    {
+                        state.Phase = 2;
+                    }
+                }
             }
 
+            if (state.Phase == WaveState.ClearingFinalAssault && living == 0 && pending.Length == 0)
+            {
+                state.Phase = WaveState.Completed;
+            }
             if (state.Phase == 2 && living == 0 && pending.Length == 0)
             {
                 if (state.WaveNumber >= config.MaximumWaves && !SystemAPI.HasSingleton<ChurchRunGoal>())

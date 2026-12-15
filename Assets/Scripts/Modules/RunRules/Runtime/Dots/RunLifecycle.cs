@@ -64,6 +64,8 @@ namespace VaticanDefendor.RunRules
     [UpdateAfter(typeof(WaveScheduleSystem))]
     public partial class RunTerminalSystem : SystemBase
     {
+        public event System.Action<RunOutcome> Finished;
+
         protected override void OnCreate()
         {
             RequireForUpdate<RunLifecycle>();
@@ -88,13 +90,15 @@ namespace VaticanDefendor.RunRules
             bool VictoryConditionMet = waves.Phase == 4;
             if (SystemAPI.TryGetSingleton(out ChurchRunGoal Goal))
             {
-                VictoryConditionMet = SystemAPI.GetSingleton<ChurchRunState>().Level >= Goal.Level;
+                VictoryConditionMet = SystemAPI.GetSingleton<ChurchRunState>().Level >= Goal.Level &&
+                    (Goal.FinalAssault == 0 || waves.Phase == WaveState.Completed);
             }
             if (!RunLifecycleRules.TryFinish(ref lifecycle, ref activity, churchDestroyed,
                 VictoryConditionMet, tick)) return;
             SystemAPI.SetSingleton(lifecycle);
             SystemAPI.SetSingleton(activity);
             UnityEngine.Debug.Log($"[RunRules] Battle finished: {lifecycle.Outcome}; tick={tick}.");
+            Finished?.Invoke(lifecycle.Outcome);
         }
     }
 }

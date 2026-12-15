@@ -14,6 +14,7 @@ class ProfileDetails:
     avatar_asset_key: str | None
     display_timezone_iana: str
     locale: str
+    campaign_stage: int = 1
 
 
 @dataclass(frozen=True)

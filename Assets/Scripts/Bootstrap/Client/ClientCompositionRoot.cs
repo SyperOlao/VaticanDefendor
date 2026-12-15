@@ -55,7 +55,8 @@ namespace VaticanDefendor.Client
                 entities.AddBuffer<ClientRequiredScene>(sceneRequests);
                 // ClientJoinSystem captures these after scene load: development startup
                 // can create this World before any SubScene.OnEnable has run.
-                SharedGameplayInitialization.Initialize(world, release, false);
+                SharedGameplayInitialization.Initialize(world, release, false,
+                    SharedGameplayInitialization.ConfigureMap(release, launch.CampaignSeed));
                 Entity protocol = entities.CreateEntity(typeof(GameProtocolVersion));
                 entities.SetComponentData(protocol, new GameProtocolVersion { Version = JoinProtocol.Version });
                 Entity clientState = entities.CreateEntity(typeof(ClientJoinConfiguration),

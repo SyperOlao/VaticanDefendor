@@ -6,7 +6,8 @@ from ..domain.profiles import AvatarOption, validate_changes
 def profile_response(row):
     return {"accountId": str(row.account_id), "version": row.version,
             "displayName": row.display_name, "avatarAssetKey": row.avatar_asset_key,
-            "displayTimezoneIana": row.display_timezone_iana, "locale": row.locale}
+            "displayTimezoneIana": row.display_timezone_iana, "locale": row.locale,
+            "campaignStage": row.campaign_stage}
 
 
 class ProfileUseCases:

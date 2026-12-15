@@ -48,6 +48,7 @@ class ProfileState(Protocol):
     account_id: UUID
     version: int
     display_name: str
+    campaign_stage: int
 
 
 class ProfilesRepository(Protocol):
