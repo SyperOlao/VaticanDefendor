@@ -1,20 +1,78 @@
 #if !UNITY_SERVER || UNITY_EDITOR
-using VaticanDefendor.Combat;
 using VaticanDefendor.Construction;
 
 namespace VaticanDefendor.Client.Shell
 {
+    public readonly struct ClientActionSnapshot
+    {
+        public readonly byte ActiveSlot;
+        public readonly byte Gathering;
+        public readonly float SpecialRemaining;
+        public readonly float Combo;
+        public readonly float ComboRequired;
+        public readonly float ComboIdle;
+        public readonly float ChargeProgress;
+        public readonly float Shield;
+        public readonly float CameraImpactRemaining;
+
+        public ClientActionSnapshot(byte ActiveSlot, byte Gathering, float SpecialRemaining, float Combo,
+            float ComboRequired, float ComboIdle, float ChargeProgress, float Shield, float CameraImpactRemaining)
+        {
+            this.ActiveSlot = ActiveSlot;
+            this.Gathering = Gathering;
+            this.SpecialRemaining = SpecialRemaining;
+            this.Combo = Combo;
+            this.ComboRequired = ComboRequired;
+            this.ComboIdle = ComboIdle;
+            this.ChargeProgress = ChargeProgress;
+            this.Shield = Shield;
+            this.CameraImpactRemaining = CameraImpactRemaining;
+        }
+    }
+
+    public readonly struct ClientWeaponSnapshot
+    {
+        public readonly int ModelIndex;
+        public readonly int Level;
+        public readonly WeaponRarity Rarity;
+
+        public ClientWeaponSnapshot(int ModelIndex, int Level, WeaponRarity Rarity)
+        {
+            this.ModelIndex = ModelIndex;
+            this.Level = Level;
+            this.Rarity = Rarity;
+        }
+    }
+
+    public readonly struct ClientStructureActions
+    {
+        public readonly ClientStructureSnapshot Selected;
+        public readonly bool bCanUpgrade;
+        public readonly ResourceAmounts UpgradeCost;
+        public readonly ResourceAmounts ForgeWeaponCost;
+        public readonly ResourceAmounts ForgeHealthCost;
+
+        public ClientStructureActions(ClientStructureSnapshot Selected, bool bCanUpgrade, ResourceAmounts UpgradeCost,
+            ResourceAmounts ForgeWeaponCost, ResourceAmounts ForgeHealthCost)
+        {
+            this.Selected = Selected;
+            this.bCanUpgrade = bCanUpgrade;
+            this.UpgradeCost = UpgradeCost;
+            this.ForgeWeaponCost = ForgeWeaponCost;
+            this.ForgeHealthCost = ForgeHealthCost;
+        }
+    }
+
     public readonly struct ClientGameplaySnapshot
     {
-        public readonly CombatImpactState Impact;
+        public readonly float FlashRemaining;
         public readonly float ComboIdleSeconds;
         public readonly ResourceAmounts Resources;
-        public readonly HeroActionState Action;
-        public readonly EquippedWeapon[] Weapons;
+        public readonly ClientActionSnapshot Action;
+        public readonly ClientWeaponSnapshot[] Weapons;
         public readonly ResourceKind GatheringKind;
         public readonly int GatheringRemaining;
         public readonly float ChargeSeconds;
-        public readonly ConstructionEconomyTuning Construction;
         public readonly float Stamina;
         public readonly float MaximumStamina;
         public readonly int WaveNumber;
@@ -22,11 +80,12 @@ namespace VaticanDefendor.Client.Shell
         public readonly float WaveCountdown;
         public readonly float InitialWaveDelaySeconds;
 
-        public ClientGameplaySnapshot(ResourceAmounts Resources, HeroActionState Action,
-            EquippedWeapon[] Weapons, ResourceKind GatheringKind, int GatheringRemaining, float ChargeSeconds, ConstructionEconomyTuning Construction = default, int WaveNumber = 0, byte WavePhase = 0, float WaveCountdown = 0, float Stamina = 0, float MaximumStamina = 0, CombatImpactState Impact = default, float ComboIdleSeconds = 0,
-            float InitialWaveDelaySeconds = 0)
+        public ClientGameplaySnapshot(ResourceAmounts Resources, ClientActionSnapshot Action,
+            ClientWeaponSnapshot[] Weapons, ResourceKind GatheringKind, int GatheringRemaining, float ChargeSeconds,
+            int WaveNumber, byte WavePhase, float WaveCountdown,
+            float Stamina, float MaximumStamina, float FlashRemaining, float ComboIdleSeconds, float InitialWaveDelaySeconds)
         {
-            this.Impact = Impact;
+            this.FlashRemaining = FlashRemaining;
             this.ComboIdleSeconds = ComboIdleSeconds;
             this.Resources = Resources;
             this.Action = Action;
@@ -34,7 +93,6 @@ namespace VaticanDefendor.Client.Shell
             this.GatheringKind = GatheringKind;
             this.GatheringRemaining = GatheringRemaining;
             this.ChargeSeconds = ChargeSeconds;
-            this.Construction = Construction;
             this.WaveNumber = WaveNumber;
             this.WavePhase = WavePhase;
             this.WaveCountdown = WaveCountdown;

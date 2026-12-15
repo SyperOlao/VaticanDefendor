@@ -2,7 +2,6 @@
 using TMPro;
 using UnityEngine;
 using VaticanDefendor.Client.Accounts;
-using VaticanDefendor.Combat;
 
 namespace VaticanDefendor.Client.Shell
 {
@@ -82,7 +81,7 @@ namespace VaticanDefendor.Client.Shell
             return Icon;
         }
 
-        public void Render(EquippedWeapon Weapon)
+        public void Render(ClientWeaponSnapshot Weapon)
         {
             if (_modelIndex == Weapon.ModelIndex)
             {

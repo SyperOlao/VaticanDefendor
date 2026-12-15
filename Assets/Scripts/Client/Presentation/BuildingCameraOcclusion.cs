@@ -6,6 +6,7 @@ using Unity.Mathematics;
 using Unity.Rendering;
 using Unity.Transforms;
 using UnityEngine;
+using UnityEngine.Rendering;
 using VaticanDefendor.Combat;
 
 internal struct BuildingOcclusion : IComponentData
@@ -84,7 +85,7 @@ public partial class EcsWorldPresentationSystem
                     State.FadedPartStart = AddFadedBuilding(Building);
                 }
                 DynamicBuffer<WorldVisualChild> Children = EntityManager.GetBuffer<WorldVisualChild>(Building);
-                for (int Index = State.FadedPartStart; Index < Children.Length; Index++)
+                for (int Index = State.FadedPartStart; Index < Children.Length; Index += 2)
                 {
                     Entity Fade = Children[Index].Value;
                     WorldVisualPart Part = EntityManager.GetComponentData<WorldVisualPart>(Fade);
@@ -146,7 +147,15 @@ public partial class EcsWorldPresentationSystem
         foreach (WorldVisualChild Original in Originals)
         {
             Entity Fade = CreateTranslucentPart(Original.Value, _obstructingBuildingMaterialIndex);
-            EntityManager.GetBuffer<WorldVisualChild>(Building).Add(new WorldVisualChild { Value = Fade });
+            Entity Shadow = EntityManager.Instantiate(Original.Value);
+            RenderFilterSettings Filter = EntityManager.GetSharedComponent<RenderFilterSettings>(Shadow);
+            Filter.Layer = _buildingBattleLayer;
+            Filter.ShadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            EntityManager.SetSharedComponent(Shadow, Filter);
+
+            DynamicBuffer<WorldVisualChild> Children = EntityManager.GetBuffer<WorldVisualChild>(Building);
+            Children.Add(new WorldVisualChild { Value = Fade });
+            Children.Add(new WorldVisualChild { Value = Shadow });
         }
         return Originals.Length;
     }
@@ -155,10 +164,13 @@ public partial class EcsWorldPresentationSystem
     {
         using var Children = EntityManager.GetBuffer<WorldVisualChild>(Building).ToNativeArray(Allocator.Temp);
         EntityManager.GetBuffer<WorldVisualChild>(Building).ResizeUninitialized(FadedPartStart);
+        for (int Index = FadedPartStart; Index < Children.Length; Index++)
+        {
+            EntityManager.DestroyEntity(Children[Index].Value);
+        }
         for (int Index = 0; Index < FadedPartStart; Index++)
         {
             RestoreOpaquePart(Children[Index].Value);
-            EntityManager.DestroyEntity(Children[FadedPartStart + Index].Value);
         }
     }
 
@@ -170,7 +182,7 @@ public partial class EcsWorldPresentationSystem
 
         Entity Fade = EntityManager.Instantiate(Original);
         Filter.Layer = _buildingBattleLayer;
-        Filter.ShadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        Filter.ShadowCastingMode = ShadowCastingMode.Off;
         EntityManager.SetSharedComponent(Fade, Filter);
         MaterialMeshInfo Mesh = EntityManager.GetComponentData<MaterialMeshInfo>(Fade);
         Mesh.Material = MaterialIndex;

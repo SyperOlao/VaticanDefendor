@@ -2,7 +2,6 @@
 using TMPro;
 using UnityEngine;
 using VaticanDefendor.Client.Accounts;
-using VaticanDefendor.Combat;
 
 namespace VaticanDefendor.Client.Shell
 {
@@ -40,7 +39,7 @@ namespace VaticanDefendor.Client.Shell
             gameObject.SetActive(false);
         }
 
-        public void Open(Vector2 ScreenPoint, EquippedWeapon[] Weapons, int ActiveSlot, float Radius)
+        public void Open(Vector2 ScreenPoint, ClientWeaponSnapshot[] Weapons, int ActiveSlot, float Radius)
         {
             Rect Bounds = rectTransform.rect;
             _fullRadius = Mathf.Min(Radius, Bounds.width * 0.44f, Bounds.height * 0.26f);
@@ -50,7 +49,7 @@ namespace VaticanDefendor.Client.Shell
             _activeSlot = ActiveSlot;
             for (int Slot = 0; Slot < _count; Slot++)
             {
-                EquippedWeapon Weapon = Weapons[Slot];
+                ClientWeaponSnapshot Weapon = Weapons[Slot];
                 _labels[Slot].text = ClientShellView.WeaponName(Weapon.ModelIndex) + "\nур. " + Weapon.Level;
                 _icons[Slot].Configure(Weapon.ModelIndex, ClientShellView.RarityColor(Weapon.Rarity));
             }

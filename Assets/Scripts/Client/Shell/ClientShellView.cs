@@ -2,16 +2,11 @@
 using System;
 using System.Collections.Generic;
 using TMPro;
-using Unity.Collections;
-using Unity.Entities;
-using Unity.Transforms;
-using Unity.NetCode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Screen = UnityEngine.Device.Screen;
 using VaticanDefendor.Client.Accounts;
 using VaticanDefendor.Client.Presentation;
-using VaticanDefendor.Combat;
 using VaticanDefendor.Construction;
 using VaticanDefendor.Content;
 
@@ -47,11 +42,12 @@ namespace VaticanDefendor.Client.Shell
         private SpecialReadyEdgeEffect _readyEdges;
         private SpecialReadyEdgeEffect _damageEdges;
         private readonly List<TMP_Text> _damageNumbers = new();
+        private readonly List<ClientDamageNumber> _damageEvents = new();
         private readonly List<TMP_Text> _structureLevels = new();
         private readonly List<(UnityEngine.UI.Image Frame, UnityEngine.UI.Image Stem, ResourceIconGraphic Icon, TMP_Text Infinity)> _depositMarkers = new();
         private readonly List<Rect> _depositMarkerBounds = new();
         private TacticalBuildingGraphic _buildingMarkers;
-        private EcsWorldPresentationSystem _worldPresentation;
+        private IClientWorldPresentation _worldPresentation;
         private TMP_Text _buildStatus;
         private ResourceCostView BuildCost;
         private ResourceCostView UpgradeCost;
@@ -111,18 +107,15 @@ namespace VaticanDefendor.Client.Shell
         public bool CanStartCombatGesture => !_wheel.gameObject.activeSelf;
         public ClientGameplaySnapshot Gameplay => _model.Gameplay;
 
-        public void Initialize(IClientSessionPort Port)
+        public void Initialize(IClientSessionPort Port, IClientWorldPresentation WorldPresentation)
         {
             if (_presenter != null)
             {
                 throw new InvalidOperationException("Client shell is already initialized.");
             }
             BindLayout();
-            World World = World.DefaultGameObjectInjectionWorld;
-            _worldPresentation = World.GetOrCreateSystemManaged<EcsWorldPresentationSystem>();
-            _worldPresentation.Initialize(_renderCatalog, _presentation);
+            _worldPresentation = WorldPresentation;
             _worldPresentation.ConfigureOcclusionCameras(_battleSurface.OutputCamera, _mapSurface.OutputCamera);
-            World.GetOrCreateSystemManaged<ResourcePickupPresentationSystem>().Initialize(_presentation);
             _presenter = new ClientShellPresenter(this, Port, ClientMapSettings.InitialFraction);
             StartRequested?.Invoke();
             var startup = UnityEngine.Object.FindAnyObjectByType<VaticanDefendor.Bootstrap.OnlineStartup>();
@@ -138,14 +131,7 @@ namespace VaticanDefendor.Client.Shell
             {
                 return;
             }
-            World World = World.DefaultGameObjectInjectionWorld;
-            if (World == null || !World.IsCreated || !World.IsClient())
-            {
-                Debug.LogError("[ClientShell] A client world is required.", this);
-                enabled = false;
-                return;
-            }
-            Initialize(new NetcodeClientSessionPort(World));
+            ClientShellComposition.Initialize(this, _renderCatalog, _presentation);
         }
 
         public void Render(ClientShellViewModel Model)
@@ -165,7 +151,9 @@ namespace VaticanDefendor.Client.Shell
                 _connectionStatus.text = Model.Message;
                 _connectButton.interactable = Model.CanAct;
             }
-            _returnButton.interactable = Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Completed;
+            bool bResultConfirmed = Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Completed;
+            bool bSavingResult = Model.Run.bRequiresResultDelivery && !bResultConfirmed;
+            _returnButton.interactable = bFinished && !bSavingResult;
             _result.gameObject.SetActive(bFinished && bGame);
             if (_result.gameObject.activeSelf)
             {
@@ -174,10 +162,14 @@ namespace VaticanDefendor.Client.Shell
                 {
                     Outcome = "Победа";
                 }
-                string Delivery = "Сохранение результата…";
-                if (Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Completed)
+                string Delivery = string.Empty;
+                if (bResultConfirmed)
                 {
                     Delivery = "Оружие и прогресс сохранены\nПрестиж  +" + Model.Run.ConfirmedPermanentReward;
+                }
+                else if (bSavingResult)
+                {
+                    Delivery = "Сохранение результата…";
                 }
                 _resultTitle.text = Outcome;
                 _resultTitle.color = Model.Run.Outcome == VaticanDefendor.RunRules.RunOutcome.Victory
@@ -190,8 +182,8 @@ namespace VaticanDefendor.Client.Shell
             ResourceCounts[2].text = Stock.Iron.ToString();
             _readyEdges.SetReady(Model.Gameplay.Action.ComboRequired > 0 && Model.Gameplay.Action.Combo >= Model.Gameplay.Action.ComboRequired &&
                 Model.Gameplay.Action.SpecialRemaining <= 0 && Model.Screen == ClientShellScreen.Game, 0.28f);
-            _damageEdges.SetReady(ClientCombatDisplaySettings.DamageFlash && Model.Gameplay.Impact.FlashRemaining > 0,
-                Mathf.Clamp01(Model.Gameplay.Impact.FlashRemaining / 0.18f) * 0.6f);
+            _damageEdges.SetReady(ClientCombatDisplaySettings.DamageFlash && Model.Gameplay.FlashRemaining > 0,
+                Mathf.Clamp01(Model.Gameplay.FlashRemaining / 0.18f) * 0.6f);
             _combatHud.Render(Model);
             bool bActive = Model.HasHero && Model.Screen == ClientShellScreen.Game &&
                 Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active && Model.Run.Paused == 0;
@@ -212,7 +204,7 @@ namespace VaticanDefendor.Client.Shell
                 Gathering += "\n" + Model.Gameplay.GatheringRemaining;
             }
             _gatherButton.transform.Find("Label").GetComponent<TMP_Text>().text = Gathering;
-            EquippedWeapon[] Weapons = Model.Gameplay.Weapons;
+            ClientWeaponSnapshot[] Weapons = Model.Gameplay.Weapons;
             bool bHasWeapon = Weapons != null && Model.Gameplay.Action.ActiveSlot < Weapons.Length;
             _weaponDock.gameObject.SetActive(bActive && bHasWeapon);
             if (bHasWeapon)
@@ -350,21 +342,17 @@ namespace VaticanDefendor.Client.Shell
                 _worldPresentation.SetOcclusionTarget(Battle, _model.HeroPosition);
             }
             Camera Map = _mapSurface.OutputCamera;
-            Map.transform.position = (Vector3)_model.Run.ChurchPosition + Vector3.up * _presentation.MapHeight;
+            Map.transform.position = _model.Run.ChurchPosition + Vector3.up * _presentation.MapHeight;
             Map.transform.rotation = Quaternion.Euler(90, 0, 0);
             Map.orthographic = true;
             Map.orthographicSize = _presentation.MapSize;
-            Unity.Entities.World ClientWorld = Unity.Entities.World.DefaultGameObjectInjectionWorld;
-            if (ClientWorld != null && ClientWorld.IsCreated)
+            RiverMapConfiguration Surface = _worldPresentation.Surface;
+            _mapSurface.SetSurface(Surface);
+            _battleSurface.SetSurface(Surface);
+            if (Surface != null)
             {
-                RiverMapConfiguration Surface = VaticanDefendor.Maps.RiverMapAccess.Get(ClientWorld.EntityManager);
-                _mapSurface.SetSurface(Surface);
-                _battleSurface.SetSurface(Surface);
-                if (Surface != null)
-                {
-                    Map.transform.position = new Vector3(0, 80, 0);
-                    Map.orthographicSize = (Surface.WidthMeters * 0.5f + 2) / Mathf.Min(1, Map.aspect);
-                }
+                Map.transform.position = new Vector3(0, 80, 0);
+                Map.orthographicSize = (Surface.WidthMeters * 0.5f + 2) / Mathf.Min(1, Map.aspect);
             }
             UpdateTacticalMarkers(Map);
             UpdateDamageNumbers(Battle);
@@ -499,7 +487,7 @@ namespace VaticanDefendor.Client.Shell
                 foreach (ClientStructureSnapshot Structure in _model.Construction.Structures)
                 {
                     if (Structure.StructureId == 0 || Structure.Health <= 0 ||
-                        !Structure.InfiniteResource && !StructureActionRules.CanUpgrade(Structure.Kind))
+                        !Structure.InfiniteResource && !Structure.bSupportsUpgrades)
                     {
                         continue;
                     }
@@ -563,32 +551,26 @@ namespace VaticanDefendor.Client.Shell
 
         private void UpdateDamageNumbers(Camera Battle)
         {
-            World World = World.DefaultGameObjectInjectionWorld;
             int Visible = 0;
-            if (ClientCombatDisplaySettings.DamageNumbers && World != null && World.IsCreated)
+            if (ClientCombatDisplaySettings.DamageNumbers)
             {
-                EntityManager Entities = World.EntityManager;
-                using EntityQuery Query = Entities.CreateEntityQuery(typeof(WorldDamageNumber), typeof(WorldCombatEffect), typeof(LocalTransform));
-                using NativeArray<Entity> Numbers = Query.ToEntityArray(Allocator.Temp);
-                foreach (Entity Number in Numbers)
+                _worldPresentation.ReadDamageNumbers(_damageEvents);
+                foreach (ClientDamageNumber Damage in _damageEvents)
                 {
                     if (Visible >= _damageNumbers.Count)
                     {
                         break;
                     }
-                    Vector3 Position = Entities.GetComponentData<LocalTransform>(Number).Position;
-                    Vector3 Viewport = Battle.WorldToViewportPoint(Position);
+                    Vector3 Viewport = Battle.WorldToViewportPoint(Damage.Position);
                     if (Viewport.z <= 0 || Viewport.x < 0 || Viewport.x > 1 || Viewport.y < 0 || Viewport.y > 1)
                     {
                         continue;
                     }
-                    WorldDamageNumber Damage = Entities.GetComponentData<WorldDamageNumber>(Number);
-                    WorldCombatEffect Effect = Entities.GetComponentData<WorldCombatEffect>(Number);
                     TMP_Text Text = _damageNumbers[Visible++];
                     Text.gameObject.SetActive(true);
                     Text.text = Damage.Amount.ToString("0");
-                    Color Tint = new Color(1, 0.85f, 0.3f, 1 - Effect.Age / Effect.Duration);
-                    if (Damage.Hero != 0)
+                    Color Tint = new Color(1, 0.85f, 0.3f, Damage.Opacity);
+                    if (Damage.bHero)
                     {
                         Tint = new Color(1, 0.3f, 0.15f, Tint.a);
                         Text.text = "−" + Text.text;
@@ -633,7 +615,7 @@ namespace VaticanDefendor.Client.Shell
 
         public bool BeginWeaponSelection(Vector2 ScreenPoint)
         {
-            EquippedWeapon[] Weapons = _model.Gameplay.Weapons;
+            ClientWeaponSnapshot[] Weapons = _model.Gameplay.Weapons;
             if (!_weaponDock.gameObject.activeInHierarchy || Weapons == null || Weapons.Length == 0)
             {
                 return false;
@@ -1125,31 +1107,11 @@ namespace VaticanDefendor.Client.Shell
 
         private void RenderStructureActions()
         {
-            ClientStructureSnapshot Selected = default;
-            ConstructionEconomyTuning Tuning = _model.Gameplay.Construction;
-            if (_model.Screen == ClientShellScreen.Game && _model.HasHero && _model.Combat.HeroHealth > 0 &&
-                _model.Run.Paused == 0 && _model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active)
+            ClientStructureActions Actions = _model.Construction.Actions;
+            ClientStructureSnapshot Selected = Actions.Selected;
+            if (_model.Screen != ClientShellScreen.Game)
             {
-                float Best = float.PositiveInfinity;
-                var Hero = new Unity.Mathematics.float2(_model.HeroPosition.x, _model.HeroPosition.z);
-                foreach (ClientStructureSnapshot Structure in _model.Construction.Structures ?? Array.Empty<ClientStructureSnapshot>())
-                {
-                    if (Structure.StructureId == 0 || Structure.Health <= 0 || !StructureActionRules.CanInteract(Structure.Kind))
-                    {
-                        continue;
-                    }
-                    var Position = new Unity.Mathematics.float2(Structure.Position.x, Structure.Position.z);
-                    if (!StructureActionRules.InInteractionRange(Hero, Position, Structure.HalfExtent, Tuning))
-                    {
-                        continue;
-                    }
-                    float Distance = Unity.Mathematics.math.length(Position - Hero) - Structure.HalfExtent;
-                    if (Distance < Best || Distance == Best && Structure.StructureId < Selected.StructureId)
-                    {
-                        Best = Distance;
-                        Selected = Structure;
-                    }
-                }
+                Selected = default;
             }
             bool bChangedStructure = _selectedStructure != Selected.StructureId;
             _selectedStructure = Selected.StructureId;
@@ -1158,13 +1120,12 @@ namespace VaticanDefendor.Client.Shell
             {
                 return;
             }
-            bool bUpgrade = StructureActionRules.CanUpgrade(Selected.Kind) &&
-                Selected.Level < StructureActionRules.MaximumLevel(Selected.Kind, Tuning) && Selected.UpgradeSecondsRemaining == 0;
+            bool bUpgrade = Actions.bCanUpgrade;
             bool bForge = Selected.Kind == StructureKind.Forge;
             bool bSell = Selected.Kind != StructureKind.Church;
-            ResourceAmounts Upgrade = StructureActionRules.Cost(ConstructionOperation.Upgrade, Selected.Kind, Tuning);
+            ResourceAmounts Upgrade = Actions.UpgradeCost;
             _structureLabel.text = BuildingName(Selected.Kind);
-            if (StructureActionRules.CanUpgrade(Selected.Kind))
+            if (Selected.bSupportsUpgrades)
             {
                 _structureLabel.text += " " + RomanLevel(Selected.Level);
             }
@@ -1172,8 +1133,8 @@ namespace VaticanDefendor.Client.Shell
             {
                 _structureLabel.text += "\n" + Selected.UpgradeSecondsRemaining + " с";
             }
-            ResourceAmounts Weapon = StructureActionRules.Cost(ConstructionOperation.ForgeWeapon, Selected.Kind, Tuning);
-            ResourceAmounts Health = StructureActionRules.Cost(ConstructionOperation.ForgeHealth, Selected.Kind, Tuning);
+            ResourceAmounts Weapon = Actions.ForgeWeaponCost;
+            ResourceAmounts Health = Actions.ForgeHealthCost;
             UpgradeCost.SetAmounts(Upgrade);
             ForgeWeaponCost.SetAmounts(Weapon);
             ForgeHealthCost.SetAmounts(Health);

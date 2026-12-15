@@ -12,6 +12,7 @@ using UnityEngine.Rendering;
 using VaticanDefendor;
 using VaticanDefendor.Combat;
 using VaticanDefendor.Client.Presentation;
+using VaticanDefendor.Client.Shell;
 using VaticanDefendor.Construction;
 using VaticanDefendor.Content;
 using VaticanDefendor.Production;
@@ -68,7 +69,7 @@ public struct WorldVisualPart : IComponentData
 [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation | WorldSystemFilterFlags.Presentation)]
 [CreateAfter(typeof(EntitiesGraphicsSystem))]
 [UpdateInGroup(typeof(PresentationSystemGroup), OrderFirst = true)]
-public partial class EcsWorldPresentationSystem : SystemBase
+public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresentation
 {
     private CombatRenderCatalog _catalog;
     private ClientPresentationDefinition _presentation;
@@ -77,6 +78,7 @@ public partial class EcsWorldPresentationSystem : SystemBase
     private EntityQuery _logical;
     private EntityQuery _cleanup;
     private EntityQuery _effects;
+    private EntityQuery _damageNumbers;
     private EntityQuery _riverMaps;
     private EntitiesGraphicsSystem _characterGraphics;
     private readonly Dictionary<Mesh, BatchMeshID> _characterMeshes = new();
@@ -90,6 +92,8 @@ public partial class EcsWorldPresentationSystem : SystemBase
         RequireForUpdate(GetEntityQuery(typeof(CombatFeelSettings)));
         RequireForUpdate<CharacterVisualPrefab>();
         _effects = GetEntityQuery(typeof(WorldCombatEffect));
+        _damageNumbers = GetEntityQuery(ComponentType.ReadOnly<WorldDamageNumber>(),
+            ComponentType.ReadOnly<WorldCombatEffect>(), ComponentType.ReadOnly<LocalTransform>());
         _riverMaps = GetEntityQuery(typeof(VaticanDefendor.Maps.RiverMapState));
         _buildingOccluders = GetEntityQuery(typeof(BuildingOcclusion), typeof(CombatHealth), typeof(LocalTransform), typeof(WorldVisualChild));
         _logical = GetEntityQuery(new EntityQueryDesc
@@ -185,6 +189,35 @@ public partial class EcsWorldPresentationSystem : SystemBase
         }
     }
 
+    public RiverMapConfiguration Surface
+    {
+        get
+        {
+            if (_riverMaps.IsEmptyIgnoreFilter)
+            {
+                return null;
+            }
+            return EntityManager.GetComponentObject<VaticanDefendor.Maps.RiverMapState>(_riverMaps.GetSingletonEntity()).Configuration;
+        }
+    }
+
+    public void ReadDamageNumbers(List<ClientDamageNumber> Numbers)
+    {
+        Numbers.Clear();
+        if (_damageNumbers.IsEmptyIgnoreFilter)
+        {
+            return;
+        }
+        using NativeArray<Entity> Effects = _damageNumbers.ToEntityArray(Allocator.Temp);
+        foreach (Entity EffectEntity in Effects)
+        {
+            WorldDamageNumber Damage = EntityManager.GetComponentData<WorldDamageNumber>(EffectEntity);
+            WorldCombatEffect Effect = EntityManager.GetComponentData<WorldCombatEffect>(EffectEntity);
+            Vector3 Position = EntityManager.GetComponentData<LocalTransform>(EffectEntity).Position;
+            Numbers.Add(new ClientDamageNumber(Position, Damage.Amount, 1 - Effect.Age / Effect.Duration, Damage.Hero != 0));
+        }
+    }
+
     public float BuildingTop(StructureKind Kind)
     {
         var Building = _buildingModels[Kind];
@@ -223,6 +256,7 @@ public partial class EcsWorldPresentationSystem : SystemBase
             {
                 int Model = 4;
                 Matrix4x4 ModelTransform = Matrix4x4.identity;
+                ShadowCastingMode Shadows = ShadowCastingMode.Off;
                 ResourceKind InfiniteDeposit = ResourceKind.None;
                 if (EntityManager.HasComponent<HeroActionState>(Owner))
                 {
@@ -244,6 +278,7 @@ public partial class EcsWorldPresentationSystem : SystemBase
                     if (_buildingModels.TryGetValue(Kind, out var Building))
                     {
                         Model = Building.Index;
+                        Shadows = ShadowCastingMode.On;
                         float2 Extents = ConstructionGeometry.HalfExtents(Kind, Structure.HalfExtent);
                         Vector3 Size = Building.Bounds.size;
                         Vector3 Center = Building.Bounds.center;
@@ -308,7 +343,7 @@ public partial class EcsWorldPresentationSystem : SystemBase
                 {
                     if (Model >= 0)
                     {
-                        AddModel(Owner, Model, ModelTransform);
+                        AddModel(Owner, Model, ModelTransform, Shadows: Shadows);
                     }
                     if (InfiniteDeposit != ResourceKind.None)
                     {
@@ -602,7 +637,7 @@ public partial class EcsWorldPresentationSystem : SystemBase
     }
 
     private void AddModel(Entity Owner, int ModelIndex, Matrix4x4 Matrix, bool bCharacterParts = false,
-        int WeaponFilter = -1, int Animation = -1, Color? TintOverride = null)
+        int WeaponFilter = -1, int Animation = -1, Color? TintOverride = null, ShadowCastingMode Shadows = ShadowCastingMode.Off)
     {
         CombatRenderModelDefinition Model = _catalog.Models[ModelIndex];
         foreach (CombatRenderPartDefinition Part in Model.Parts)
@@ -617,7 +652,7 @@ public partial class EcsWorldPresentationSystem : SystemBase
             }
             Entity Child = EntityManager.CreateEntity();
             RenderMeshUtility.AddComponents(Child, EntityManager,
-                new RenderMeshDescription(ShadowCastingMode.Off, true), _meshes,
+                new RenderMeshDescription(Shadows, true), _meshes,
                 MaterialMeshInfo.FromRenderMeshArrayIndices(Part.Materials[0], Part.Mesh, (ushort)Part.Submesh));
             int PartAnimation = Part.Animation;
             if (Animation >= 0)

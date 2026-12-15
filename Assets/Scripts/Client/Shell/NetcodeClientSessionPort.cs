@@ -30,6 +30,7 @@ namespace VaticanDefendor.Client.Shell
         private readonly EntityQuery _connectionQuery;
         private readonly EntityQuery _driverQuery;
         private readonly EntityQuery _constructionQuery;
+        private readonly EntityQuery _constructionTuningQuery;
         private readonly EntityQuery _structureQuery;
         private readonly EntityQuery _runStatusQuery;
         private readonly EntityQuery _reconnectQuery;
@@ -41,7 +42,7 @@ namespace VaticanDefendor.Client.Shell
         private Task _renewalCleanup;
         private int _lastReadFrame = -1;
         private ClientSessionSnapshot _cachedSnapshot;
-        private EquippedWeapon[] _equippedWeapons = Array.Empty<EquippedWeapon>();
+        private ClientWeaponSnapshot[] _equippedWeapons = Array.Empty<ClientWeaponSnapshot>();
         private ClientConstructionOfferModel[] _offers = Array.Empty<ClientConstructionOfferModel>();
         private ClientStructureSnapshot[] _structures = Array.Empty<ClientStructureSnapshot>();
         private bool _restorationCompleted;
@@ -76,6 +77,7 @@ namespace VaticanDefendor.Client.Shell
             _constructionQuery = entities.CreateEntityQuery(
                 ComponentType.ReadWrite<ClientConstructionState>(),
                 ComponentType.ReadWrite<ClientConstructionOffer>());
+            _constructionTuningQuery = entities.CreateEntityQuery(ComponentType.ReadOnly<ConstructionEconomyTuning>());
             _structureQuery = entities.CreateEntityQuery(
                 ComponentType.ReadOnly<StructureInstance>(),
                 ComponentType.ReadOnly<ProductionSource>(),
@@ -167,21 +169,24 @@ namespace VaticanDefendor.Client.Shell
                     }
                     _structures[StructureIndex++] = new ClientStructureSnapshot(structure.StructureId,
                         structure.Kind, place, StructureHealth.Current, StructureHealth.Maximum, structure.HalfExtent,
-                        structure.Level, structure.RotationRadians, structure.UpgradeSecondsRemaining, Deposit.Infinite != 0, Deposit.Kind);
+                        structure.Level, structure.RotationRadians, structure.UpgradeSecondsRemaining, Deposit.Infinite != 0, Deposit.Kind,
+                        StructureActionRules.CanInteract(structure.Kind), StructureActionRules.CanUpgrade(structure.Kind));
                     if (structure.Kind == StructureKind.Church)
                     {
                         runStatus.ChurchHealth = StructureHealth.Current;
                         runStatus.ChurchMaximumHealth = StructureHealth.Maximum;
-                        runStatus.ChurchDead = StructureHealth.Dead;
-                        runStatus.ChurchLevel = structure.Level;
                         runStatus.ChurchPosition = place;
-                        runStatus.ChurchSeen = 1;
                     }
                 }
             }
+            ClientStructureActions Actions = default;
+            if (hasHero && heroHealth.Current > 0 && runStatus.Paused == 0 && runStatus.Phase == RunPhase.Active)
+            {
+                Actions = ReadStructureActions(new float2(position.x, position.z));
+            }
             var construction = new ClientConstructionSnapshot(_offers, _structures,
                 economyView.Wood, constructionState.LastResultOperationId,
-                constructionState.LastOutcome, constructionState.LastBuiltCount);
+                constructionState.LastOutcome, constructionState.LastBuiltCount, Actions);
             bool restoring = !_restorationCompleted && status.Phase == ClientConnectionPhase.InGame &&
                 (runStatus.SyncReady == 0 || !hasHero || _structures.Length < runStatus.ExpectedStructures);
             if (!restoring && status.Phase == ClientConnectionPhase.InGame)
@@ -194,9 +199,46 @@ namespace VaticanDefendor.Client.Shell
                 config.RunId.ToString(), config.ContentReleaseId.ToString(),
                 hasHero, position, canConnect, config.ProfileDisplayName.ToString(),
                 config.ProfileVersion, combat, construction,
-                runStatus);
+                new ClientRunSnapshot(runStatus.Phase, runStatus.Outcome, runStatus.Revision, runStatus.ConfirmedPermanentReward,
+                    runStatus.ChurchHealth, runStatus.ChurchMaximumHealth, runStatus.ChurchPosition, runStatus.Paused,
+                    runStatus.BackendResult, runStatus.SimulationSeconds, runStatus.SimulationTick, !_reconnectQuery.IsEmptyIgnoreFilter));
             _lastReadFrame = Time.frameCount;
             return _cachedSnapshot;
+        }
+
+        private ClientStructureActions ReadStructureActions(float2 Hero)
+        {
+            ConstructionEconomyTuning Tuning = _constructionTuningQuery.GetSingleton<ConstructionEconomyTuning>();
+            ClientStructureSnapshot Selected = default;
+            float BestDistance = float.PositiveInfinity;
+            foreach (ClientStructureSnapshot Structure in _structures)
+            {
+                if (Structure.StructureId == 0 || Structure.Health <= 0 || !Structure.bCanInteract)
+                {
+                    continue;
+                }
+                var Position = new float2(Structure.Position.x, Structure.Position.z);
+                if (!StructureActionRules.InInteractionRange(Hero, Position, Structure.HalfExtent, Tuning))
+                {
+                    continue;
+                }
+                float Distance = math.length(Position - Hero) - Structure.HalfExtent;
+                if (Distance < BestDistance || Distance == BestDistance && Structure.StructureId < Selected.StructureId)
+                {
+                    BestDistance = Distance;
+                    Selected = Structure;
+                }
+            }
+            if (Selected.StructureId == 0)
+            {
+                return default;
+            }
+            bool bCanUpgrade = Selected.bSupportsUpgrades &&
+                Selected.Level < StructureActionRules.MaximumLevel(Selected.Kind, Tuning) && Selected.UpgradeSecondsRemaining == 0;
+            return new ClientStructureActions(Selected, bCanUpgrade,
+                StructureActionRules.Cost(ConstructionOperation.Upgrade, Selected.Kind, Tuning),
+                StructureActionRules.Cost(ConstructionOperation.ForgeWeapon, Selected.Kind, Tuning),
+                StructureActionRules.Cost(ConstructionOperation.ForgeHealth, Selected.Kind, Tuning));
         }
 
         public ClientGameplaySnapshot ReadGameplay()
@@ -218,11 +260,12 @@ namespace VaticanDefendor.Client.Shell
             DynamicBuffer<EquippedWeapon> Weapons = Entities.GetBuffer<EquippedWeapon>(Hero);
             if (_equippedWeapons.Length != Weapons.Length)
             {
-                _equippedWeapons = new EquippedWeapon[Weapons.Length];
+                _equippedWeapons = new ClientWeaponSnapshot[Weapons.Length];
             }
             for (int Index = 0; Index < Weapons.Length; Index++)
             {
-                _equippedWeapons[Index] = Weapons[Index];
+                EquippedWeapon Weapon = Weapons[Index];
+                _equippedWeapons[Index] = new ClientWeaponSnapshot(Weapon.ModelIndex, Weapon.Level, Weapon.Rarity);
             }
             float3 Position = Entities.GetComponentData<LocalTransform>(Hero).Position;
             using EntityQuery TuningQuery = Entities.CreateEntityQuery(typeof(GatheringTuning));
@@ -253,10 +296,12 @@ namespace VaticanDefendor.Client.Shell
                 }
             }
             using EntityQuery ActionTuningQuery = Entities.CreateEntityQuery(typeof(HeroActionTuning));
-            using EntityQuery ConstructionTuning = Entities.CreateEntityQuery(typeof(ConstructionEconomyTuning));
+            var ActionSnapshot = new ClientActionSnapshot(Action.ActiveSlot, Action.Gathering, Action.SpecialRemaining,
+                Action.Combo, Action.ComboRequired, Action.ComboIdle, Action.ChargeProgress, Action.Shield, Action.CameraImpactRemaining);
             return new ClientGameplaySnapshot(new ResourceAmounts(Resources.Wood, Resources.Stone, Resources.Iron),
-                Action, _equippedWeapons, Kind, Remaining, ActionTuningQuery.GetSingleton<HeroActionTuning>().ChargeSeconds,
-                ConstructionTuning.GetSingleton<ConstructionEconomyTuning>(), Resources.WaveNumber, Resources.WavePhase, Resources.WaveCountdown, Stamina.Current, Stamina.Maximum, Entities.GetComponentData<CombatImpactState>(Hero), _comboIdleSeconds, _initialWaveDelaySeconds);
+                ActionSnapshot, _equippedWeapons, Kind, Remaining, ActionTuningQuery.GetSingleton<HeroActionTuning>().ChargeSeconds,
+                Resources.WaveNumber, Resources.WavePhase, Resources.WaveCountdown, Stamina.Current, Stamina.Maximum,
+                Entities.GetComponentData<CombatImpactState>(Hero).FlashRemaining, _comboIdleSeconds, _initialWaveDelaySeconds);
         }
 
         public bool Connect(out string error)
@@ -612,6 +657,7 @@ namespace VaticanDefendor.Client.Shell
                 _connectionQuery.Dispose();
                 _driverQuery.Dispose();
                 _constructionQuery.Dispose();
+                _constructionTuningQuery.Dispose();
                 _structureQuery.Dispose();
                 _runStatusQuery.Dispose();
                 _reconnectQuery.Dispose();

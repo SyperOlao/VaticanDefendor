@@ -1,8 +1,8 @@
 #if !UNITY_SERVER || UNITY_EDITOR
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using VaticanDefendor.Network;
-using VaticanDefendor.Combat;
 using VaticanDefendor.Construction;
 using VaticanDefendor.RunRules;
 
@@ -19,6 +19,40 @@ namespace VaticanDefendor.Client.Shell
         Error
     }
 
+    public readonly struct ClientRunSnapshot
+    {
+        public readonly RunPhase Phase;
+        public readonly RunOutcome Outcome;
+        public readonly uint Revision;
+        public readonly long ConfirmedPermanentReward;
+        public readonly float ChurchHealth;
+        public readonly float ChurchMaximumHealth;
+        public readonly Vector3 ChurchPosition;
+        public readonly byte Paused;
+        public readonly byte BackendResult;
+        public readonly bool bRequiresResultDelivery;
+        public readonly double SimulationSeconds;
+        public readonly ulong SimulationTick;
+
+        public ClientRunSnapshot(RunPhase Phase, RunOutcome Outcome, uint Revision, long ConfirmedPermanentReward,
+            float ChurchHealth, float ChurchMaximumHealth, Vector3 ChurchPosition, byte Paused, byte BackendResult,
+            double SimulationSeconds, ulong SimulationTick, bool bRequiresResultDelivery)
+        {
+            this.Phase = Phase;
+            this.Outcome = Outcome;
+            this.Revision = Revision;
+            this.ConfirmedPermanentReward = ConfirmedPermanentReward;
+            this.ChurchHealth = ChurchHealth;
+            this.ChurchMaximumHealth = ChurchMaximumHealth;
+            this.ChurchPosition = ChurchPosition;
+            this.Paused = Paused;
+            this.BackendResult = BackendResult;
+            this.bRequiresResultDelivery = bRequiresResultDelivery;
+            this.SimulationSeconds = SimulationSeconds;
+            this.SimulationTick = SimulationTick;
+        }
+    }
+
     public readonly struct ClientSessionSnapshot
     {
         public readonly ClientConnectionPhase Phase;
@@ -32,14 +66,14 @@ namespace VaticanDefendor.Client.Shell
         public readonly int ProfileVersion;
         public readonly ClientCombatSnapshot Combat;
         public readonly ClientConstructionSnapshot Construction;
-        public readonly ClientRunStatus Run;
+        public readonly ClientRunSnapshot Run;
 
         public ClientSessionSnapshot(ClientConnectionPhase phase, string message, string runId,
             string contentReleaseId, bool hasHero, Vector3 heroPosition, bool canConnect,
             string profileDisplayName = null, int profileVersion = 0,
             ClientCombatSnapshot combat = default,
             ClientConstructionSnapshot construction = default,
-            ClientRunStatus run = default)
+            ClientRunSnapshot run = default)
         {
             Phase = phase;
             Message = message;
@@ -69,10 +103,13 @@ namespace VaticanDefendor.Client.Shell
         public readonly int UpgradeSecondsRemaining;
         public readonly bool InfiniteResource;
         public readonly ResourceKind DepositKind;
+        public readonly bool bCanInteract;
+        public readonly bool bSupportsUpgrades;
 
         public ClientStructureSnapshot(int StructureId, StructureKind Kind, Vector3 Position,
             float Health, float MaximumHealth, float HalfExtent, int Level, float RotationRadians,
-            int UpgradeSecondsRemaining = 0, bool InfiniteResource = false, ResourceKind DepositKind = ResourceKind.None)
+            int UpgradeSecondsRemaining, bool InfiniteResource, ResourceKind DepositKind,
+            bool bCanInteract, bool bSupportsUpgrades)
         {
             this.StructureId = StructureId;
             this.Kind = Kind;
@@ -85,6 +122,8 @@ namespace VaticanDefendor.Client.Shell
             this.UpgradeSecondsRemaining = UpgradeSecondsRemaining;
             this.InfiniteResource = InfiniteResource;
             this.DepositKind = DepositKind;
+            this.bCanInteract = bCanInteract;
+            this.bSupportsUpgrades = bSupportsUpgrades;
         }
     }
 
@@ -129,6 +168,7 @@ namespace VaticanDefendor.Client.Shell
     {
         public readonly ClientConstructionOfferModel[] Offers;
         public readonly ClientStructureSnapshot[] Structures;
+        public readonly ClientStructureActions Actions;
         public readonly long Wood;
         public readonly uint LastOperationId;
         public readonly ConstructionOutcome LastOutcome;
@@ -136,10 +176,11 @@ namespace VaticanDefendor.Client.Shell
 
         public ClientConstructionSnapshot(ClientConstructionOfferModel[] offers,
             ClientStructureSnapshot[] structures, long wood, uint lastOperationId,
-            ConstructionOutcome lastOutcome, int lastBuiltCount)
+            ConstructionOutcome lastOutcome, int lastBuiltCount, ClientStructureActions Actions)
         {
             Offers = offers;
             Structures = structures;
+            this.Actions = Actions;
             Wood = wood;
             LastOperationId = lastOperationId;
             LastOutcome = lastOutcome;
@@ -181,7 +222,7 @@ namespace VaticanDefendor.Client.Shell
         public readonly int ProfileVersion;
         public readonly ClientCombatSnapshot Combat;
         public readonly ClientConstructionSnapshot Construction;
-        public readonly ClientRunStatus Run;
+        public readonly ClientRunSnapshot Run;
         public readonly ClientGameplaySnapshot Gameplay;
 
         public ClientShellViewModel(ClientShellScreen screen, string title, string message,
@@ -204,6 +245,32 @@ namespace VaticanDefendor.Client.Shell
             Run = session.Run;
             this.Gameplay = Gameplay;
         }
+    }
+
+    public readonly struct ClientDamageNumber
+    {
+        public readonly Vector3 Position;
+        public readonly float Amount;
+        public readonly float Opacity;
+        public readonly bool bHero;
+
+        public ClientDamageNumber(Vector3 Position, float Amount, float Opacity, bool bHero)
+        {
+            this.Position = Position;
+            this.Amount = Amount;
+            this.Opacity = Opacity;
+            this.bHero = bHero;
+        }
+    }
+
+    public interface IClientWorldPresentation
+    {
+        RiverMapConfiguration Surface { get; }
+        void ReadDamageNumbers(List<ClientDamageNumber> Numbers);
+        float BuildingTop(StructureKind Kind);
+        void ConfigureOcclusionCameras(Camera Battle, Camera Map);
+        void SetOcclusionTarget(Camera Battle, Vector3 Hero);
+        void ClearOcclusionTarget();
     }
 
     public interface IClientShellView

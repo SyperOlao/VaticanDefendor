@@ -50,7 +50,7 @@ namespace VaticanDefendor.Client.Shell
             {
                 foreach (ClientStructureSnapshot Structure in Structures)
                 {
-                    if (Structure.StructureId <= 0 || Structure.Health <= 0 || !StructureActionRules.CanInteract(Structure.Kind))
+                    if (Structure.StructureId <= 0 || Structure.Health <= 0 || !Structure.bCanInteract)
                     {
                         continue;
                     }
