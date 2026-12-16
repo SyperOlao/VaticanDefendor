@@ -3,6 +3,7 @@
   "rootNamespace": "VaticanDefendor.Production",
   "references": [
     "VaticanDefendor.Foundation",
+    "VaticanDefendor.Maps",
     "VaticanDefendor.Production.Contracts",
     "VaticanDefendor.Construction.Dots",
     "VaticanDefendor.RunEconomy.Dots",

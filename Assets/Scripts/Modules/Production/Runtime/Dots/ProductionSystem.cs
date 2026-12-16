@@ -5,6 +5,7 @@ using Unity.NetCode;
 using Unity.Transforms;
 using VaticanDefendor.Combat;
 using VaticanDefendor.Construction;
+using VaticanDefendor.Maps;
 using VaticanDefendor.Movement;
 using VaticanDefendor.RunEconomy;
 using VaticanDefendor.Session;
@@ -153,6 +154,11 @@ namespace VaticanDefendor.Production
     [UpdateAfter(typeof(GatheringSystem))]
     public partial class ProductionSystem : SystemBase
     {
+        private const float UnassistedCycleMultiplier = 2f;
+        private static readonly float2[] DropDirections =
+        {
+            new(0, -1), new(1, 0), new(-1, 0), new(0, 1)
+        };
         private EntityQuery _nodes;
 
         protected override void OnCreate()
@@ -169,14 +175,28 @@ namespace VaticanDefendor.Production
                 return;
             }
             float Range = SystemAPI.GetSingleton<GatheringTuning>().ProductionRange;
+            RiverMapConfiguration Map = null;
+            if (SystemAPI.ManagedAPI.TryGetSingleton(out RiverMapState MapState))
+            {
+                Map = MapState.Configuration;
+            }
+            float ScatterRadius = SystemAPI.GetSingleton<ResourcePickupTuning>().ScatterRadius;
             using NativeArray<Entity> Nodes = _nodes.ToEntityArray(Allocator.Temp);
-            foreach (var (Source, Position, Health) in SystemAPI.Query<RefRW<ProductionSource>, RefRO<LocalTransform>, RefRO<CombatHealth>>().WithAll<Simulate>())
+            foreach (var (Source, Position, Health, Producer) in SystemAPI.Query<RefRW<ProductionSource>, RefRO<LocalTransform>,
+                RefRO<CombatHealth>>().WithAll<Simulate>().WithEntityAccess())
             {
                 if (Health.ValueRO.Dead != 0 || Source.ValueRO.Kind == ResourceKind.None || Source.ValueRO.CycleSeconds <= 0 || Source.ValueRO.AmountPerCycle <= 0)
                 {
                     continue;
                 }
-                Source.ValueRW.ProgressSeconds = math.min(Source.ValueRO.CycleSeconds, Source.ValueRO.ProgressSeconds + SystemAPI.Time.DeltaTime);
+                ResourceKind Kind = Source.ValueRO.Kind;
+                bool bHasBaseProduction = Kind == ResourceKind.Wood || Kind == ResourceKind.Stone;
+                float BaseCycleSeconds = Source.ValueRO.CycleSeconds;
+                if (bHasBaseProduction)
+                {
+                    BaseCycleSeconds *= UnassistedCycleMultiplier;
+                }
+                Source.ValueRW.ProgressSeconds = math.min(BaseCycleSeconds, Source.ValueRO.ProgressSeconds + SystemAPI.Time.DeltaTime);
                 if (Source.ValueRO.ProgressSeconds < Source.ValueRO.CycleSeconds)
                 {
                     continue;
@@ -186,7 +206,7 @@ namespace VaticanDefendor.Production
                 foreach (Entity Candidate in Nodes)
                 {
                     ResourceNode Node = EntityManager.GetComponentData<ResourceNode>(Candidate);
-                    if (Node.Kind != Source.ValueRO.Kind || !Node.HasResources ||
+                    if (Node.Kind != Kind || !Node.HasResources ||
                         EntityManager.HasComponent<CombatHealth>(Candidate) &&
                         EntityManager.GetComponentData<CombatHealth>(Candidate).Dead != 0 ||
                         EntityManager.HasComponent<Simulate>(Candidate) && !EntityManager.IsComponentEnabled<Simulate>(Candidate))
@@ -201,32 +221,83 @@ namespace VaticanDefendor.Production
                         Selected = Candidate;
                     }
                 }
-                if (Selected == Entity.Null)
+                int Amount = Source.ValueRO.AmountPerCycle;
+                if (Selected != Entity.Null)
+                {
+                    Amount = Harvest(Selected, Amount);
+                }
+                else if (!bHasBaseProduction || Source.ValueRO.ProgressSeconds < BaseCycleSeconds)
                 {
                     continue;
                 }
-                ResourceNode Deposit = EntityManager.GetComponentData<ResourceNode>(Selected);
-                int Amount = Deposit.Take(Source.ValueRO.AmountPerCycle);
-                RunMatchLedger.Find(EntityManager)?.Record(Deposit.Kind == ResourceKind.Wood ? MatchMetric.ProducedWood : Deposit.Kind == ResourceKind.Stone ? MatchMetric.ProducedStone : MatchMetric.ProducedIron, Amount);
-                if (Deposit.Infinite == 0)
+                MatchMetric Metric = Kind switch
                 {
-                    EntityManager.SetComponentData(Selected, Deposit);
-                    if (!Deposit.HasResources && EntityManager.HasComponent<StructureInstance>(Selected))
+                    ResourceKind.Wood => MatchMetric.ProducedWood,
+                    ResourceKind.Stone => MatchMetric.ProducedStone,
+                    _ => MatchMetric.ProducedIron
+                };
+                RunMatchLedger.Find(EntityManager)?.Record(Metric, Amount);
+                Source.ValueRW.ProgressSeconds = 0;
+                float3 DropOrigin = Position.ValueRO.Position;
+                if (EntityManager.HasComponent<StructureInstance>(Producer))
+                {
+                    StructureInstance Structure = EntityManager.GetComponentData<StructureInstance>(Producer);
+                    DropOrigin = ProductionDropOrigin(DropOrigin, Structure, ScatterRadius, Map);
+                }
+                ResourcePickupDrops.Spawn(EntityManager, DropOrigin, ResourceAmounts.For(Kind, Amount), Ground: Map);
+            }
+        }
+
+        private static float3 ProductionDropOrigin(float3 Position, StructureInstance Structure, float ScatterRadius, RiverMapConfiguration Map)
+        {
+            float2 HalfExtents = ConstructionGeometry.HalfExtents(Structure.Kind, Structure.HalfExtent);
+            math.sincos(Structure.RotationRadians, out float Sine, out float Cosine);
+            float2 WorldExtents = math.mul(new float2x2(math.abs(Cosine), math.abs(Sine),
+                math.abs(Sine), math.abs(Cosine)), HalfExtents);
+            float2 NearestBank = Position.xz - new float2(0, WorldExtents.y + ScatterRadius + 0.25f);
+            bool bFoundBank = false;
+            foreach (float2 Direction in DropDirections)
+            {
+                float Offset = math.dot(math.abs(Direction), WorldExtents) + ScatterRadius + 0.25f;
+                float2 Candidate = Position.xz + Direction * Offset;
+                if (Map == null || Map.Contains(Candidate.x, Candidate.y, ScatterRadius) &&
+                    Map.Height(Candidate.x, Candidate.y) >= Map.WaterLevel + 0.2f)
+                {
+                    if (Map == null)
                     {
-                        StructureKind Kind = EntityManager.GetComponentData<StructureInstance>(Selected).Kind;
-                        if (Kind == StructureKind.Tree || Kind == StructureKind.Rock)
-                        {
-                            CombatHealth Harvested = EntityManager.GetComponentData<CombatHealth>(Selected);
-                            Harvested.Current = 0;
-                            Harvested.Dead = 1;
-                            EntityManager.SetComponentData(Selected, Harvested);
-                        }
+                        return new float3(Candidate.x, Position.y, Candidate.y);
+                    }
+                    return RiverMapAccess.Position(Map, Candidate);
+                }
+                if (!bFoundBank && Map.Contains(Candidate.x, Candidate.y, ScatterRadius))
+                {
+                    NearestBank = Candidate;
+                    bFoundBank = true;
+                }
+            }
+            return RiverMapAccess.Position(Map, NearestBank);
+        }
+
+        private int Harvest(Entity DepositEntity, int Requested)
+        {
+            ResourceNode Deposit = EntityManager.GetComponentData<ResourceNode>(DepositEntity);
+            int Amount = Deposit.Take(Requested);
+            if (Deposit.Infinite == 0)
+            {
+                EntityManager.SetComponentData(DepositEntity, Deposit);
+                if (!Deposit.HasResources && EntityManager.HasComponent<StructureInstance>(DepositEntity))
+                {
+                    StructureKind Kind = EntityManager.GetComponentData<StructureInstance>(DepositEntity).Kind;
+                    if (Kind == StructureKind.Tree || Kind == StructureKind.Rock)
+                    {
+                        CombatHealth Harvested = EntityManager.GetComponentData<CombatHealth>(DepositEntity);
+                        Harvested.Current = 0;
+                        Harvested.Dead = 1;
+                        EntityManager.SetComponentData(DepositEntity, Harvested);
                     }
                 }
-                Source.ValueRW.ProgressSeconds = 0;
-                ResourcePickupDrops.Spawn(EntityManager, Position.ValueRO.Position,
-                    ResourceAmounts.For(Deposit.Kind, Amount));
             }
+            return Amount;
         }
     }
 }

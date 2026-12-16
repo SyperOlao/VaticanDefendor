@@ -147,11 +147,15 @@ namespace VaticanDefendor.Editor
             Production.Update();
             long ExhaustedBalance = Get<RunEconomyState>(Entities).Wood;
             Require(Entities.GetComponentData<ResourceNode>(Node).Remaining == 0, "Production ignored the finite deposit.");
-            for (int Step = 0; Step < 20; Step++)
-            {
-                Production.Update();
-            }
-            Require(Get<RunEconomyState>(Entities).Wood == ExhaustedBalance, "An exhausted deposit produced resources.");
+            int ExhaustedPickupCount = Entities.GetBuffer<ResourcePickup>(Church).Length;
+            Production.Update();
+            Require(Entities.GetBuffer<ResourcePickup>(Church).Length == ExhaustedPickupCount,
+                "Production stayed at the accelerated rate after exhausting the deposit.");
+            Production.Update();
+            Require(Entities.GetBuffer<ResourcePickup>(Church).Length > ExhaustedPickupCount &&
+                Entities.GetComponentData<ResourceNode>(Node).Remaining == 0 &&
+                Get<RunEconomyState>(Entities).Wood == ExhaustedBalance,
+                "Unassisted production did not drop resources after a full base cycle.");
             VerifyProductionHarvest(World, Producer, Church, Node);
             Input = default;
             Entities.SetComponentData(Hero, Input);
@@ -334,6 +338,8 @@ namespace VaticanDefendor.Editor
         private static void VerifyProductionHarvest(World World, Entity Producer, Entity Church, Entity Deposit)
         {
             EntityManager Entities = World.EntityManager;
+            Entities.AddComponentData(Producer, new StructureInstance { Kind = StructureKind.Sawmill, HalfExtent = 2.7f,
+                RotationRadians = math.PI / 4 });
             Entity Tree = Entities.CreateEntity(typeof(StructureInstance), typeof(DestructibleTree),
                 typeof(ResourceNode), typeof(LocalTransform), typeof(CombatHealth));
             Entities.SetComponentData(Tree, new StructureInstance { StructureId = 101, Kind = StructureKind.Tree });
@@ -346,6 +352,11 @@ namespace VaticanDefendor.Editor
             Require(Entities.GetComponentData<CombatHealth>(Tree).Dead != 0, "The sawmill did not fell the depleted tree.");
             int PickupCount = Entities.GetBuffer<ResourcePickup>(Church).Length;
             Require(PickupCount > 0, "The sawmill did not drop its output.");
+            float Front = Entities.GetComponentData<LocalTransform>(Producer).Position.z - 2.7f * math.sqrt(2);
+            foreach (ResourcePickup Pickup in Entities.GetBuffer<ResourcePickup>(Church))
+            {
+                Require(Pickup.Position.z < Front, "The sawmill dropped resources inside its rotated footprint.");
+            }
             World.GetOrCreateSystemManaged<StructureDestructionSystem>().Update();
             Require(!Entities.Exists(Tree) && Entities.GetBuffer<ResourcePickup>(Church).Length == PickupCount,
                 "An automatically harvested tree yielded resources twice.");
