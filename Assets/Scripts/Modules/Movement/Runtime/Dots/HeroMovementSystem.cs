@@ -53,12 +53,11 @@ namespace VaticanDefendor.Movement
                     Speed = Tuning.ValueRO.RunSpeedMetersPerSecond;
                 }
                 bool bMotion = false;
-                bool bDash = false;
+                float2 Position = Transform.ValueRO.Position.xz;
                 float2 Translation = Direction * Speed * Delta;
                 if (EntityManager.HasComponent<HeroActionState>(Hero))
                 {
                     HeroActionState Action = EntityManager.GetComponentData<HeroActionState>(Hero);
-                    bDash = Action.DashRemaining > 0;
                     if (Action.DashRemaining > 0 || Action.SpecialMotionRemaining > 0)
                     {
                         bMotion = true;
@@ -68,6 +67,8 @@ namespace VaticanDefendor.Movement
                         float Progress = math.saturate((Action.MotionElapsed + Step) / Action.MotionDuration);
                         if (Action.MotionKind == 2)
                         {
+                            PreviousProgress = 1 - (1 - PreviousProgress) * (1 - PreviousProgress);
+                            Progress = 1 - (1 - Progress) * (1 - Progress);
                             if (math.lengthsq(Direction) > 0.000001f)
                             {
                                 CombatFeelConfiguration Feel = SystemAPI.ManagedAPI.GetSingleton<CombatFeelSettings>().Configuration;
@@ -75,14 +76,30 @@ namespace VaticanDefendor.Movement
                                 float Difference = math.atan2(Heading.y * Direction.x - Heading.x * Direction.y, math.dot(Heading, Direction));
                                 float Turn = math.clamp(Difference, -Feel.SpecialSteeringSpeed * Step, Feel.SpecialSteeringSpeed * Step);
                                 math.sincos(Turn, out float Sine, out float Cosine);
-                                Action.AttackDirection = math.normalizesafe(new float2(Heading.x * Cosine + Heading.y * Sine,
+                                float2 Steered = math.normalizesafe(new float2(Heading.x * Cosine + Heading.y * Sine,
                                     Heading.y * Cosine - Heading.x * Sine), Heading);
-                                EntityManager.SetComponentData(Hero, Action);
+                                if (Navigation == null || Navigation.CanHeroLand(Position + Steered * Action.MotionDistance * (1 - PreviousProgress)))
+                                {
+                                    Action.AttackDirection = Steered;
+                                    EntityManager.SetComponentData(Hero, Action);
+                                }
                             }
-                            PreviousProgress = 1 - (1 - PreviousProgress) * (1 - PreviousProgress);
-                            Progress = 1 - (1 - Progress) * (1 - Progress);
                         }
                         Translation = Action.AttackDirection * Action.MotionDistance * (Progress - PreviousProgress);
+                        if (Navigation != null && Remaining <= Delta &&
+                            !Navigation.CanHeroLand(Position + Translation))
+                        {
+                            float2 Origin = Action.MotionOrigin;
+                            if (Action.HasMotionOrigin == 0)
+                            {
+                                Origin = Position - Action.AttackDirection * Action.MotionDistance * PreviousProgress;
+                            }
+                            if (!Navigation.CanHeroLand(Origin))
+                            {
+                                Origin = Navigation.NearestWalkable(Origin);
+                            }
+                            Translation = Origin - Position;
+                        }
                     }
                     else if (Action.SpecialRecoveryRemaining > 0)
                     {
@@ -94,27 +111,32 @@ namespace VaticanDefendor.Movement
                         Translation -= Action.RecoilDirection * math.max(0, math.dot(Translation, Action.RecoilDirection)) * (1 - Feel.AutoForwardSpeed);
                     }
                 }
-                float2 Position = Transform.ValueRO.Position.xz;
-                int Steps = math.max(1, (int)math.ceil(math.length(Translation) / 0.2f));
-                for (int Index = 0; Index < Steps; Index++)
+                if (bMotion)
                 {
-                    float2 Next = Position + Translation / Steps;
-                    bool bWalkable = Navigation == null || Navigation.CanHeroMove(Position, Next, bDash);
-                    if (bWalkable)
+                    Position += Translation;
+                }
+                else
+                {
+                    int Steps = math.max(1, (int)math.ceil(math.length(Translation) / 0.2f));
+                    for (int Index = 0; Index < Steps; Index++)
                     {
-                        Position = Next;
-                    }
-                    else if (!bMotion)
-                    {
-                        float2 Horizontal = new float2(Next.x, Position.y);
-                        float2 Vertical = new float2(Position.x, Next.y);
-                        if (Navigation.CanHeroMove(Position, Horizontal, false))
+                        float2 Next = Position + Translation / Steps;
+                        if (Navigation == null || Navigation.CanHeroMove(Position, Next))
                         {
-                            Position = Horizontal;
+                            Position = Next;
                         }
-                        else if (Navigation.CanHeroMove(Position, Vertical, false))
+                        else
                         {
-                            Position = Vertical;
+                            float2 Horizontal = new float2(Next.x, Position.y);
+                            float2 Vertical = new float2(Position.x, Next.y);
+                            if (Navigation.CanHeroMove(Position, Horizontal))
+                            {
+                                Position = Horizontal;
+                            }
+                            else if (Navigation.CanHeroMove(Position, Vertical))
+                            {
+                                Position = Vertical;
+                            }
                         }
                     }
                 }

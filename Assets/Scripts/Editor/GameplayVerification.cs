@@ -79,13 +79,10 @@ namespace VaticanDefendor.Editor
             Entities.SetComponentData(Node, new StructureInstance { StructureId = 100, Kind = StructureKind.ResourceDeposit });
             Entities.SetComponentData(Node, LocalTransform.FromPosition(new float3(-6, 0, 0)));
             HeroMoveInput Input = default;
-            Input.Gathering.Set();
             Entities.SetComponentData(Hero, Input);
             CombatResolutionSystem Combat = World.GetOrCreateSystemManaged<CombatResolutionSystem>();
             GatheringSystem Gathering = World.GetOrCreateSystemManaged<GatheringSystem>();
             Combat.Update();
-            Input.Gathering = default;
-            Entities.SetComponentData(Hero, Input);
             Entities.AddComponent<Simulate>(Node);
             Entities.SetComponentEnabled<Simulate>(Node, false);
             for (int Step = 0; Step < 10; Step++)
@@ -97,11 +94,19 @@ namespace VaticanDefendor.Editor
                 Entities.GetComponentData<HeroActionState>(Hero).GatheringProgress == 0,
                 "Gathering changed a deposit outside the current prediction tick.");
             Entities.SetComponentEnabled<Simulate>(Node, true);
+            Gathering.Update();
+            HeroActionState Turning = Entities.GetComponentData<HeroActionState>(Hero);
+            Require(Turning.GatheringTarget == 100 && Turning.Gathering == 0 && Turning.GatheringProgress == 0 &&
+                Turning.Facing.x < 0 && Turning.Facing.y > 0,
+                "The hero must turn toward the deposit before starting automatic gathering.");
             for (int Step = 0; Step < 8; Step++)
             {
                 Combat.Update();
                 Gathering.Update();
             }
+            HeroActionState GatheringAction = Entities.GetComponentData<HeroActionState>(Hero);
+            Require(GatheringAction.Gathering != 0 && math.distancesq(GatheringAction.Facing, new float2(-1, 0)) < 0.0001f,
+                "Automatic gathering did not start while the hero was facing the deposit.");
             Economy = Entities.GetComponentData<RunEconomyState>(EconomyEntity);
             long Dropped = 0;
             foreach (ResourcePickup Pickup in Entities.GetBuffer<ResourcePickup>(Church)) Dropped += Pickup.Amount;
@@ -119,6 +124,7 @@ namespace VaticanDefendor.Editor
             Input.Direction = new float2(1, 0);
             Entities.SetComponentData(Hero, Input);
             Combat.Update();
+            Gathering.Update();
             Require(Entities.GetComponentData<HeroActionState>(Hero).Gathering == 0, "Movement did not cancel gathering.");
             HeroActionState Action = Entities.GetComponentData<HeroActionState>(Hero);
             Action.Gathering = 1;
@@ -200,6 +206,19 @@ namespace VaticanDefendor.Editor
             }
             Require(math.abs(Entities.GetComponentData<LocalTransform>(Hero).Position.x + 10 - DashTuning.DashDistance) < 0.001f,
                 "Dash distance depended on a partial final simulation tick.");
+            Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(18, 0, 0)));
+            Action = Entities.GetComponentData<HeroActionState>(Hero);
+            Action.Facing = new float2(1, 0);
+            Entities.SetComponentData(Hero, Action);
+            float StaminaBefore = Entities.GetComponentData<HeroCombatStamina>(Hero).Current;
+            Input = default;
+            Input.Dash.Set();
+            Entities.SetComponentData(Hero, Input);
+            Combat.Update();
+            Require(Entities.GetComponentData<HeroActionState>(Hero).DashRemaining == 0 &&
+                Entities.GetComponentData<HeroCombatStamina>(Hero).Current >= StaminaBefore,
+                "A dash with an invalid destination started or spent stamina.");
+            Entities.SetComponentData(Hero, new HeroMoveInput());
             Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(15, 0, 0)));
             VerifyConstruction(World, Construction, Hero);
             VerifyClientGathering(Release);
@@ -220,7 +239,7 @@ namespace VaticanDefendor.Editor
             {
                 Width = 31, Height = 31, CellSizeMeters = 0.75f, FlowCellsPerTick = 1024,
                 GoalRefreshSeconds = 0.1f, GoalMoveThresholdMeters = 0.5f, MaximumDynamicObstacles = 10
-            }, Array.Empty<float3>());
+            }, new[] { new float3(5, 0, 0.55f) });
             var Structures = World.GetOrCreateSystemManaged<StructureNavigationSystem>();
             var Movement = World.GetOrCreateSystemManaged<HeroMovementSystem>();
             Entity Wall = Entities.CreateEntity(typeof(StructureInstance), typeof(LocalTransform), typeof(CombatHealth));
@@ -239,8 +258,9 @@ namespace VaticanDefendor.Editor
             Structures.Update();
             Navigation.Update();
             Require(!Navigation.IsWalkable(float2.zero), "The diagonal wall did not block the enemy navigation grid.");
-            Require(!Navigation.CanHeroMove(-Across, Across, true), "A dash crossed the whole wall in one step.");
-            Require(Navigation.CanHeroMove(Across * 0.25f, Across, true), "A hero inside the wall clearance could not move out.");
+            Require(!Navigation.CanHeroLand(float2.zero) && Navigation.CanHeroLand(Across),
+                "Dash landing did not distinguish a diagonal wall from the free ground beside it.");
+            Require(Navigation.CanHeroMove(Across * 0.25f, Across), "A hero inside the wall clearance could not move out.");
 
             Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(-Across.x, 0, -Across.y)));
             Entities.SetComponentData(Hero, new HeroMoveInput { Direction = Across });
@@ -256,20 +276,59 @@ namespace VaticanDefendor.Editor
                 "The wall blocked walking beside its visible footprint.");
 
             Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(-Across.x, 0, -Across.y)));
+            World.SetTime(new TimeData(1, 0.125f));
             Entities.SetComponentData(Hero, new HeroActionState
             {
-                DashRemaining = 0.25f, MotionDuration = 0.25f, MotionDistance = 3, AttackDirection = Across, MotionKind = 1
+                DashRemaining = 0.25f, MotionDuration = 0.25f, MotionDistance = 2, AttackDirection = Across, MotionKind = 1
             });
             Movement.Update();
-            Require(math.dot(Entities.GetComponentData<LocalTransform>(Hero).Position.xz, Across) < -0.37f,
-                "The hero dashed through the diagonal wall.");
-            Entities.DestroyEntity(Wall);
-            Structures.Update();
-            Navigation.Update();
+            Require(math.lengthsq(Entities.GetComponentData<LocalTransform>(Hero).Position.xz) < 0.0001f,
+                "The dash was stopped by a wall between its endpoints.");
+            HeroActionState Dash = Entities.GetComponentData<HeroActionState>(Hero);
+            Dash.DashRemaining = 0.125f;
+            Dash.MotionElapsed = 0.125f;
+            Entities.SetComponentData(Hero, Dash);
             Movement.Update();
-            Require(Navigation.IsWalkable(float2.zero) &&
-                math.dot(Entities.GetComponentData<LocalTransform>(Hero).Position.xz, Across) > 1.8f,
-                "The wall remained solid after its destruction.");
+            Require(math.distancesq(Entities.GetComponentData<LocalTransform>(Hero).Position.xz, Across) < 0.0001f,
+                "The dash did not reach free ground beyond the wall.");
+
+            Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(-Across.x, 0, -Across.y)));
+            World.SetTime(new TimeData(1, 0.25f));
+            Dash.DashRemaining = 0.25f;
+            Dash.MotionElapsed = 0;
+            Dash.MotionDistance = 1;
+            Entities.SetComponentData(Hero, Dash);
+            Movement.Update();
+            Require(math.distancesq(Entities.GetComponentData<LocalTransform>(Hero).Position.xz, -Across) < 0.0001f,
+                "The dash ended inside a wall.");
+
+            Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(3, 0, 0)));
+            Dash.AttackDirection = new float2(1, 0);
+            Dash.MotionDistance = 4;
+            Entities.SetComponentData(Hero, Dash);
+            Movement.Update();
+            Require(!Navigation.CanHeroLand(new float2(5, 0)) &&
+                math.distancesq(Entities.GetComponentData<LocalTransform>(Hero).Position.xz, new float2(7, 0)) < 0.0001f,
+                "A static obstacle blocked the dash path or accepted a landing inside it.");
+
+            Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(-Across.x, 0, -Across.y)));
+            Dash.DashRemaining = 0;
+            Dash.SpecialMotionRemaining = 0.25f;
+            Dash.MotionKind = 2;
+            Dash.MotionDistance = 2;
+            Dash.AttackDirection = Across;
+            Entities.SetComponentData(Hero, Dash);
+            Entities.SetComponentData(Hero, new HeroMoveInput());
+            Movement.Update();
+            Require(math.distancesq(Entities.GetComponentData<LocalTransform>(Hero).Position.xz, Across) < 0.0001f,
+                "The moving special was stopped by a wall between its endpoints.");
+
+            Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(-Across.x, 0, -Across.y)));
+            Dash.MotionDistance = 1;
+            Entities.SetComponentData(Hero, Dash);
+            Movement.Update();
+            Require(math.distancesq(Entities.GetComponentData<LocalTransform>(Hero).Position.xz, -Across) < 0.0001f,
+                "The moving special landed inside a wall.");
         }
 
         private static void VerifyProductionHarvest(World World, Entity Producer, Entity Church, Entity Deposit)
@@ -361,16 +420,16 @@ namespace VaticanDefendor.Editor
             Entities.AddBuffer<ResourcePickup>(Church);
             Entity Node = Entities.CreateEntity(typeof(ResourceNode), typeof(StructureInstance), typeof(LocalTransform), typeof(Simulate));
             Entities.SetComponentData(Node, new ResourceNode { Kind = ResourceKind.Wood, Remaining = 20, Capacity = 20 });
-            Entities.SetComponentData(Node, new StructureInstance { StructureId = 1 });
+            Entities.SetComponentData(Node, new StructureInstance { StructureId = 1, Kind = StructureKind.ResourceDeposit });
             Entities.SetComponentData(Node, LocalTransform.Identity);
             Entities.SetComponentEnabled<Simulate>(Node, false);
-            Entity Hero = Entities.CreateEntity(typeof(HeroActionState), typeof(LocalTransform), typeof(CombatHealth), typeof(Simulate));
+            Entity Hero = Entities.CreateEntity(typeof(HeroActionState), typeof(HeroMoveInput), typeof(LocalTransform), typeof(CombatHealth), typeof(Simulate));
             Entities.SetComponentData(Hero, LocalTransform.Identity);
             Entities.SetComponentData(Hero, new CombatHealth { Current = 100, Maximum = 100 });
             GatheringSystem Gathering = Client.GetOrCreateSystemManaged<GatheringSystem>();
             for (int Replay = 0; Replay < 3; Replay++)
             {
-                Entities.SetComponentData(Hero, new HeroActionState { Gathering = 1 });
+                Entities.SetComponentData(Hero, new HeroActionState { Facing = new float2(0, 1) });
                 for (int Step = 0; Step < 40; Step++) Gathering.Update();
             }
             Require(Entities.GetComponentData<HeroActionState>(Hero).GatheringTarget == 1,
@@ -388,6 +447,20 @@ namespace VaticanDefendor.Editor
                 typeof(ProductionSource), typeof(CombatHealth), typeof(StructureCombatState), typeof(ResourceNode));
             using EntityQuery ChurchQuery = Entities.CreateEntityQuery(typeof(ChurchTag));
             Entity Church = ChurchQuery.GetSingletonEntity();
+            DynamicBuffer<IronChest> Chests = Entities.AddBuffer<IronChest>(Church);
+            Chests.Add(new IronChest { Position = float3.zero, IronAmount = 2 });
+            DynamicBuffer<ConstructionDefinitionRuntime> Definitions = Entities.GetBuffer<ConstructionDefinitionRuntime>(Construction, true);
+            float TowerEdge = 0;
+            foreach (ConstructionDefinitionRuntime Definition in Definitions)
+            {
+                if (Definition.Kind == StructureKind.Tower)
+                {
+                    TowerEdge = 5 + Definition.HalfExtentMeters;
+                    break;
+                }
+            }
+            Chests.Add(new IronChest { Position = new float3(TowerEdge + 0.8f, 0, 5), Rotation = math.PI / 2, IronAmount = 3 });
+            Chests.Add(new IronChest { Position = new float3(TowerEdge + 1.2f, 0, 5), Rotation = math.PI / 2, IronAmount = 4 });
             NavigationFlowSystem Navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
             using EntityQuery NavigationQuery = Entities.CreateEntityQuery(typeof(NavigationGridConfig));
             Entity NavigationEntity = NavigationQuery.GetSingletonEntity();
@@ -401,6 +474,7 @@ namespace VaticanDefendor.Editor
             ConstructionResultRpc Result = ConstructionSession.Apply(Entities, Construction, Prefab, NavigationEntity,
                 Navigation, Hero, default, Time, ref Economy, Request);
             Require(Result.Outcome == ConstructionOutcome.Occupied, "Construction overlapped the church.");
+            Require(Entities.GetBuffer<IronChest>(Church).Length == 3, "Rejected construction removed a chest.");
             Request.OperationId++;
             Request.StartX = Request.EndX = 5;
             Request.StartZ = Request.EndZ = 5;
@@ -408,6 +482,9 @@ namespace VaticanDefendor.Editor
             ResourceAmounts Before = Economy.Resources;
             Result = ConstructionSession.Apply(Entities, Construction, Prefab, NavigationEntity, Navigation, Hero, default, Time, ref Economy, Request);
             Require(Result.Outcome == ConstructionOutcome.Built && Result.BuiltCount == 1, "Tower construction failed.");
+            Chests = Entities.GetBuffer<IronChest>(Church);
+            Require(Chests.Length == 2 && Chests[1].IronAmount == 4 && Economy.Resources.Iron == Before.Iron,
+                "Tower construction did not clear the overlapping chest without awarding its loot.");
             ResourceAmounts After = Economy.Resources;
             Require(After.Wood < Before.Wood, "Construction did not consume resources.");
             ConstructionSession.Apply(Entities, Construction, Prefab, NavigationEntity, Navigation, Hero, default, Time, ref Economy, Request);

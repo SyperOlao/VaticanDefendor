@@ -10,6 +10,9 @@ Shader "VaticanDefendor/RiverGround"
         _DirtColor ("Dry Ground Color", Color) = (0.59, 0.49, 0.32, 1)
         _TextureScale ("Tiles Per Metre", Float) = 0.22
         _NormalStrength ("Normal Strength", Range(0, 1)) = 0.3
+        [HideInInspector] _GroundDestinationBlend ("Ground Destination Blend", Float) = 0
+        [HideInInspector] _GroundDepthWrite ("Ground Depth Write", Float) = 1
+        [HideInInspector] _GroundEdge ("Ground Edge", Float) = 0
     }
 
     SubShader
@@ -23,6 +26,7 @@ Shader "VaticanDefendor/RiverGround"
             half4 _DirtColor;
             float _TextureScale;
             half _NormalStrength;
+            half _GroundEdge;
         CBUFFER_END
         ENDHLSL
 
@@ -30,6 +34,8 @@ Shader "VaticanDefendor/RiverGround"
         {
             Name "RiverGround"
             Tags { "LightMode"="UniversalForwardOnly" }
+            Blend One [_GroundDestinationBlend]
+            ZWrite [_GroundDepthWrite]
 
             HLSLPROGRAM
             #pragma vertex GroundVertex
@@ -55,6 +61,7 @@ Shader "VaticanDefendor/RiverGround"
                 float3 Position : POSITION;
                 float3 Normal : NORMAL;
                 float2 Surface : TEXCOORD0;
+                float EdgeProgress : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -65,6 +72,7 @@ Shader "VaticanDefendor/RiverGround"
                 half3 Normal : TEXCOORD1;
                 float2 Surface : TEXCOORD2;
                 half4 Lighting : TEXCOORD3;
+                half EdgeProgress : TEXCOORD4;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -79,6 +87,7 @@ Shader "VaticanDefendor/RiverGround"
                 Output.Position = TransformWorldToHClip(Output.WorldPosition);
                 Output.Normal = TransformObjectToWorldNormal(Input.Normal);
                 Output.Surface = Input.Surface;
+                Output.EdgeProgress = Input.EdgeProgress;
                 Output.Lighting = half4(VertexLighting(Output.WorldPosition, Output.Normal), ComputeFogFactor(Output.Position.z));
                 return Output;
             }
@@ -87,6 +96,7 @@ Shader "VaticanDefendor/RiverGround"
             {
                 UNITY_SETUP_INSTANCE_ID(Input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(Input);
+                clip(0.5 - _GroundEdge * unity_OrthoParams.w);
                 half3 Normal = normalize(Input.Normal);
                 float2 GrassUV = Input.WorldPosition.xz * _TextureScale;
                 float2 BankUV = Input.WorldPosition.xz * (_TextureScale * 0.74);
@@ -103,14 +113,15 @@ Shader "VaticanDefendor/RiverGround"
                 half Bank = 1 - smoothstep(-0.2, 1.15, Input.Surface.x + Breakup);
                 half Slope = (1 - smoothstep(0.82, 0.96, Normal.y)) * 0.55;
                 half MeadowDirt = smoothstep(0.16, 0.74, Input.Surface.y + Breakup * 0.25) * 0.62;
-                half Dry = max(Bank, max(MeadowDirt, Slope));
+                half Dry = max(max(Bank, MeadowDirt), max(Slope,
+                    smoothstep(0.08, 0.72, Input.EdgeProgress) * 0.54));
                 half3 Meadow = _MeadowColor.rgb * lerp(1, MeadowDetail, 0.46) * (1 + Input.Surface.y * 0.11);
                 half3 Dirt = _DirtColor.rgb * lerp(1, BankDetail, 0.58);
 
                 half3 MeadowNormal = UnpackNormalScale(SAMPLE_TEXTURE2D(_GrassNormal, sampler_GrassNormal, GrassUV), _NormalStrength);
                 half3 BankNormal = UnpackNormalScale(SAMPLE_TEXTURE2D(_BankNormal, sampler_BankNormal, BankUV), _NormalStrength);
                 half3 DetailNormal = lerp(MeadowNormal, BankNormal, Dry);
-                half3 Tangent = normalize(half3(Normal.y, -Normal.x, 0));
+                half3 Tangent = normalize(cross(Normal, abs(Normal.z) > 0.99 ? half3(1, 0, 0) : half3(0, 0, 1)));
                 half3 Bitangent = cross(Tangent, Normal);
 
                 SurfaceData Surface = (SurfaceData)0;
@@ -131,6 +142,10 @@ Shader "VaticanDefendor/RiverGround"
                 Lighting.shadowMask = half4(1, 1, 1, 1);
                 half4 Color = UniversalFragmentPBR(Lighting, Surface);
                 Color.rgb = MixFog(Color.rgb, Input.Lighting.w);
+                half EdgeNoise = Input.Surface.y * 0.13 + saturate(MeadowDetail - 1) * 0.07;
+                half Opacity = 1 - smoothstep(0.60 + EdgeNoise, 0.98, Input.EdgeProgress);
+                Color.rgb *= Opacity;
+                Color.a = Opacity;
                 return Color;
             }
             ENDHLSL

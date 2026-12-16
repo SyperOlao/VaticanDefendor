@@ -30,6 +30,7 @@ namespace VaticanDefendor.Production
     {
         public float Range;
         public float CycleSeconds;
+        public float TurnRadiansPerSecond;
         public int Amount;
         public float ProductionRange;
     }

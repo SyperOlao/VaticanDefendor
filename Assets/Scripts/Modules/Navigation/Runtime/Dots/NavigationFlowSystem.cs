@@ -407,7 +407,33 @@ namespace VaticanDefendor.Navigation
             return index >= 0 && _blocked[index] == 0;
         }
 
-        public bool CanHeroMove(float2 Start, float2 End, bool bDashing)
+        public bool CanHeroLand(float2 Position)
+        {
+            if (!IsStaticWalkable(Position))
+            {
+                return false;
+            }
+            foreach (NavigationDynamicObstacle Obstacle in _dynamicObstacles)
+            {
+                float2 Offset = Position - Obstacle.Center;
+                if (Obstacle.BoxHalfWidthMeters > 0)
+                {
+                    float2 Extents = new float2(Obstacle.BoxHalfWidthMeters, Obstacle.RadiusMeters) + 0.2f;
+                    math.sincos(Obstacle.RotationRadians, out float Sine, out float Cosine);
+                    if (math.all(math.abs(ToLocal(Offset, Sine, Cosine)) <= Extents))
+                    {
+                        return false;
+                    }
+                }
+                else if (math.lengthsq(Offset) <= math.square(Obstacle.RadiusMeters))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        public bool CanHeroMove(float2 Start, float2 End)
         {
             const float BuildingContactClearance = 0.2f;
             if (!_blockedWithoutBuildings.IsCreated)
@@ -416,12 +442,7 @@ namespace VaticanDefendor.Navigation
             }
             NavigationGridConfig Configuration = EntityManager.GetComponentData<NavigationGridConfig>(_configEntity);
             int Index = ToIndex(Configuration, End);
-            NativeArray<byte> Grid = _blockedWithoutBuildings;
-            if (bDashing)
-            {
-                Grid = _staticBlocked;
-            }
-            if (Index < 0 || Grid[Index] != 0)
+            if (Index < 0 || _blockedWithoutBuildings[Index] != 0)
             {
                 return false;
             }

@@ -7,6 +7,8 @@ namespace VaticanDefendor.Content
     public sealed class ClientPresentationDefinition : ScriptableObject
     {
         [SerializeField] private Vector3 _battleCameraOffset = new Vector3(0, 13, -17);
+        [SerializeField] private Shader _battleBackdropShader;
+        [SerializeField] private Texture2D[] _battleBackdrops = System.Array.Empty<Texture2D>();
         [SerializeField] private float _mapHeight = 45;
         [SerializeField] private float _mapSize = 22;
         [SerializeField, Min(0.1f)] private float _mapExplorationRadius = 12;
@@ -20,10 +22,14 @@ namespace VaticanDefendor.Content
         [SerializeField, Range(2, 6)] private int _buildingCardsVisible = 4;
         [SerializeField, Min(0)] private float _buildingCardSpacing = 8;
         [SerializeField, Range(0.4f, 1f)] private float _maximumViewportAspect = 0.65f;
-        [SerializeField, Min(1)] private float _workshopHeightScale = 1.75f;
-        [SerializeField, Min(1)] private float _towerHeightScale = 1.4f;
-        [SerializeField, Min(1)] private float _wallHeightScale = 1.25f;
-        [SerializeField, Min(1)] private float _churchHeightScale = 1.25f;
+        [SerializeField, Min(0.1f)] private float _wallHeightMeters = 2f;
+        [SerializeField, Min(0.1f)] private float _sawmillHeightMeters = 5f;
+        [SerializeField, Min(0.1f)] private float _towerHeightMeters = 5.3f;
+        [SerializeField, Min(0.1f)] private float _quarryHeightMeters = 2.8f;
+        [SerializeField, Min(0.1f)] private float _ironMineHeightMeters = 3.75f;
+        [SerializeField, Min(0.1f)] private float _forgeHeightMeters = 4.4f;
+        [SerializeField, Min(0.1f)] private float _healingShrineHeightMeters = 2f;
+        [SerializeField, Min(0.1f)] private float _churchHeightMeters = 6.3f;
         [SerializeField] private Material _obstructingBuildingMaterial;
         [SerializeField, Range(0.05f, 0.5f)] private float _obstructingBuildingOpacity = 0.14f;
         [SerializeField, Min(0.01f)] private float _buildingFadeInSeconds = 0.11f;
@@ -38,6 +44,9 @@ namespace VaticanDefendor.Content
         [SerializeField] private Color _woodPickupColor = new Color(0.65f, 0.39f, 0.16f);
         [SerializeField] private Color _stonePickupColor = new Color(0.50f, 0.55f, 0.57f);
         [SerializeField] private Color _ironPickupColor = new Color(0.58f, 0.70f, 0.76f);
+        [SerializeField] private Mesh _ironChestBody;
+        [SerializeField] private Mesh _ironChestLid;
+        [SerializeField] private Material _ironChestMaterial;
         [SerializeField] private Color _infiniteWoodColor = new Color(1f, 0.74f, 0.28f);
         [SerializeField] private Color _infiniteStoneColor = new Color(0.48f, 0.84f, 1f);
 
@@ -49,9 +58,13 @@ namespace VaticanDefendor.Content
         public Color WoodPickupColor => _woodPickupColor;
         public Color StonePickupColor => _stonePickupColor;
         public Color IronPickupColor => _ironPickupColor;
+        public Mesh IronChestBody => _ironChestBody;
+        public Mesh IronChestLid => _ironChestLid;
+        public Material IronChestMaterial => _ironChestMaterial;
 
         public float CameraImpactScale => _cameraImpactScale;
         public Vector3 BattleCameraOffset => _battleCameraOffset;
+        public Shader BattleBackdropShader => _battleBackdropShader;
         public float MapHeight => _mapHeight;
         public float MapSize => _mapSize;
         public float MapExplorationRadius => _mapExplorationRadius;
@@ -70,14 +83,29 @@ namespace VaticanDefendor.Content
         public float BuildingFadeInSeconds => _buildingFadeInSeconds;
         public float BuildingFadeOutSeconds => _buildingFadeOutSeconds;
 
-        public float BuildingHeightScale(StructureKind Kind)
+        public Texture2D BattleBackdropForSeed(int Seed)
+        {
+            if (_battleBackdrops.Length == 0)
+            {
+                return null;
+            }
+            var Random = Unity.Mathematics.Random.CreateFromIndex(unchecked((uint)Seed & int.MaxValue));
+            return _battleBackdrops[Random.NextInt(_battleBackdrops.Length)];
+        }
+
+        public float BuildingHeightMeters(StructureKind Kind)
         {
             switch (Kind)
             {
-                case StructureKind.Wall: return _wallHeightScale;
-                case StructureKind.Tower: return _towerHeightScale;
-                case StructureKind.Church: return _churchHeightScale;
-                default: return _workshopHeightScale;
+                case StructureKind.Wall: return _wallHeightMeters;
+                case StructureKind.Sawmill: return _sawmillHeightMeters;
+                case StructureKind.Tower: return _towerHeightMeters;
+                case StructureKind.Quarry: return _quarryHeightMeters;
+                case StructureKind.IronMine: return _ironMineHeightMeters;
+                case StructureKind.Forge: return _forgeHeightMeters;
+                case StructureKind.HealingShrine: return _healingShrineHeightMeters;
+                case StructureKind.Church: return _churchHeightMeters;
+                default: throw new System.ArgumentOutOfRangeException(nameof(Kind), Kind, "Expected a permanent building.");
             }
         }
 

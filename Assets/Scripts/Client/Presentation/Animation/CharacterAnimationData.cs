@@ -93,6 +93,8 @@ public struct CharacterAnimationGraphData : IComponentData
 
 public struct CharacterVisualRoot : IComponentData
 {
+    public const int GatheringMode = 8;
+
     public Entity Owner;
     public int State;
     public int PreviousState;
@@ -147,6 +149,7 @@ public struct CharacterHandPose : IComponentData
 {
     public float4x4 Right;
     public float4x4 Left;
+    public float4x4 Shovel;
 }
 
 public struct CharacterAnimationParameter : IBufferElementData

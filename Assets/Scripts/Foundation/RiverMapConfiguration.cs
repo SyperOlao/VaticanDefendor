@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 
 namespace VaticanDefendor
 {
@@ -16,6 +17,7 @@ namespace VaticanDefendor
         public float ChurchHorizontal;
         public float ChurchVertical;
         public float WaterLevel;
+        public float DryBoundaryWidthMeters;
         public float WadingDepth;
         public float MaximumWalkSlope;
         public float MaximumFoundationSlope;
@@ -34,10 +36,31 @@ namespace VaticanDefendor
         [NonSerialized] private float _horizontalDisplacement;
         [NonSerialized] private float _verticalDisplacement;
         [NonSerialized] private float _riverBend;
+        [NonSerialized] private Dictionary<int, BuildingFoundation> _buildingFoundations;
+        public int TerrainRevision { get; private set; }
+        public IReadOnlyDictionary<int, BuildingFoundation> BuildingFoundations => _buildingFoundations;
+
+        public void SetBuildingFoundation(int Identifier, BuildingFoundation Foundation)
+        {
+            _buildingFoundations ??= new Dictionary<int, BuildingFoundation>();
+            if (!_buildingFoundations.TryGetValue(Identifier, out BuildingFoundation Previous) || !Previous.Equals(Foundation))
+            {
+                _buildingFoundations[Identifier] = Foundation;
+                TerrainRevision++;
+            }
+        }
+
+        public void RemoveBuildingFoundation(int Identifier)
+        {
+            if (_buildingFoundations != null && _buildingFoundations.Remove(Identifier))
+            {
+                TerrainRevision++;
+            }
+        }
 
         public bool IsGenerated => _boundarySeed != 0;
 
-        public RiverMapConfiguration Generate(int seed)
+        public RiverMapConfiguration Generate(int seed, float ChurchHalfExtentMeters = 2f)
         {
             if (seed <= 0)
             {
@@ -45,8 +68,8 @@ namespace VaticanDefendor
             }
             for (float strength = 1; strength >= 0; strength -= 0.5f)
             {
-                RiverMapConfiguration map = Generate(seed, strength);
-                if (map.ConnectsLandmarks())
+                RiverMapConfiguration map = Deform(seed, strength);
+                if (map.ConnectsLandmarks(MathF.Max(2, ChurchHalfExtentMeters)))
                 {
                     return map;
                 }
@@ -54,9 +77,11 @@ namespace VaticanDefendor
             throw new InvalidOperationException($"River template {Identifier} cannot support circle seed {seed}.");
         }
 
-        private RiverMapConfiguration Generate(int seed, float strength)
+        private RiverMapConfiguration Deform(int seed, float strength)
         {
             var map = (RiverMapConfiguration)MemberwiseClone();
+            map._buildingFoundations = null;
+            map.TerrainRevision = 0;
             uint random = (uint)seed;
             map.Identifier = Identifier + ".circle-v1." + seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
             map.Seed = seed;
@@ -68,12 +93,22 @@ namespace VaticanDefendor
             map.Heights = new float[Heights.Length];
             float spacing = WidthMeters / (SampleCount - 1);
             float halfWidth = WidthMeters * 0.5f;
+            float DryBankHeight = WaterLevel + 0.45f;
             for (int row = 0; row < SampleCount; row++)
             {
                 for (int column = 0; column < SampleCount; column++)
                 {
                     RiverMapPoint source = map.ToSource(column * spacing - halfWidth, row * spacing - halfWidth);
-                    map.Heights[row * SampleCount + column] = Height(source.Horizontal, source.Vertical);
+                    float GroundHeight = BaseHeight(source.Horizontal, source.Vertical);
+                    if (DryBoundaryWidthMeters > 0 && GroundHeight < DryBankHeight)
+                    {
+                        double Clearance = BoundaryRadius(source.Horizontal, source.Vertical, Seed) -
+                            Math.Sqrt(source.Horizontal * source.Horizontal + source.Vertical * source.Vertical);
+                        float Transition = Math.Clamp((float)(Clearance / DryBoundaryWidthMeters) - 1, 0, 1);
+                        float BankWeight = 1 - Transition * Transition * (3 - 2 * Transition);
+                        GroundHeight += (DryBankHeight - GroundHeight) * BankWeight;
+                    }
+                    map.Heights[row * SampleCount + column] = GroundHeight;
                 }
             }
 
@@ -155,6 +190,7 @@ namespace VaticanDefendor
         {
             if (string.IsNullOrEmpty(Identifier) || WidthMeters != 96 || SampleCount < 3 ||
                 Heights == null || Heights.Length != SampleCount * SampleCount ||
+                !float.IsFinite(DryBoundaryWidthMeters) || DryBoundaryWidthMeters < 0 || DryBoundaryWidthMeters >= WidthMeters * 0.5f ||
                 Trees == null || Rocks == null || Entries == null || Entries.Length != 4 || Resources == null || Resources.Length != 4 ||
                 TreeHealth <= 0 || TreeWoodYield <= 0 || RockHealth <= 0 || RockStoneYield <= 0 || WadingDepth <= 0 || MaximumWalkSlope <= 0 ||
                 MaximumFoundationSlope <= 0 || MaximumFoundationRelief <= 0)
@@ -181,12 +217,37 @@ namespace VaticanDefendor
                 seed = _boundarySeed;
                 Margin *= 1.25f;
             }
-            double Angle = Math.Atan2(Vertical, Horizontal);
-            double Radius = (22.1 + Math.Sin(Angle * 3 + seed * 0.19) + 0.65 * Math.Cos(Angle * 5 - seed * 0.11)) * WidthMeters / 48;
+            double Radius = BoundaryRadius(Horizontal, Vertical, seed);
             return Horizontal * Horizontal + Vertical * Vertical <= (Radius - Margin) * (Radius - Margin);
         }
 
+        private double BoundaryRadius(float Horizontal, float Vertical, int Seed)
+        {
+            double Angle = Math.Atan2(Vertical, Horizontal);
+            return (22.1 + Math.Sin(Angle * 3 + Seed * 0.19) + 0.65 * Math.Cos(Angle * 5 - Seed * 0.11)) * WidthMeters / 48;
+        }
+
         public float Height(float Horizontal, float Vertical)
+        {
+            float Height = float.PositiveInfinity;
+            if (_buildingFoundations != null)
+            {
+                foreach (BuildingFoundation Foundation in _buildingFoundations.Values)
+                {
+                    if (Foundation.Contains(Horizontal, Vertical))
+                    {
+                        Height = MathF.Min(Height, Foundation.Height);
+                    }
+                }
+            }
+            if (float.IsFinite(Height))
+            {
+                return Height;
+            }
+            return BaseHeight(Horizontal, Vertical);
+        }
+
+        public float BaseHeight(float Horizontal, float Vertical)
         {
             float Column = Math.Clamp((Horizontal / WidthMeters + 0.5f) * (SampleCount - 1), 0, SampleCount - 1.0001f);
             float Row = Math.Clamp((Vertical / WidthMeters + 0.5f) * (SampleCount - 1), 0, SampleCount - 1.0001f);
@@ -207,9 +268,26 @@ namespace VaticanDefendor
 
         public float Slope(float Horizontal, float Vertical)
         {
+            return Slope(Horizontal, Vertical, false);
+        }
+
+        private float Slope(float Horizontal, float Vertical, bool bBaseTerrain)
+        {
             const float Offset = 0.2f;
-            float HorizontalGradient = (Height(Horizontal + Offset, Vertical) - Height(Horizontal - Offset, Vertical)) / (Offset * 2);
-            float VerticalGradient = (Height(Horizontal, Vertical + Offset) - Height(Horizontal, Vertical - Offset)) / (Offset * 2);
+            float HorizontalGradient;
+            float VerticalGradient;
+            if (bBaseTerrain)
+            {
+                HorizontalGradient = BaseHeight(Horizontal + Offset, Vertical) - BaseHeight(Horizontal - Offset, Vertical);
+                VerticalGradient = BaseHeight(Horizontal, Vertical + Offset) - BaseHeight(Horizontal, Vertical - Offset);
+            }
+            else
+            {
+                HorizontalGradient = Height(Horizontal + Offset, Vertical) - Height(Horizontal - Offset, Vertical);
+                VerticalGradient = Height(Horizontal, Vertical + Offset) - Height(Horizontal, Vertical - Offset);
+            }
+            HorizontalGradient /= Offset * 2;
+            VerticalGradient /= Offset * 2;
             return (float)(Math.Atan(Math.Sqrt(HorizontalGradient * HorizontalGradient + VerticalGradient * VerticalGradient)) * 180 / Math.PI);
         }
 
@@ -229,11 +307,11 @@ namespace VaticanDefendor
                 CanWalk(horizontal + corner, vertical + corner);
         }
 
-        private bool ConnectsLandmarks()
+        private bool ConnectsLandmarks(float ChurchHalfExtentMeters)
         {
             const int gridWidth = 129;
             float cellSize = WidthMeters / (gridWidth - 1);
-            if (!CanSupport(ChurchHorizontal, ChurchVertical, 2, 0))
+            if (!CanSupport(ChurchHorizontal, ChurchVertical, ChurchHalfExtentMeters, 0))
             {
                 return false;
             }
@@ -294,6 +372,69 @@ namespace VaticanDefendor
 
         public bool CanSupport(float Horizontal, float Vertical, float HalfWidth, float HalfLength, float Rotation)
         {
+            return CheckFoundation(Horizontal, Vertical, HalfWidth, HalfLength, Rotation, false);
+        }
+
+        public bool TryGetBuildingFoundation(float Horizontal, float Vertical, float HalfWidth, float HalfLength, float Rotation, out float Height)
+        {
+            Height = 0;
+            if (!CheckFoundation(Horizontal, Vertical, HalfWidth, HalfLength, Rotation, true))
+            {
+                return false;
+            }
+            var Foundation = new BuildingFoundation(Horizontal, Vertical, HalfWidth, HalfLength, Rotation, 0);
+            float Spacing = WidthMeters / (SampleCount - 1);
+            float MapHalfWidth = WidthMeters * 0.5f;
+            int FirstColumn = Math.Max(0, (int)MathF.Floor((Horizontal - Foundation.BoundsExtents.X + MapHalfWidth) / Spacing));
+            int LastColumn = Math.Min(SampleCount - 2, (int)MathF.Floor((Horizontal + Foundation.BoundsExtents.X + MapHalfWidth) / Spacing));
+            int FirstRow = Math.Max(0, (int)MathF.Floor((Vertical - Foundation.BoundsExtents.Y + MapHalfWidth) / Spacing));
+            int LastRow = Math.Min(SampleCount - 2, (int)MathF.Floor((Vertical + Foundation.BoundsExtents.Y + MapHalfWidth) / Spacing));
+            Height = float.PositiveInfinity;
+            for (int Row = FirstRow; Row <= LastRow; Row++)
+            {
+                for (int Column = FirstColumn; Column <= LastColumn; Column++)
+                {
+                    int Index = Row * SampleCount + Column;
+                    float Left = Column * Spacing - MapHalfWidth;
+                    float Right = (Column + 1) * Spacing - MapHalfWidth;
+                    float Bottom = Row * Spacing - MapHalfWidth;
+                    float Top = (Row + 1) * Spacing - MapHalfWidth;
+                    var BottomLeft = new Vector3(Left, Heights[Index], Bottom);
+                    var TopLeft = new Vector3(Left, Heights[Index + SampleCount], Top);
+                    var BottomRight = new Vector3(Right, Heights[Index + 1], Bottom);
+                    var TopRight = new Vector3(Right, Heights[Index + SampleCount + 1], Top);
+                    Height = MathF.Min(Height, LowestUnderFoundation(Foundation, BottomLeft, TopLeft, BottomRight));
+                    Height = MathF.Min(Height, LowestUnderFoundation(Foundation, BottomRight, TopLeft, TopRight));
+                }
+            }
+            return Height >= WaterLevel + 0.2f && float.IsFinite(Height);
+        }
+
+        private static float LowestUnderFoundation(BuildingFoundation Foundation, Vector3 First, Vector3 Second, Vector3 Third)
+        {
+            Span<Vector3> Inside = stackalloc Vector3[8];
+            Span<Vector3> Outside = stackalloc Vector3[8];
+            Span<Vector3> Polygon = stackalloc Vector3[8];
+            Polygon[0] = First;
+            Polygon[1] = Second;
+            Polygon[2] = Third;
+            int Count = 3;
+            for (int Plane = 0; Plane < 4 && Count > 0; Plane++)
+            {
+                Count = Foundation.Split(Polygon[..Count], Plane, Inside, Outside, out _);
+                Inside[..Count].CopyTo(Polygon);
+            }
+            float Minimum = float.PositiveInfinity;
+            foreach (Vector3 Point in Polygon[..Count])
+            {
+                Minimum = MathF.Min(Minimum, Point.Y);
+            }
+            return Minimum;
+        }
+
+        private bool CheckFoundation(float Horizontal, float Vertical, float HalfWidth, float HalfLength, float Rotation,
+            bool bLevelGround)
+        {
             float MinimumHeight = float.MaxValue;
             float MaximumHeight = float.MinValue;
             float Cosine = (float)Math.Cos(Rotation);
@@ -308,9 +449,9 @@ namespace VaticanDefendor
                     float LocalVertical = HalfLength * (Row * 2f / VerticalSteps - 1);
                     float WorldHorizontal = Horizontal + LocalHorizontal * Cosine + LocalVertical * Sine;
                     float WorldVertical = Vertical - LocalHorizontal * Sine + LocalVertical * Cosine;
-                    float SampleHeight = Height(WorldHorizontal, WorldVertical);
+                    float SampleHeight = BaseHeight(WorldHorizontal, WorldVertical);
                     if (!Contains(WorldHorizontal, WorldVertical) || SampleHeight < WaterLevel + 0.2f ||
-                        Slope(WorldHorizontal, WorldVertical) > MaximumFoundationSlope)
+                        !bLevelGround && Slope(WorldHorizontal, WorldVertical, true) > MaximumFoundationSlope)
                     {
                         return false;
                     }
@@ -328,7 +469,7 @@ namespace VaticanDefendor
                     return false;
                 }
             }
-            return MaximumHeight - MinimumHeight <= MaximumFoundationRelief;
+            return bLevelGround || MaximumHeight - MinimumHeight <= MaximumFoundationRelief;
         }
     }
 

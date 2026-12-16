@@ -13,6 +13,11 @@ MonoBehaviour:
   m_Name: ClientPresentation
   m_EditorClassIdentifier: VaticanDefendor.Content.Authoring::VaticanDefendor.Content.ClientPresentationDefinition
   _battleCameraOffset: {x: 0, y: 13, z: -17}
+  _battleBackdropShader: {fileID: 4800000, guid: 32d0afa6f1a03c140a12f2a57aee9f59, type: 3}
+  _battleBackdrops:
+  - {fileID: 2800000, guid: b0bfb3efac8608345885f81af3448da8, type: 3}
+  - {fileID: 2800000, guid: 6a2ce8c42a965334b9bafee6d4f8e3bf, type: 3}
+  - {fileID: 2800000, guid: 845fc4c5de1cb6c488d2b7f6cf86026b, type: 3}
   _mapHeight: 45
   _mapSize: 22
   _mapExplorationRadius: 12
@@ -26,10 +31,14 @@ MonoBehaviour:
   _buildingCardsVisible: 4
   _buildingCardSpacing: 8
   _maximumViewportAspect: 0.65
-  _workshopHeightScale: 1.75
-  _towerHeightScale: 1.4
-  _wallHeightScale: 1.25
-  _churchHeightScale: 1.25
+  _wallHeightMeters: 2
+  _sawmillHeightMeters: 5
+  _towerHeightMeters: 5.3
+  _quarryHeightMeters: 2.8
+  _ironMineHeightMeters: 3.75
+  _forgeHeightMeters: 4.4
+  _healingShrineHeightMeters: 2
+  _churchHeightMeters: 6.3
   _obstructingBuildingMaterial: {fileID: 2100000, guid: 8dcf7d7a3d4bb6247a2198b0c174b9de, type: 2}
   _obstructingBuildingOpacity: 0.14
   _buildingFadeInSeconds: 0.11
@@ -43,5 +52,8 @@ MonoBehaviour:
   _woodPickupColor: {r: 0.65, g: 0.39, b: 0.16, a: 1}
   _stonePickupColor: {r: 0.5, g: 0.55, b: 0.57, a: 1}
   _ironPickupColor: {r: 0.58, g: 0.7, b: 0.76, a: 1}
+  _ironChestBody: {fileID: -69760931014144829, guid: f99fe5899a9692a4587372715607fa5b, type: 3}
+  _ironChestLid: {fileID: -6557448134200856942, guid: 2510a4b89bfcd864c81942f61cf92f6d, type: 3}
+  _ironChestMaterial: {fileID: 2100000, guid: e1ce0c01b7a9073409e8d8faa7f5ce91, type: 2}
   _infiniteWoodColor: {r: 1, g: 0.74, b: 0.28, a: 1}
   _infiniteStoneColor: {r: 0.48, g: 0.84, b: 1, a: 1}

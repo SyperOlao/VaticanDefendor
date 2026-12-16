@@ -10,6 +10,16 @@ namespace VaticanDefendor.Construction
         private const float MinimumWallDragDistance = 0.2f;
         private const float WallWidthToLengthRatio = 0.175f / 0.8f;
 
+        public static bool CanClearForConstruction(StructureKind Kind)
+        {
+            return Kind == StructureKind.Tree || Kind == StructureKind.Rock;
+        }
+
+        public static bool UsesLeveledFoundation(StructureKind Kind)
+        {
+            return Kind >= StructureKind.Wall && Kind <= StructureKind.HealingShrine;
+        }
+
         public static float2 HalfExtents(StructureKind Kind, float HalfExtent)
         {
             if (Kind == StructureKind.Wall)

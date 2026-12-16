@@ -4,6 +4,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using VaticanDefendor.Content;
 using VaticanDefendor.Maps;
 using VaticanDefendor.Navigation;
 
@@ -18,18 +19,23 @@ namespace VaticanDefendor.Editor
         {
             RiverMapConfiguration template = JsonUtility.FromJson<RiverMapConfiguration>(
                 AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/ActiveCombat/Content/RiverMap.json").text);
+            float ChurchHalfExtent = Resources.Load<ContentSelection>("NetworkContent").Release.GetGameplay().ChurchHalfExtentMeters;
             Guid account = Guid.Parse("df88aca6-cfe7-4774-abc2-b745dbd109bc");
             var seeds = new HashSet<int>();
             var layouts = new HashSet<(float, float)>();
             for (int stage = 1; stage <= InfernalCircles.CirclesPerCycle * 2; stage++)
             {
                 int seed = InfernalCircles.Seed(account, stage);
-                RiverMapConfiguration map = template.Generate(seed);
-                RiverMapConfiguration repeat = template.Generate(seed);
+                RiverMapConfiguration map = template.Generate(seed, ChurchHalfExtent);
+                RiverMapConfiguration repeat = template.Generate(seed, ChurchHalfExtent);
                 if (!seeds.Add(seed) || !layouts.Add((map.ChurchHorizontal, map.ChurchVertical)) ||
                     !string.Equals(JsonUtility.ToJson(map), JsonUtility.ToJson(repeat), StringComparison.Ordinal))
                 {
                     throw new InvalidOperationException($"Unexpected layout at stage {stage}, seed {seed}.");
+                }
+                if (!map.CanSupport(map.ChurchHorizontal, map.ChurchVertical, ChurchHalfExtent, 0))
+                {
+                    throw new InvalidOperationException($"Church foundation is unsupported for seed {seed}.");
                 }
                 VerifyRoutes(map);
             }

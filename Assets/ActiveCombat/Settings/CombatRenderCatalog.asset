@@ -9812,6 +9812,13 @@ MonoBehaviour:
   - {fileID: 5685816728850260451, guid: 42efe31b504779d478119a4e1a67d4dc, type: 3}
   - {fileID: -6646180667514570177, guid: 7bc2efb607f0b324aa198836492cde0e, type: 3}
   - {fileID: 3461571649041099791, guid: 151b3734a59bbc34195c23e583caf265, type: 3}
+  - {fileID: 4300000, guid: 0ab7969f3ec08f94bb4370ac04f61706, type: 2}
+  - {fileID: -6930511135266596857, guid: f623a19dd926bc243913d1ff2cbc4f92, type: 3}
+  - {fileID: -1570809665986720783, guid: b7a726bc4beb56f4db7a323ca004a231, type: 3}
+  - {fileID: -5075499015956837200, guid: 7d44d87279d686649bde27c639462823, type: 3}
+  - {fileID: -6692743545704626728, guid: 3728a1f4ae4b01646bd5922bb5257e8e, type: 3}
+  - {fileID: 4453072577755516886, guid: 439d4a24a5ef4a74c9c6ae9d7ecd9301, type: 3}
+  - {fileID: -4814069029553622511, guid: 9ec4b2f6c1f42fd48b44ae4f9c1f984f, type: 3}
   Materials:
   - {fileID: 2100000, guid: 5bff4cf9d63d1f94b9e202c81f6328f3, type: 2}
   - {fileID: 2084952408409934844}
@@ -9908,6 +9915,11 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 953bd4cbb5a758a4cbcd0890e193671e, type: 2}
   - {fileID: 2100000, guid: c9945eab70506ac41ac509aec3d889f5, type: 2}
   - {fileID: 2100000, guid: e97888b0b7f50e14abad0ac032e8d04c, type: 2}
+  - {fileID: 2100000, guid: 0a3d89a76416d974288e7b0ba94383ce, type: 2}
+  - {fileID: 2100000, guid: dad9dfe6b6f1e3747b7f39e150824460, type: 2}
+  - {fileID: 2100000, guid: 078d9bf9b4c303946b1ed3c4f6ee8c1c, type: 2}
+  - {fileID: 2100000, guid: 50249bbb452cbb74dac70740c1bd3459, type: 2}
+  - {fileID: 2100000, guid: 9bf14d99baa607142a4fd076b81b6ca2, type: 2}
   Models:
   - Name: Player
     Parts:
@@ -26142,18 +26154,153 @@ MonoBehaviour:
       Submesh: 0
       Materials: 57000000i
       Matrix:
-        e00: 0.14208934
+        e00: 0.000000011235661
+        e01: -0
+        e02: -0.32088986
+        e03: 0.0099001955
+        e10: 0
+        e11: 0.31190345
+        e12: -0
+        e13: 0.000029087067
+        e20: 0.1885031
+        e21: 0
+        e22: 0.000000019126528
+        e23: 0.44351444
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 175
+      Submesh: 0
+      Materials: 62000000i
+      Matrix:
+        e00: 0.5302141
         e01: 0
         e02: 0
-        e03: 0
+        e03: 0.57000005
         e10: 0
-        e11: 0.14208934
+        e11: 0.41323388
         e12: 0
-        e13: 0.000013279681
+        e13: 0.05668807
         e20: 0
         e21: 0
-        e22: 0.14208934
-        e23: 0
+        e22: 0.43664682
+        e23: -1.02
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 176
+      Submesh: 0
+      Materials: 57000000i
+      Matrix:
+        e00: 0.29653227
+        e01: 0
+        e02: 0
+        e03: 0.57
+        e10: 0
+        e11: 0.3043364
+        e12: 0
+        e13: 0.89
+        e20: 0
+        e21: 0
+        e22: 0.39022207
+        e23: -1.18
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 177
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 0.25183612
+        e01: 0
+        e02: 0.4133016
+        e03: -0.7614159
+        e10: 0
+        e11: 0.4901901
+        e12: 0
+        e13: 0.16000001
+        e20: -0.28970432
+        e21: 0
+        e22: 0.35927758
+        e23: -1.0511171
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 178
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 0.41217127
+        e01: 0
+        e02: 0.4025116
+        e03: -0.8265994
+        e10: 0
+        e11: 0.9813642
+        e12: 0
+        e13: 0.14
+        e20: -0.47414884
+        e21: 0
+        e22: 0.34989798
+        e23: -1.3744818
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 179
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 0.3404414
+        e01: 0
+        e02: 0.67923796
+        e03: -0.7426691
+        e10: 0
+        e11: 0.85314435
+        e12: 0
+        e13: 0.40000004
+        e20: -0.39163306
+        e21: 0
+        e22: 0.5904525
+        e23: -1.0947424
         e30: 0
         e31: 0
         e32: 0
@@ -26167,21 +26314,21 @@ MonoBehaviour:
       bCastShadows: 1
   - Name: Tower
     Parts:
-    - Mesh: 166
+    - Mesh: 174
       Submesh: 0
-      Materials: 58000000i
+      Materials: 61000000i
       Matrix:
-        e00: 0.14403209
+        e00: 100
         e01: 0
         e02: 0
         e03: 0
         e10: 0
-        e11: 0.14403209
-        e12: 0
-        e13: 0.0006582277
+        e11: -0.000014901161
+        e12: -124.99999
+        e13: 1.1801375
         e20: 0
-        e21: 0
-        e22: 0.14403209
+        e21: 99.99999
+        e22: -0.000011920929
         e23: 0
         e30: 0
         e31: 0
@@ -26310,6 +26457,62 @@ MonoBehaviour:
       PartIndex: 0
       Pivot: {x: 0, y: 0, z: 0}
       bCastShadows: 1
+  - Name: GatheringShovel
+    Parts:
+    - Mesh: 173
+      Submesh: 0
+      Materials: 5f000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 0.47, g: 0.28, b: 0.14, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 173
+      Submesh: 1
+      Materials: 60000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 0.67, g: 0.73, b: 0.76, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
   StaticObjects:
   - ModelIndex: 45
     Matrix:

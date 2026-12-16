@@ -36,7 +36,8 @@ namespace VaticanDefendor.RunEconomy
 
     public static class ResourcePickupDrops
     {
-        public static void Spawn(EntityManager Entities, float3 Position, ResourceAmounts Amounts)
+        public static void Spawn(EntityManager Entities, float3 Position, ResourceAmounts Amounts,
+            bool bAlreadyAttracted = false, float ScatterScale = 1)
         {
             // This helper is shared by server mechanics, not a client-side grant.
             if (!Entities.World.IsServer() || Amounts.IsEmpty)
@@ -62,11 +63,12 @@ namespace VaticanDefendor.RunEconomy
                     Sequence.NextIdentifier = checked(Identifier + 1);
                     var Random = new Unity.Mathematics.Random(math.hash(new uint2(Identifier, 9137)) | 1);
                     float Angle = Random.NextFloat(0, math.PI * 2);
-                    float Radius = Random.NextFloat(0.2f, 1) * Tuning.ScatterRadius;
+                    float Radius = Random.NextFloat(0.2f, 1) * Tuning.ScatterRadius * ScatterScale;
                     Pickups.Add(new ResourcePickup
                     {
                         Identifier = Identifier, Kind = Kind, Amount = Amount,
-                        Position = Position + new float3(math.cos(Angle) * Radius, 0.35f, math.sin(Angle) * Radius)
+                        Attracted = Convert.ToByte(bAlreadyAttracted),
+                        Position = Position + new float3(math.cos(Angle) * Radius, 0.35f * ScatterScale, math.sin(Angle) * Radius)
                     });
                     Remaining -= Amount;
                 }

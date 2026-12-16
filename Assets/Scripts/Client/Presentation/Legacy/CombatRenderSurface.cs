@@ -8,6 +8,9 @@ public sealed class CombatRenderSurface : MonoBehaviour
     public int MaximumResolution = 2048;
     private RenderTexture Texture;
     private readonly Vector3[] Corners = new Vector3[4];
+    private Material _backdropMaterial;
+    private Skybox _backdropSkybox;
+    private CameraClearFlags _originalClearFlags;
 
     public VaticanDefendor.RiverMapConfiguration Surface { get; private set; }
 
@@ -24,6 +27,38 @@ public sealed class CombatRenderSurface : MonoBehaviour
             DepthMode = CameraOverrideOption.On;
         }
         OutputCamera.GetUniversalAdditionalCameraData().requiresDepthOption = DepthMode;
+    }
+
+    public void SetBackdrop(Shader BackdropShader, Texture2D Backdrop)
+    {
+        if (BackdropShader == null || Backdrop == null)
+        {
+            ClearBackdrop();
+            return;
+        }
+        if (_backdropMaterial == null)
+        {
+            _originalClearFlags = OutputCamera.clearFlags;
+            _backdropMaterial = new Material(BackdropShader);
+            _backdropSkybox = OutputCamera.gameObject.AddComponent<Skybox>();
+            _backdropSkybox.material = _backdropMaterial;
+        }
+        if (_backdropSkybox.enabled && _backdropMaterial.mainTexture == Backdrop)
+        {
+            return;
+        }
+        _backdropMaterial.mainTexture = Backdrop;
+        _backdropSkybox.enabled = true;
+        OutputCamera.clearFlags = CameraClearFlags.Skybox;
+    }
+
+    public void ClearBackdrop()
+    {
+        if (_backdropSkybox != null && _backdropSkybox.enabled)
+        {
+            _backdropSkybox.enabled = false;
+            OutputCamera.clearFlags = _originalClearFlags;
+        }
     }
 
     public void Refresh()
@@ -79,6 +114,9 @@ public sealed class CombatRenderSurface : MonoBehaviour
 
     private void OnDestroy()
     {
+        ClearBackdrop();
+        Destroy(_backdropSkybox);
+        Destroy(_backdropMaterial);
         Release();
     }
 

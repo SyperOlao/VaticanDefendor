@@ -10,6 +10,7 @@ using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.Rendering;
 using VaticanDefendor;
+using VaticanDefendor.Agents;
 using VaticanDefendor.Combat;
 using VaticanDefendor.Client.Presentation;
 using VaticanDefendor.Client.Shell;
@@ -64,6 +65,7 @@ public struct WorldVisualPart : IComponentData
     public int WeaponIndex;
     public int Animation;
     public int PartIndex;
+    public bool bGatheringTool;
 }
 
 [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation | WorldSystemFilterFlags.Presentation)]
@@ -73,8 +75,9 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
 {
     private CombatRenderCatalog _catalog;
     private ClientPresentationDefinition _presentation;
-    private readonly Dictionary<StructureKind, (int Index, Bounds Bounds, float HeightScale)> _buildingModels = new();
+    private readonly Dictionary<StructureKind, (int Index, Bounds Bounds, float HeightMeters)> _buildingModels = new();
     private RenderMeshArray _meshes;
+    private int _gatheringShovelModel;
     private EntityQuery _logical;
     private EntityQuery _cleanup;
     private EntityQuery _effects;
@@ -162,10 +165,20 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 Minimum = Vector3.Min(Minimum, Center - Transformed);
                 Maximum = Vector3.Max(Maximum, Center + Transformed);
             }
-            _buildingModels.Add(Kind, (ModelIndex, new Bounds((Minimum + Maximum) * 0.5f, Maximum - Minimum), Presentation.BuildingHeightScale(Kind)));
+            Vector3 Size = Maximum - Minimum;
+            if (!math.all(math.isfinite((float3)Size)) || math.any((float3)Size <= 0))
+            {
+                throw new System.InvalidOperationException("The ECS presentation catalog has invalid building bounds: " + Name);
+            }
+            _buildingModels.Add(Kind, (ModelIndex, new Bounds((Minimum + Maximum) * 0.5f, Size), Presentation.BuildingHeightMeters(Kind)));
         }
         _catalog = Catalog;
         _presentation = Presentation;
+        _gatheringShovelModel = System.Array.FindIndex(Catalog.Models, Model => Model.Name == "GatheringShovel");
+        if (_gatheringShovelModel < 0)
+        {
+            throw new System.InvalidOperationException("The ECS presentation catalog is missing the gathering shovel model.");
+        }
         if (Presentation.ObstructingBuildingMaterial == null)
         {
             throw new System.InvalidOperationException("The obstructing building material is required.");
@@ -214,6 +227,18 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         }
     }
 
+    public void ReadEnemyPositions(List<Vector3> Positions)
+    {
+        Positions.Clear();
+        foreach (var (Health, Transform) in SystemAPI.Query<RefRO<CombatHealth>, RefRO<LocalTransform>>().WithAll<EnemyAgentTag>())
+        {
+            if (Health.ValueRO.Dead == 0 && Health.ValueRO.Current > 0)
+            {
+                Positions.Add(Transform.ValueRO.Position);
+            }
+        }
+    }
+
     public void ReadDamageNumbers(List<ClientDamageNumber> Numbers)
     {
         Numbers.Clear();
@@ -234,7 +259,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
     public float BuildingTop(StructureKind Kind)
     {
         var Building = _buildingModels[Kind];
-        return Building.Bounds.max.y * Building.HeightScale;
+        return Building.HeightMeters;
     }
 
     protected override void OnUpdate()
@@ -295,13 +320,13 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                         float2 Extents = ConstructionGeometry.HalfExtents(Kind, Structure.HalfExtent);
                         Vector3 Size = Building.Bounds.size;
                         Vector3 Center = Building.Bounds.center;
-                        Vector3 Scale = new Vector3(2 * Extents.x / Size.x, Building.HeightScale, 2 * Extents.y / Size.z);
+                        Vector3 Scale = new Vector3(2 * Extents.x / Size.x, Building.HeightMeters / Size.y, 2 * Extents.y / Size.z);
                         ModelTransform = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0, Structure.RotationRadians * Mathf.Rad2Deg, 0), Scale) *
-                            Matrix4x4.Translate(new Vector3(-Center.x, 0, -Center.z));
+                            Matrix4x4.Translate(new Vector3(-Center.x, -Building.Bounds.min.y, -Center.z));
                         EntityManager.AddComponentData(Owner, new BuildingOcclusion
                         {
-                            Extents = new float3(Extents.x, Building.Bounds.extents.y * Building.HeightScale, Extents.y),
-                            CenterHeight = Center.y * Building.HeightScale,
+                            Extents = new float3(Extents.x, Building.HeightMeters * 0.5f, Extents.y),
+                            CenterHeight = Building.HeightMeters * 0.5f,
                             Rotation = Structure.RotationRadians,
                             Opacity = 1
                         });
@@ -346,6 +371,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     if (Kind == 0)
                     {
                         AddModel(Owner, 32, Matrix4x4.Translate(new Vector3(0, 0.12f, 0)), Animation: 9);
+                        AddModel(Owner, _gatheringShovelModel, Matrix4x4.identity, Shadows: ShadowCastingMode.On, bGatheringTool: true);
                     }
                     if (Kind == 3)
                     {
@@ -650,7 +676,8 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
     }
 
     private void AddModel(Entity Owner, int ModelIndex, Matrix4x4 Matrix, bool bCharacterParts = false,
-        int WeaponFilter = -1, int Animation = -1, Color? TintOverride = null, ShadowCastingMode Shadows = ShadowCastingMode.Off)
+        int WeaponFilter = -1, int Animation = -1, Color? TintOverride = null, ShadowCastingMode Shadows = ShadowCastingMode.Off,
+        bool bGatheringTool = false)
     {
         CombatRenderModelDefinition Model = _catalog.Models[ModelIndex];
         foreach (CombatRenderPartDefinition Part in Model.Parts)
@@ -682,7 +709,8 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 Pivot = Part.Pivot,
                 WeaponIndex = Part.WeaponIndex,
                 Animation = PartAnimation,
-                PartIndex = Part.PartIndex
+                PartIndex = Part.PartIndex,
+                bGatheringTool = bGatheringTool
             });
             if (QualitySettings.activeColorSpace == ColorSpace.Linear)
             {
@@ -716,6 +744,7 @@ public partial class WorldVisualPartSystem : SystemBase
         Dependency = new WorldVisualAnimationJob
         {
             Instances = GetComponentLookup<CharacterVisualInstance>(true),
+            Characters = GetComponentLookup<CharacterVisualRoot>(true),
             Hands = GetComponentLookup<CharacterHandPose>(true),
             Positions = GetComponentLookup<LocalTransform>(true),
             Health = GetComponentLookup<CombatHealth>(true),
@@ -743,6 +772,7 @@ public partial class WorldVisualPartSystem : SystemBase
 public partial struct WorldVisualAnimationJob : IJobEntity
 {
     [ReadOnly] public ComponentLookup<CharacterVisualInstance> Instances;
+    [ReadOnly] public ComponentLookup<CharacterVisualRoot> Characters;
     [ReadOnly] public ComponentLookup<CharacterHandPose> Hands;
     [ReadOnly] public ComponentLookup<LocalTransform> Positions;
     [ReadOnly] public ComponentLookup<CombatHealth> Health;
@@ -766,6 +796,22 @@ public partial struct WorldVisualAnimationJob : IJobEntity
     {
         if (Part.Owner == Entity.Null)
         {
+            return;
+        }
+        bool bGathering = false;
+        if ((Part.bGatheringTool || Part.WeaponIndex >= 0) &&
+            Instances.TryGetComponent(Part.Owner, out CharacterVisualInstance Character))
+        {
+            bGathering = Characters[Character.Root].Mode == CharacterVisualRoot.GatheringMode;
+            if (Part.bGatheringTool && bGathering)
+            {
+                Transform.Value = math.mul(Hands[Character.Root].Shovel, Part.LocalMatrix);
+                return;
+            }
+        }
+        if (Part.bGatheringTool)
+        {
+            Transform.Value = float4x4.Scale(float3.zero);
             return;
         }
         bool bVisible = Positions.HasComponent(Part.Owner);
@@ -835,7 +881,8 @@ public partial struct WorldVisualAnimationJob : IJobEntity
                 if (Part.WeaponIndex >= 0 && Weapons.HasBuffer(Part.Owner))
                 {
                     DynamicBuffer<EquippedWeapon> Equipped = Weapons[Part.Owner];
-                    bVisible &= Action.ActiveSlot < Equipped.Length && Equipped[Action.ActiveSlot].ModelIndex == Part.WeaponIndex;
+                    bVisible &= !bGathering && Action.ActiveSlot < Equipped.Length &&
+                        Equipped[Action.ActiveSlot].ModelIndex == Part.WeaponIndex;
                 }
                 if (Part.Animation == 1 && !Instances.HasComponent(Part.Owner))
                 {

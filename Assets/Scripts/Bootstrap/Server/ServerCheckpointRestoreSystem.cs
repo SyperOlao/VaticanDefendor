@@ -145,6 +145,15 @@ namespace VaticanDefendor.Server
                 }
             }
             SystemAPI.SetSingleton(new ResourcePickupSequence { NextIdentifier = NextPickupIdentifier });
+            DynamicBuffer<IronChest> Chests = EntityManager.GetBuffer<IronChest>(church);
+            Chests.Clear();
+            if (data.IronChests != null)
+            {
+                foreach (IronChest Chest in data.IronChests)
+                {
+                    Chests.Add(Chest);
+                }
+            }
             EntityManager.SetComponentData(church, new ChurchRunState
             {
                 Level = data.churchLevel,
@@ -292,10 +301,19 @@ namespace VaticanDefendor.Server
                 Entity Structure = EntityManager.Instantiate(structurePrefab);
                 RestoredStructures.Add(Saved.stableId, Structure);
                 RiverMapConfiguration Map = VaticanDefendor.Maps.RiverMapAccess.Get(EntityManager);
-                EntityManager.SetComponentData(Structure, LocalTransform.FromPositionRotationScale(
-                    VaticanDefendor.Maps.RiverMapAccess.Position(Map, new float2(Saved.WorldHorizontal, Saved.WorldVertical)),
-                    quaternion.RotateY(Saved.RotationRadians), Saved.Scale));
                 StructureKind Kind = (StructureKind)Saved.kind;
+                float2 HalfExtents = ConstructionGeometry.HalfExtents(Kind, Saved.HalfExtent);
+                float3 Position = VaticanDefendor.Maps.RiverMapAccess.Position(Map, new float2(Saved.WorldHorizontal, Saved.WorldVertical));
+                if (Saved.Health.Dead == 0 && ConstructionGeometry.UsesLeveledFoundation(Kind) &&
+                    Map.TryGetBuildingFoundation(Position.x, Position.z, HalfExtents.x, HalfExtents.y,
+                        Saved.RotationRadians, out float FoundationHeight))
+                {
+                    Position.y = FoundationHeight;
+                    Map.SetBuildingFoundation(Saved.stableId, new BuildingFoundation(Position.x, Position.z, HalfExtents.x, HalfExtents.y,
+                        Saved.RotationRadians, FoundationHeight));
+                }
+                EntityManager.SetComponentData(Structure, LocalTransform.FromPositionRotationScale(
+                    Position, quaternion.RotateY(Saved.RotationRadians), Saved.Scale));
                 ResourceNode Node = Saved.Node;
                 if (Kind == StructureKind.Tree ||
                     Kind == StructureKind.ResourceDeposit && Node.Infinite == 0 && Node.Kind == ResourceKind.Wood)
@@ -327,6 +345,11 @@ namespace VaticanDefendor.Server
                 EntityManager.SetComponentData(Structure, Node);
                 EntityManager.SetComponentData(Structure, Saved.Combat);
                 EntityManager.SetComponentData(Structure, Saved.Production);
+                if (Saved.Health.Dead == 0 && StructureActionRules.CanInteract(Kind))
+                {
+                    ConstructionSession.RemoveOverlappingChests(EntityManager.GetBuffer<IronChest>(church),
+                        new float2(Saved.WorldHorizontal, Saved.WorldVertical), HalfExtents, Saved.RotationRadians);
+                }
             }
             foreach (var (Identifier, Attack, Target) in SystemAPI.Query<RefRO<PersistentTargetId>, RefRW<EnemyCombatAttackState>>().WithEntityAccess())
             {

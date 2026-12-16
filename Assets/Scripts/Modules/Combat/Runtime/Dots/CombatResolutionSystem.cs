@@ -47,8 +47,7 @@ namespace VaticanDefendor.Combat
             if (bHero)
             {
                 HeroActionState Action = Entities.GetComponentData<HeroActionState>(Victim);
-                Action.Gathering = 0;
-                Action.GatheringProgress = 0;
+                Action.CancelGathering();
                 if (Action.DashRemaining > 0)
                 {
                     Amount *= 0.2f;
@@ -316,6 +315,7 @@ namespace VaticanDefendor.Combat
                     {
                         Action.AttackRemaining = Weapon.Interval + Action.SpecialRecoveryRemaining;
                         Action.MotionKind = 0;
+                        Action.HasMotionOrigin = 0;
                     }
                 }
                 else if (!bRecovering)
@@ -337,18 +337,11 @@ namespace VaticanDefendor.Combat
                     if (math.lengthsq(Input.Direction) > 0.01f)
                     {
                         Action.Facing = math.normalizesafe(Input.Direction);
-                        Action.Gathering = 0;
-                        Action.GatheringProgress = 0;
-                    }
-                    if (Input.Gathering.IsSet)
-                    {
-                        Action.Gathering = (byte)(1 - Action.Gathering);
-                        Action.GatheringProgress = 0;
-                        Action.GatheringTarget = 0;
+                        Action.CancelGathering();
                     }
                     if (Input.Charging != 0 && math.lengthsq(Input.Direction) <= 0.01f)
                     {
-                        Action.Gathering = 0;
+                        Action.CancelGathering();
                         Entity Focus = FindNearest(Position, float.PositiveInfinity, Targets, Navigation);
                         if (Focus != Entity.Null)
                         {
@@ -381,23 +374,21 @@ namespace VaticanDefendor.Combat
                     }
                     else if (Input.Dash.IsSet && Stamina.Current >= Tuning.DashStaminaCost)
                     {
-                        Action.DashRemaining = Weapon.DashDuration;
-                        Action.MotionDuration = Weapon.DashDuration;
-                        Action.MotionDistance = Weapon.DashDistance;
-                        if (Action.MotionDistance <= 0)
+                        float Distance = Weapon.DashDistance;
+                        if (Distance <= 0)
                         {
-                            Action.MotionDistance = Tuning.DashDistance;
+                            Distance = Tuning.DashDistance;
                         }
-                        Action.MotionElapsed = 0;
-                        Action.MotionKind = 1;
-                        Action.AttackDirection = math.normalizesafe(Action.Facing, new float2(0, 1));
-                        Action.AttackSequence++;
-                        Action.SwingRemaining = Feel.SwingDuration;
-                        Action.Gathering = 0;
-                        Action.ChargeProgress = 0;
-                        Stamina.Current -= Tuning.DashStaminaCost;
+                        if (TryStartMotion(ref Action, Navigation, Position, Distance, Weapon.DashDuration, bSpecial: false))
+                        {
+                            Action.AttackSequence++;
+                            Action.SwingRemaining = Feel.SwingDuration;
+                            Action.CancelGathering();
+                            Action.ChargeProgress = 0;
+                            Stamina.Current -= Tuning.DashStaminaCost;
+                        }
                     }
-                    else if (Input.Charging == 0 && Action.Gathering == 0 && Action.AttackRemaining <= 0)
+                    else if (Input.Charging == 0 && Action.GatheringTarget == 0 && Action.AttackRemaining <= 0)
                     {
                         AutoAttack(Hero, ref Action, Weapon, Position, Targets, Navigation, Feel);
                     }
@@ -470,9 +461,41 @@ namespace VaticanDefendor.Combat
             }
         }
 
+        private static bool TryStartMotion(ref HeroActionState Action, NavigationFlowSystem Navigation,
+            float2 Position, float Distance, float Duration, bool bSpecial)
+        {
+            float2 Direction = math.normalizesafe(Action.Facing, new float2(0, 1));
+            if (Navigation != null && !Navigation.CanHeroLand(Position + Direction * Distance))
+            {
+                return false;
+            }
+            Action.MotionOrigin = Position;
+            Action.HasMotionOrigin = 1;
+            Action.MotionDuration = Duration;
+            Action.MotionDistance = Distance;
+            Action.MotionElapsed = 0;
+            Action.AttackDirection = Direction;
+            if (bSpecial)
+            {
+                Action.SpecialMotionRemaining = Duration;
+                Action.MotionKind = 2;
+            }
+            else
+            {
+                Action.DashRemaining = Duration;
+                Action.MotionKind = 1;
+            }
+            return true;
+        }
+
         private void StartSpecial(Entity Hero, ref HeroActionState Action, EquippedWeapon Weapon, float2 Position,
             NativeArray<Entity> Targets, NavigationFlowSystem Navigation, CombatFeelConfiguration Feel, bool bDefense)
         {
+            if (!bDefense && Weapon.SpecialAbility != SpecialAbilityKind.Guard && Weapon.SpecialAbility != SpecialAbilityKind.HealingPulse &&
+                !TryStartMotion(ref Action, Navigation, Position, Weapon.SpecialDistance, Weapon.SpecialDuration, bSpecial: true))
+            {
+                return;
+            }
             Action.Shield = 0;
             Action.GuardRemaining = 0;
             Action.SpecialUses++;
@@ -484,8 +507,7 @@ namespace VaticanDefendor.Combat
             Action.SpecialVisualRemaining = Weapon.SpecialDuration;
             Action.SpecialWeaponIndex = Weapon.ModelIndex;
             Action.SpecialVisualRadius = Weapon.SpecialRadius;
-            Action.Gathering = 0;
-            Action.GatheringProgress = 0;
+            Action.CancelGathering();
             Action.RecoilRemaining = 0;
             Action.SwingRemaining = 0;
             Action.AttackRemaining = Weapon.Interval;
@@ -533,15 +555,6 @@ namespace VaticanDefendor.Combat
                     EntityManager.SetComponentData(Hero, Health);
                 }
                 HitArea(Hero, ref Action, Weapon, Position, Position, Targets, Navigation, Feel, true);
-            }
-            else
-            {
-                Action.SpecialMotionRemaining = Weapon.SpecialDuration;
-                Action.MotionDuration = Weapon.SpecialDuration;
-                Action.MotionDistance = Weapon.SpecialDistance;
-                Action.MotionElapsed = 0;
-                Action.MotionKind = 2;
-                Action.AttackDirection = math.normalizesafe(Action.Facing, new float2(0, 1));
             }
         }
 

@@ -38,6 +38,10 @@ namespace VaticanDefendor.Gameplay
             }
             RunEconomyState Economy = SystemAPI.GetSingleton<RunEconomyState>();
             using NativeArray<Entity> Candidates = Heroes.ToEntityArray(Allocator.Temp);
+            if (SystemAPI.TryGetSingleton(out IronChestTuning ChestTuning))
+            {
+                OpenIronChests(Candidates, ChestTuning, Delta);
+            }
             foreach (DynamicBuffer<ResourcePickup> Buffer in SystemAPI.Query<DynamicBuffer<ResourcePickup>>().WithAll<ChurchTag>())
             {
                 DynamicBuffer<ResourcePickup> Pickups = Buffer;
@@ -85,6 +89,48 @@ namespace VaticanDefendor.Gameplay
                 }
             }
             SystemAPI.SetSingleton(Economy);
+        }
+
+        private void OpenIronChests(NativeArray<Entity> Heroes, IronChestTuning Tuning, float Delta)
+        {
+            foreach (DynamicBuffer<IronChest> Buffer in SystemAPI.Query<DynamicBuffer<IronChest>>().WithAll<ChurchTag>())
+            {
+                DynamicBuffer<IronChest> Chests = Buffer;
+                for (int ChestIndex = 0; ChestIndex < Chests.Length; ChestIndex++)
+                {
+                    IronChest Chest = Chests[ChestIndex];
+                    if (Chest.OpeningProgress >= 1)
+                    {
+                        continue;
+                    }
+                    bool bOpening = Chest.OpeningProgress > 0;
+                    if (!bOpening)
+                    {
+                        foreach (Entity Hero in Heroes)
+                        {
+                            float3 Position = EntityManager.GetComponentData<LocalTransform>(Hero).Position;
+                            if (math.distancesq(Position, Chest.Position) <= math.square(Tuning.PickupRadius) &&
+                                EntityManager.GetComponentData<CombatHealth>(Hero).Dead == 0)
+                            {
+                                bOpening = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!bOpening)
+                    {
+                        continue;
+                    }
+                    Chest.OpeningProgress = math.saturate(Chest.OpeningProgress + Delta / Tuning.OpeningSeconds);
+                    if (Chest.OpeningProgress >= 1)
+                    {
+                        ResourcePickupDrops.Spawn(EntityManager, Chest.Position + new float3(0, 0.72f * IronChest.SizeFactor, 0),
+                            ResourceAmounts.For(ResourceKind.Iron, Chest.IronAmount), bAlreadyAttracted: true,
+                            ScatterScale: IronChest.SizeFactor);
+                    }
+                    Chests[ChestIndex] = Chest;
+                }
+            }
         }
     }
 }

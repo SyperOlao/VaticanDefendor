@@ -106,7 +106,8 @@ namespace VaticanDefendor.Editor
             Entities.SetComponentData(Tree, new StructureInstance { StructureId = 500, Kind = StructureKind.Tree, HalfExtent = 0.6f, Level = 1 });
             Entities.SetComponentData(Tree, new CombatHealth { Current = 40, Maximum = 40 });
             Entities.AddComponent<DestructibleTree>(Tree);
-            Entities.AddBuffer<ResourcePickup>(Entities.CreateEntity(typeof(ChurchTag)));
+            Entity PickupOwner = Entities.CreateEntity(typeof(ChurchTag));
+            Entities.AddBuffer<ResourcePickup>(PickupOwner);
             Entities.SetComponentData(Entities.CreateEntity(typeof(ResourcePickupSequence)), new ResourcePickupSequence { NextIdentifier = 1 });
             Entities.SetComponentData(Entities.CreateEntity(typeof(ResourcePickupTuning)),
                 new ResourcePickupTuning { AmountPerPickup = 10, MaximumPiecesPerDrop = 4 });
@@ -122,13 +123,39 @@ namespace VaticanDefendor.Editor
                     new ConstructionRequest { OperationId = OperationId++, DefinitionId = "verification.building",
                         StartX = Position.x, StartZ = Position.y, EndX = Position.x, EndZ = Position.y });
             }
-            Require(Apply(First).Outcome == ConstructionOutcome.Occupied, "A living tree did not block construction.");
+            Economy.Wood = 0;
+            Require(Apply(First).Outcome == ConstructionOutcome.InsufficientResources && Entities.Exists(Tree),
+                "Rejected construction cleared a tree.");
+            Economy.Wood = 1000;
             Require(CombatDamage.Apply(Entities, Tree, 100), "Tree did not receive combat damage.");
             World.GetOrCreateSystemManaged<StructureDestructionSystem>().Update();
             Navigation.Update();
             Require(!Entities.Exists(Tree), "Dead tree was not destroyed.");
             Require(Apply(First).Outcome == ConstructionOutcome.Built, "Dead tree did not release its construction footprint.");
+            Entity Scenery(StructureKind Kind, int Identifier, float2 Position)
+            {
+                Entity Instance = Entities.Instantiate(Prefab);
+                Entities.SetComponentData(Instance, LocalTransform.FromPosition(RiverMapAccess.Position(Map, Position)));
+                Entities.SetComponentData(Instance, new StructureInstance { StructureId = Identifier, Kind = Kind, HalfExtent = 0.6f });
+                Entities.SetComponentData(Instance, new CombatHealth { Current = 40, Maximum = 40 });
+                return Instance;
+            }
+            Tree = Scenery(StructureKind.Tree, 501, Second);
+            Entity Rock = Scenery(StructureKind.Rock, 502, Second + new float2(1.05f, 0));
+            Entity Deposit = Scenery(StructureKind.ResourceDeposit, 503, Second);
+            Require(Apply(Second).Outcome == ConstructionOutcome.Occupied && Entities.Exists(Tree) && Entities.Exists(Rock),
+                "A deposit did not prevent construction and scenery clearance.");
+            Entities.DestroyEntity(Deposit);
+            Obstacles.Update();
+            Navigation.Update();
+            int BeforeClearance = Navigation.DynamicObstacleCount;
+            int PickupCount = Entities.GetBuffer<ResourcePickup>(PickupOwner).Length;
             Require(Apply(Second).Outcome == ConstructionOutcome.Built, "Two non-overlapping buildings in the same old grid cell were rejected.");
+            Require(!Entities.Exists(Tree) && !Entities.Exists(Rock), "Construction did not clear the overlapping tree and boulder.");
+            Require(Entities.GetBuffer<ResourcePickup>(PickupOwner).Length == PickupCount, "Construction clearance dropped resources.");
+            Obstacles.Update();
+            Navigation.Update();
+            Require(Navigation.DynamicObstacleCount == BeforeClearance - 1, "Construction left stale scenery obstacles.");
             Require(math.all(math.round(First / 2.4f) == math.round(Second / 2.4f)), "The free-placement fixture did not share an old grid cell.");
             float2 DeepWater = new float2(12, 0);
             Require(!Map.CanSupport(DeepWater.x, DeepWater.y, 0.8f, 0), "Deep water accepted a foundation.");
@@ -144,7 +171,7 @@ namespace VaticanDefendor.Editor
                 }
             }
             Require(bExactPosition, "Construction snapped the requested position to a grid.");
-            return "River 96 verified: four real navigation/movement approaches, surface support, deep-water rejection, free placement inside one old cell, combat tree death and released footprint.";
+            return "River 96 verified: four navigation approaches, surface support, deep-water rejection, free placement, combat tree death, scenery clearance and obstacle removal.";
         }
 
         private static bool ClearOfRocks(RiverMapConfiguration Map, float2 Position)

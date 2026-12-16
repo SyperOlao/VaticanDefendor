@@ -107,6 +107,7 @@ namespace VaticanDefendor.Server
     {
         public CombatProjectileState[] Projectiles;
         public ResourcePickup[] ResourcePickups;
+        public IronChest[] IronChests;
         public uint NextPickupIdentifier = 1;
         public int schemaVersion = 6;
         public long checkpointSequence;
@@ -184,6 +185,22 @@ namespace VaticanDefendor.Server
                 ChurchMaximumHealth <= 0 || churchHealth > ChurchMaximumHealth || churchLevel < 1 ||
                 !double.IsFinite(ChurchUpgradeEndsAtSeconds) || ChurchUpgradeEndsAtSeconds < 0)
                 throw new InvalidOperationException("Checkpoint schema, identity or state is invalid.");
+            if (IronChests != null)
+            {
+                if (IronChests.Length > 16)
+                {
+                    throw new InvalidOperationException("Checkpoint contains too many iron chests.");
+                }
+                foreach (IronChest Chest in IronChests)
+                {
+                    if (!math.all(math.isfinite(Chest.Position)) || !float.IsFinite(Chest.Rotation) ||
+                        !float.IsFinite(Chest.OpeningProgress) || Chest.OpeningProgress < 0 || Chest.OpeningProgress > 1 ||
+                        Chest.IronAmount <= 0)
+                    {
+                        throw new InvalidOperationException("Checkpoint iron chest is invalid.");
+                    }
+                }
+            }
             var PickupIdentifiers = new HashSet<uint>();
             if (ResourcePickups != null)
             {
@@ -226,12 +243,15 @@ namespace VaticanDefendor.Server
             var structureIds = new HashSet<int>();
             foreach (CheckpointStructure structure in structures)
             {
+                bool bHasUncappedReserve = structure != null && structure.Node.Capacity == 0 &&
+                    (structure.kind == (byte)StructureKind.Tree || structure.kind == (byte)StructureKind.Rock);
                 if (structure == null || structure.stableId < 1 ||
                     !structureIds.Add(structure.stableId) || structure.stableId >= nextStructureId ||
                     !float.IsFinite(structure.WorldHorizontal) || !float.IsFinite(structure.WorldVertical) ||
                     !float.IsFinite(structure.RotationRadians) || !float.IsFinite(structure.Scale) || structure.Scale <= 0 ||
                     !float.IsFinite(structure.Production.ProgressSeconds) || structure.Production.ProgressSeconds < 0 ||
-                    !structure.Paid.IsValid || structure.Node.Remaining < 0 || structure.Node.Remaining > structure.Node.Capacity ||
+                    !structure.Paid.IsValid || structure.Node.Remaining < 0 ||
+                    (!bHasUncappedReserve && structure.Node.Remaining > structure.Node.Capacity) ||
                     !float.IsFinite(structure.Health.Current) || structure.Health.Current < 0 || structure.Health.Current > structure.Health.Maximum)
                     throw new InvalidOperationException("Checkpoint structure is invalid.");
             }
@@ -309,6 +329,10 @@ namespace VaticanDefendor.Server
             Entity church = SingletonEntity<ChurchTag>(entities);
             data.ResourcePickups = entities.GetBuffer<ResourcePickup>(church).ToNativeArray(Allocator.Temp).ToArray();
             data.NextPickupIdentifier = Singleton<ResourcePickupSequence>(entities).NextIdentifier;
+            if (entities.HasBuffer<IronChest>(church))
+            {
+                data.IronChests = entities.GetBuffer<IronChest>(church).ToNativeArray(Allocator.Temp).ToArray();
+            }
             CombatHealth churchHealth = entities.GetComponentData<CombatHealth>(church);
             if (entities.HasBuffer<CombatProjectileState>(church))
             {

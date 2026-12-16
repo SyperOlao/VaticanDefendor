@@ -127,6 +127,10 @@ public partial struct CharacterPoseJob : IJobEntity
                     Root.Variation = (int)(Action.AttackSequence % 3);
                 }
                 Root.AttackSequence = math.max(Action.AttackSequence, Root.AttackSequence);
+                if (Action.Gathering != 0 && Action.GatheringTarget != 0)
+                {
+                    Root.Mode = CharacterVisualRoot.GatheringMode;
+                }
                 if (Action.ChargeProgress > 0)
                 {
                     Root.Mode = 5;
@@ -304,8 +308,17 @@ public partial struct CharacterPoseJob : IJobEntity
             Poses[Bone] = new CharacterPoseMatrix { Value = Matrix };
         }
         float4x4 Grip = float4x4.TRS(Data.WeaponOffset, Data.WeaponRotation, new float3(Data.WeaponScale));
-        Hands.Right = math.mul(Root.WorldMatrix, math.mul(Poses[Graph.RightHand].Value, Grip));
-        Hands.Left = math.mul(Root.WorldMatrix, math.mul(Poses[Graph.LeftHand].Value, Grip));
+        float4x4 RightHand = math.mul(Root.WorldMatrix, Poses[Graph.RightHand].Value);
+        float4x4 LeftHand = math.mul(Root.WorldMatrix, Poses[Graph.LeftHand].Value);
+        Hands.Right = math.mul(RightHand, Grip);
+        Hands.Left = math.mul(LeftHand, Grip);
+        if (Root.Mode == CharacterVisualRoot.GatheringMode)
+        {
+            float3 UpperGrip = math.transform(RightHand, new float3(0.055f, 0, 0));
+            float3 LowerGrip = math.transform(LeftHand, new float3(-0.055f, 0, 0));
+            quaternion ShovelRotation = quaternion.LookRotationSafe(LowerGrip - UpperGrip, RightHand.c2.xyz);
+            Hands.Shovel = float4x4.TRS(UpperGrip, ShovelRotation, new float3(OwnerTransform.Scale * Root.Scale));
+        }
     }
 
     private static void Set(DynamicBuffer<CharacterAnimationParameter> Parameters, int Index, float Value)

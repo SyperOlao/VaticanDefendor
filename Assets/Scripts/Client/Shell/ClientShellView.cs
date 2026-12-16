@@ -49,13 +49,16 @@ namespace VaticanDefendor.Client.Shell
         private readonly List<ClientStructureSnapshot> _exploredMapStructures = new();
         private TacticalMapExploration _mapExploration;
         private TacticalBuildingGraphic _buildingMarkers;
+        private TacticalEnemyGraphic _enemyMarkers;
+        private readonly List<Vector3> _enemyPositions = new();
+        private RectTransform _heroMapMarker;
         private IClientWorldPresentation _worldPresentation;
         private TMP_Text _buildStatus;
         private ResourceCostView BuildCost;
         private ResourceCostView UpgradeCost;
         private ResourceCostView ForgeWeaponCost;
         private ResourceCostView ForgeHealthCost;
-        private UnityEngine.UI.Button _gatherButton;
+        private TMP_Text _gatheringHint;
         private ClientPointerSurface _weaponDock;
         private ClientWeaponDockGraphic _weaponDockGraphic;
         private ClientWeaponWheel _wheel;
@@ -191,21 +194,6 @@ namespace VaticanDefendor.Client.Shell
                 Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active && Model.Run.Paused == 0;
             _combatPointer.enabled = bActive;
             _joystick.enabled = bActive;
-            _gatherButton.gameObject.SetActive(bActive && (Model.Gameplay.GatheringKind != ResourceKind.None || Model.Gameplay.Action.Gathering != 0));
-            string Gathering = "Добывать";
-            if (Model.Gameplay.Action.Gathering != 0)
-            {
-                Gathering = "Остановить";
-            }
-            if (Model.Gameplay.GatheringRemaining < 0)
-            {
-                Gathering += "\n∞";
-            }
-            else if (Model.Gameplay.GatheringKind != ResourceKind.None)
-            {
-                Gathering += "\n" + Model.Gameplay.GatheringRemaining;
-            }
-            _gatherButton.transform.Find("Label").GetComponent<TMP_Text>().text = Gathering;
             ClientWeaponSnapshot[] Weapons = Model.Gameplay.Weapons;
             bool bHasWeapon = Weapons != null && Model.Gameplay.Action.ActiveSlot < Weapons.Length;
             _weaponDock.gameObject.SetActive(bActive && bHasWeapon);
@@ -243,6 +231,7 @@ namespace VaticanDefendor.Client.Shell
                 {
                     _weaponDock.CancelInput();
                 }
+                _gatheringHint.gameObject.SetActive(false);
                 _presenter.SubmitMovement(Vector2.zero, false);
                 return;
             }
@@ -276,10 +265,6 @@ namespace VaticanDefendor.Client.Shell
                 {
                     _presenter.SubmitDash();
                 }
-                if (Keyboard.eKey.wasPressedThisFrame)
-                {
-                    _presenter.SubmitGathering();
-                }
                 _presenter.SetCharging(Keyboard.qKey.isPressed || Keyboard.rKey.isPressed);
                 if (IsSpecialCharged)
                 {
@@ -309,6 +294,12 @@ namespace VaticanDefendor.Client.Shell
             {
                 MenuRequested?.Invoke();
             }
+            bool bShowGatheringHint = _combatPointer.enabled && _model.Gameplay.bNearGatheringSource && Direction != Vector2.zero;
+            _gatheringHint.gameObject.SetActive(bShowGatheringHint);
+            if (bShowGatheringHint)
+            {
+                _gatheringHint.alpha = 0.84f + 0.16f * Mathf.Cos(Time.unscaledTime * 2 * Mathf.PI / 1.4f);
+            }
             _presenter.SubmitMovement(Direction, bRun);
         }
 
@@ -321,6 +312,7 @@ namespace VaticanDefendor.Client.Shell
             if (!_model.HasHero)
             {
                 _worldPresentation.ClearOcclusionTarget();
+                _battleSurface.ClearBackdrop();
                 UpdateTacticalMarkers(_mapSurface.OutputCamera);
                 return;
             }
@@ -353,8 +345,13 @@ namespace VaticanDefendor.Client.Shell
             _battleSurface.SetSurface(Surface);
             if (Surface != null)
             {
+                _battleSurface.SetBackdrop(_presentation.BattleBackdropShader, _presentation.BattleBackdropForSeed(Surface.Seed));
                 Map.transform.position = new Vector3(0, 80, 0);
                 Map.orthographicSize = (Surface.WidthMeters * 0.5f + 2) / Mathf.Min(1, Map.aspect);
+            }
+            else
+            {
+                _battleSurface.ClearBackdrop();
             }
             float RevealRadius = _presentation.MapExplorationRadius;
             if (_model.Combat.HeroDead)
@@ -384,6 +381,20 @@ namespace VaticanDefendor.Client.Shell
             }
             UpdateDepositMarkers(Map);
             _buildingMarkers.Render(Map, _exploredMapStructures, _depositMarkerBounds);
+            _enemyPositions.Clear();
+            if (_split.gameObject.activeSelf && _model.HasHero)
+            {
+                _worldPresentation.ReadEnemyPositions(_enemyPositions);
+            }
+            _enemyMarkers.Render(Map, _mapExploration, _enemyPositions);
+            Vector3 Hero = Map.WorldToViewportPoint(_model.HeroPosition);
+            bool bShowHero = _model.HasHero && Hero.z > 0 && Hero.x >= 0 && Hero.x <= 1 && Hero.y >= 0 && Hero.y <= 1;
+            if (bShowHero)
+            {
+                _heroMapMarker.anchorMin = Hero;
+                _heroMapMarker.anchorMax = Hero;
+            }
+            _heroMapMarker.gameObject.SetActive(bShowHero);
         }
 
         private void UpdateDepositMarkers(Camera Map)
@@ -429,6 +440,8 @@ namespace VaticanDefendor.Client.Shell
                             new Vector2(9, 0), new Vector2(20, 21), 19, _font);
                         Infinity.alignment = TextAlignmentOptions.Center;
                         _depositMarkers.Add((FrameImage, Stem, IconObject.GetComponent<ResourceIconGraphic>(), Infinity));
+                        _enemyMarkers.transform.SetAsLastSibling();
+                        _heroMapMarker.SetAsLastSibling();
                     }
                     var Marker = _depositMarkers[Visible];
                     Color Tint = _presentation.InfiniteDepositColor(Structure.DepositKind);
@@ -789,6 +802,17 @@ namespace VaticanDefendor.Client.Shell
             CombatUIFactory.Stretch(BuildingMarkerBounds, Vector2.zero, Vector2.zero);
             _buildingMarkers = BuildingMarkers.GetComponent<TacticalBuildingGraphic>();
             _buildingMarkers.raycastTarget = false;
+            var EnemyMarkers = new GameObject("EnemyMapMarkers", typeof(RectTransform), typeof(CanvasRenderer), typeof(TacticalEnemyGraphic));
+            _enemyMarkers = EnemyMarkers.GetComponent<TacticalEnemyGraphic>();
+            _enemyMarkers.rectTransform.SetParent(MapImage, false);
+            CombatUIFactory.Stretch(_enemyMarkers.rectTransform, Vector2.zero, Vector2.zero);
+            _enemyMarkers.raycastTarget = false;
+            var HeroMarker = new GameObject("HeroMapMarker", typeof(RectTransform), typeof(CanvasRenderer), typeof(TacticalHeroGraphic));
+            _heroMapMarker = (RectTransform)HeroMarker.transform;
+            _heroMapMarker.SetParent(MapImage, false);
+            _heroMapMarker.sizeDelta = new Vector2(20, 20);
+            HeroMarker.GetComponent<TacticalHeroGraphic>().raycastTarget = false;
+            HeroMarker.SetActive(false);
             _font = GetComponentInChildren<TMP_Text>(true).font;
             Sprite PanelSprite = null;
             foreach (UnityEngine.UI.Image Image in GetComponentsInChildren<UnityEngine.UI.Image>(true))
@@ -894,7 +918,16 @@ namespace VaticanDefendor.Client.Shell
             _buildStatus.outlineColor = SiegeUiTheme.Background;
             BuildCost = ResourceCostView.Create(_buildStatus.transform, _font, Vector2.zero, new Vector2(400, 32));
             BuildCost.gameObject.SetActive(false);
-            _gatherButton = MakeButton(_battleArea, "Gather", "Добывать", new Vector2(1, 0), new Vector2(-18, 108), new Vector2(143, _presentation.ButtonSize), () => _presenter.SubmitGathering(), primary: true, combat: true);
+            _gatheringHint = CombatUIFactory.Text(_battleArea, "GatheringHint", "Остановись, чтобы добывать ресурсы",
+                new Vector2(0.5f, 0), Vector2.zero, Vector2.zero, 26, _font);
+            SiegeUiTheme.Place(_gatheringHint.rectTransform, Vector2.zero, Vector2.right,
+                new Vector2(24, 245), new Vector2(-24, 303));
+            _gatheringHint.alignment = TextAlignmentOptions.Center;
+            _gatheringHint.fontStyle = FontStyles.Bold;
+            _gatheringHint.color = SiegeUiTheme.Ink;
+            _gatheringHint.outlineWidth = 0.24f;
+            _gatheringHint.outlineColor = SiegeUiTheme.Background;
+            _gatheringHint.gameObject.SetActive(false);
             var Dock = new GameObject("WeaponDock", typeof(RectTransform), typeof(ClientWeaponDockGraphic));
             Dock.transform.SetParent(_split, false);
             _weaponDockGraphic = Dock.GetComponent<ClientWeaponDockGraphic>();
@@ -1207,6 +1240,7 @@ namespace VaticanDefendor.Client.Shell
             List<Unity.Mathematics.float2> Cells = ConstructionGeometry.Positions(_buildStart, _buildEnd, Offer.HalfExtentMeters, _selectedKind == StructureKind.Wall);
             float Rotation = ConstructionGeometry.Rotation(_buildStart, _buildEnd);
             Unity.Mathematics.float2 HalfExtents = ConstructionGeometry.HalfExtents(_selectedKind, Offer.HalfExtentMeters);
+            bool bLevelGround = ConstructionGeometry.UsesLeveledFoundation(_selectedKind);
             RiverMapConfiguration Surface = _mapSurface.Surface;
             ResourceAmounts Cost = new ResourceAmounts(Offer.WoodPrice, Offer.StonePrice, Offer.IronPrice) * Cells.Count;
             bool bAvailable = _model.Gameplay.Resources.Covers(Cost);
@@ -1233,11 +1267,24 @@ namespace VaticanDefendor.Client.Shell
                 if (Surface != null)
                 {
                     Height = Surface.Height(Cells[Index].x, Cells[Index].y);
-                    bSupported = Surface.CanSupport(Cells[Index].x, Cells[Index].y, HalfExtents.x, HalfExtents.y, Rotation);
+                    if (bLevelGround)
+                    {
+                        bSupported = Surface.TryGetBuildingFoundation(Cells[Index].x, Cells[Index].y, HalfExtents.x,
+                            HalfExtents.y, Rotation, out float FoundationHeight);
+                        if (bSupported)
+                        {
+                            Height = FoundationHeight;
+                        }
+                    }
+                    else
+                    {
+                        bSupported = Surface.CanSupport(Cells[Index].x, Cells[Index].y, HalfExtents.x, HalfExtents.y, Rotation);
+                    }
                 }
                 foreach (ClientStructureSnapshot Structure in _model.Construction.Structures ?? Array.Empty<ClientStructureSnapshot>())
                 {
                     if (Structure.Health > 0 && Structure.Kind != StructureKind.Artillery &&
+                        !ConstructionGeometry.CanClearForConstruction(Structure.Kind) &&
                         ConstructionGeometry.Overlaps(Cells[Index], HalfExtents, Rotation,
                             new Unity.Mathematics.float2(Structure.Position.x, Structure.Position.z),
                             ConstructionGeometry.HalfExtents(Structure.Kind, Structure.HalfExtent), Structure.RotationRadians))

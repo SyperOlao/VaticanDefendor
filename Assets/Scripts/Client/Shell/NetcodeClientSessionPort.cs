@@ -270,9 +270,8 @@ namespace VaticanDefendor.Client.Shell
             float3 Position = Entities.GetComponentData<LocalTransform>(Hero).Position;
             using EntityQuery TuningQuery = Entities.CreateEntityQuery(typeof(GatheringTuning));
             GatheringTuning Tuning = TuningQuery.GetSingleton<GatheringTuning>();
-            ResourceKind Kind = ResourceKind.None;
-            int Remaining = 0;
-            float BestDistance = Tuning.Range * Tuning.Range;
+            bool bNearGatheringSource = false;
+            float GatheringRangeSquared = Tuning.Range * Tuning.Range;
             using NativeArray<Entity> Structures = _structureQuery.ToEntityArray(Allocator.Temp);
             foreach (Entity Structure in Structures)
             {
@@ -283,23 +282,17 @@ namespace VaticanDefendor.Client.Shell
                 {
                     continue;
                 }
-                float Distance = math.distancesq(Position.xz, Entities.GetComponentData<LocalTransform>(Structure).Position.xz);
-                if (Distance < BestDistance)
+                if (math.distancesq(Position.xz, Entities.GetComponentData<LocalTransform>(Structure).Position.xz) <= GatheringRangeSquared)
                 {
-                    BestDistance = Distance;
-                    Kind = Node.Kind;
-                    Remaining = Node.Remaining;
-                    if (Node.Infinite != 0)
-                    {
-                        Remaining = -1;
-                    }
+                    bNearGatheringSource = true;
+                    break;
                 }
             }
             using EntityQuery ActionTuningQuery = Entities.CreateEntityQuery(typeof(HeroActionTuning));
-            var ActionSnapshot = new ClientActionSnapshot(Action.ActiveSlot, Action.Gathering, Action.SpecialRemaining,
+            var ActionSnapshot = new ClientActionSnapshot(Action.ActiveSlot, Action.SpecialRemaining,
                 Action.Combo, Action.ComboRequired, Action.ComboIdle, Action.ChargeProgress, Action.Shield, Action.CameraImpactRemaining);
             return new ClientGameplaySnapshot(new ResourceAmounts(Resources.Wood, Resources.Stone, Resources.Iron),
-                ActionSnapshot, _equippedWeapons, Kind, Remaining, ActionTuningQuery.GetSingleton<HeroActionTuning>().ChargeSeconds,
+                ActionSnapshot, _equippedWeapons, bNearGatheringSource, ActionTuningQuery.GetSingleton<HeroActionTuning>().ChargeSeconds,
                 Resources.WaveNumber, Resources.WavePhase, Resources.WaveCountdown, Stamina.Current, Stamina.Maximum,
                 Entities.GetComponentData<CombatImpactState>(Hero).FlashRemaining, _comboIdleSeconds, _initialWaveDelaySeconds);
         }
@@ -526,13 +519,6 @@ namespace VaticanDefendor.Client.Shell
                 Input.Charging = Convert.ToByte(bCharging);
                 _stateQuery.SetSingleton(Input);
             }
-        }
-
-        public void SubmitGathering()
-        {
-            ClientMoveIntent Input = _stateQuery.GetSingleton<ClientMoveIntent>();
-            Input.PendingGathering = 1;
-            _stateQuery.SetSingleton(Input);
         }
 
         public void SubmitDefense()

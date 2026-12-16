@@ -77,6 +77,8 @@ namespace VaticanDefendor.Combat
         [GhostField] public float MotionElapsed;
         [GhostField] public float MotionDuration;
         [GhostField] public float MotionDistance;
+        [GhostField] public float2 MotionOrigin;
+        [GhostField] public byte HasMotionOrigin;
         [GhostField] public byte MotionKind;
         [GhostField] public float ComboIdle;
         [GhostField] public float ComboPendingLoss;
@@ -89,6 +91,13 @@ namespace VaticanDefendor.Combat
         [GhostField] public float DefensePulseRemaining;
         [GhostField] public float DamageBonusRemaining;
         [GhostField] public float DamageBonusPercent;
+
+        public void CancelGathering()
+        {
+            Gathering = 0;
+            GatheringTarget = 0;
+            GatheringProgress = 0;
+        }
     }
 
     public struct HeroActionTuning : IComponentData
@@ -121,6 +130,5 @@ namespace VaticanDefendor.Movement
         public InputEvent Special;
         public InputEvent Defense;
         public InputEvent Dash;
-        public InputEvent Gathering;
     }
 }

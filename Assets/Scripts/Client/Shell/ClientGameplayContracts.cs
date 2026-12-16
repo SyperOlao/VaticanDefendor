@@ -6,7 +6,6 @@ namespace VaticanDefendor.Client.Shell
     public readonly struct ClientActionSnapshot
     {
         public readonly byte ActiveSlot;
-        public readonly byte Gathering;
         public readonly float SpecialRemaining;
         public readonly float Combo;
         public readonly float ComboRequired;
@@ -15,11 +14,10 @@ namespace VaticanDefendor.Client.Shell
         public readonly float Shield;
         public readonly float CameraImpactRemaining;
 
-        public ClientActionSnapshot(byte ActiveSlot, byte Gathering, float SpecialRemaining, float Combo,
+        public ClientActionSnapshot(byte ActiveSlot, float SpecialRemaining, float Combo,
             float ComboRequired, float ComboIdle, float ChargeProgress, float Shield, float CameraImpactRemaining)
         {
             this.ActiveSlot = ActiveSlot;
-            this.Gathering = Gathering;
             this.SpecialRemaining = SpecialRemaining;
             this.Combo = Combo;
             this.ComboRequired = ComboRequired;
@@ -70,8 +68,7 @@ namespace VaticanDefendor.Client.Shell
         public readonly ResourceAmounts Resources;
         public readonly ClientActionSnapshot Action;
         public readonly ClientWeaponSnapshot[] Weapons;
-        public readonly ResourceKind GatheringKind;
-        public readonly int GatheringRemaining;
+        public readonly bool bNearGatheringSource;
         public readonly float ChargeSeconds;
         public readonly float Stamina;
         public readonly float MaximumStamina;
@@ -81,7 +78,7 @@ namespace VaticanDefendor.Client.Shell
         public readonly float InitialWaveDelaySeconds;
 
         public ClientGameplaySnapshot(ResourceAmounts Resources, ClientActionSnapshot Action,
-            ClientWeaponSnapshot[] Weapons, ResourceKind GatheringKind, int GatheringRemaining, float ChargeSeconds,
+            ClientWeaponSnapshot[] Weapons, bool bNearGatheringSource, float ChargeSeconds,
             int WaveNumber, byte WavePhase, float WaveCountdown,
             float Stamina, float MaximumStamina, float FlashRemaining, float ComboIdleSeconds, float InitialWaveDelaySeconds)
         {
@@ -90,8 +87,7 @@ namespace VaticanDefendor.Client.Shell
             this.Resources = Resources;
             this.Action = Action;
             this.Weapons = Weapons;
-            this.GatheringKind = GatheringKind;
-            this.GatheringRemaining = GatheringRemaining;
+            this.bNearGatheringSource = bNearGatheringSource;
             this.ChargeSeconds = ChargeSeconds;
             this.WaveNumber = WaveNumber;
             this.WavePhase = WavePhase;
@@ -106,7 +102,6 @@ namespace VaticanDefendor.Client.Shell
     {
         ClientGameplaySnapshot ReadGameplay();
         void SetCharging(bool bCharging);
-        void SubmitGathering();
         void SubmitDash();
         void SubmitDefense();
         void SelectWeapon(int Slot);

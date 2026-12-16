@@ -3,6 +3,8 @@ using TMPro;
 using UnityEngine;
 using VaticanDefendor.Client.Accounts;
 using VaticanDefendor.Client.Presentation;
+using VaticanDefendor.RunRules;
+using VaticanDefendor.Waves;
 using Emblem = VaticanDefendor.Client.Accounts.CombatHudRelief.Emblem;
 using Tone = VaticanDefendor.Client.Accounts.CombatMeterGraphic.Tone;
 
@@ -10,6 +12,7 @@ namespace VaticanDefendor.Client.Shell
 {
     public sealed class ClientCombatHud : MonoBehaviour
     {
+        private const float WaveAnnouncementSeconds = 3f;
         private readonly CombatMeterGraphic[] _meters = new CombatMeterGraphic[3];
         private CombatMeterGraphic _shieldMeter;
         private TMP_Text _specialCaption;
@@ -17,6 +20,11 @@ namespace VaticanDefendor.Client.Shell
         private CombatMeterGraphic _churchMeter;
         private TMP_Text _wave;
         private CombatMeterGraphic _waveMeter;
+        private RectTransform _waveAnnouncement;
+        private TMP_Text _waveAnnouncementCaption;
+        private string _waveAnnouncementRun;
+        private int _announcedWave;
+        private float _waveAnnouncementEndsAt;
 
         public void Initialize(Transform battleArea, TMP_FontAsset font)
         {
@@ -49,6 +57,15 @@ namespace VaticanDefendor.Client.Shell
             _waveMeter = CombatMeterGraphic.Create(wave, "First wave progress");
             Place(_waveMeter.rectTransform, Vector2.zero, Vector2.right, 53, 9, -11, 21);
             _waveMeter.gameObject.SetActive(false);
+
+            var CenterTop = new Vector2(0.5f, 1);
+            _waveAnnouncement = CombatHudRelief.Plate(battleArea, "WaveAnnouncement");
+            Place(_waveAnnouncement, CenterTop, CenterTop, -185, -222, 185, -174);
+            _waveAnnouncementCaption = Readout(_waveAnnouncement, "Caption", 26, font);
+            _waveAnnouncementCaption.alignment = TextAlignmentOptions.Center;
+            _waveAnnouncementCaption.color = SiegeUiTheme.Brass;
+            Place(_waveAnnouncementCaption.rectTransform, Vector2.zero, Vector2.one, 12, 4, -12, -4);
+            _waveAnnouncement.gameObject.SetActive(false);
         }
 
         private RectTransform AddVital(RectTransform area, int index, string name, string title, Emblem emblem,
@@ -106,6 +123,34 @@ namespace VaticanDefendor.Client.Shell
             {
                 _waveMeter.SetLevel(1 - Fraction(gameplay.WaveCountdown, gameplay.InitialWaveDelaySeconds), Tone.Gold);
             }
+            RenderWaveAnnouncement(model);
+        }
+
+        private void RenderWaveAnnouncement(ClientShellViewModel Model)
+        {
+            if (_waveAnnouncementRun != Model.RunId)
+            {
+                _waveAnnouncementRun = Model.RunId;
+                _announcedWave = 0;
+                _waveAnnouncementEndsAt = 0;
+            }
+            ClientGameplaySnapshot Gameplay = Model.Gameplay;
+            bool bFinalAssault = Gameplay.WavePhase == WaveState.SpawningFinalAssault ||
+                Gameplay.WavePhase == WaveState.ClearingFinalAssault;
+            bool bInCombat = Model.HasHero && Model.Screen == ClientShellScreen.Game &&
+                Model.Run.Phase == RunPhase.Active && Model.Run.Paused == 0;
+            if (bInCombat && Gameplay.WaveNumber > _announcedWave &&
+                (Gameplay.WavePhase == 1 || Gameplay.WavePhase == 2 || bFinalAssault))
+            {
+                _announcedWave = Gameplay.WaveNumber;
+                _waveAnnouncementEndsAt = Time.unscaledTime + WaveAnnouncementSeconds;
+                _waveAnnouncementCaption.text = $"Волна {Gameplay.WaveNumber} началась";
+                if (bFinalAssault)
+                {
+                    _waveAnnouncementCaption.text = "Финальный штурм начался";
+                }
+            }
+            _waveAnnouncement.gameObject.SetActive(bInCombat && Time.unscaledTime < _waveAnnouncementEndsAt);
         }
 
         private static float Fraction(float value, float max) => max > 0 ? Mathf.Clamp01(value / max) : 0;

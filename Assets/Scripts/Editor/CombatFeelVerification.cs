@@ -307,6 +307,24 @@ namespace VaticanDefendor.Editor
             Fixture.Entities.SetComponentData(Fixture.Hero, Action);
             HeroMoveInput Input = default;
             Input.Special.Set();
+            var Navigation = Fixture.World.GetOrCreateSystemManaged<NavigationFlowSystem>();
+            using EntityQuery Grid = Fixture.Entities.CreateEntityQuery(typeof(NavigationObstacleRequest));
+            DynamicBuffer<NavigationObstacleRequest> Obstacles = Grid.GetSingletonBuffer<NavigationObstacleRequest>();
+            Obstacles.Add(new NavigationObstacleRequest
+            {
+                StableId = 1,
+                Center = new float2(0, Fixture.Entities.GetBuffer<EquippedWeapon>(Fixture.Hero)[0].SpecialDistance),
+                RadiusMeters = 0.5f
+            });
+            Navigation.Update();
+            Fixture.SetInput(Input);
+            Fixture.Step();
+            HeroActionState Rejected = Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero);
+            Require(Rejected.SpecialMotionRemaining == 0 && Rejected.SpecialUses == 0 && Rejected.Combo == Action.Combo,
+                "A moving special with an occupied destination started or spent its combat charge.");
+            Obstacles.Add(new NavigationObstacleRequest { StableId = 1, Remove = 1 });
+            Navigation.Update();
+            Fixture.Entities.SetComponentData(Fixture.Hero, Action);
             Fixture.SetInput(Input);
             Fixture.Step();
             Fixture.SetInput(default);

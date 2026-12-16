@@ -153,14 +153,6 @@ namespace VaticanDefendor.Client.Shell
             }
         }
 
-        public void SubmitGathering()
-        {
-            if (!_disposed && ResolveScreen(_session.Read().Phase) == ClientShellScreen.Game)
-            {
-                (_session as IClientGameplayPort)?.SubmitGathering();
-            }
-        }
-
         public void SubmitDefense()
         {
             if (!_disposed && ResolveScreen(_session.Read().Phase) == ClientShellScreen.Game &&

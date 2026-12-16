@@ -39,6 +39,7 @@ namespace VaticanDefendor.Content
         public ResourceAmounts LootPerKill;
         public float GatheringRange;
         public float GatheringCycle;
+        public float GatheringTurnDegreesPerSecond = 540;
         public int GatheringAmount;
         public int DepositReservePerWave;
         public float PickupAttractionRadius = 3;
@@ -47,6 +48,11 @@ namespace VaticanDefendor.Content
         public float PickupReleaseDelay = 0.3f;
         public int ResourceAmountPerPickup = 2;
         public int MaximumResourcePiecesPerDrop = 8;
+        public int IronChestCount;
+        public int IronChestMinimumIron = 2;
+        public int IronChestMaximumIron = 4;
+        public float IronChestPickupRadius = 2.2f;
+        public float IronChestOpeningSeconds = 0.42f;
         public float ProductionRange;
         public float SpecialChargeSeconds;
         public float DashDistance;
@@ -86,7 +92,7 @@ namespace VaticanDefendor.Content
                 }
                 Enemy.Validate();
             }
-            foreach (float Value in new[] { GatheringRange, GatheringCycle, ProductionRange, SpecialChargeSeconds,
+            foreach (float Value in new[] { GatheringRange, GatheringCycle, GatheringTurnDegreesPerSecond, ProductionRange, SpecialChargeSeconds,
                 DashDistance, DashDuration, RespawnSeconds, ChurchHealingRange, TowerRange, TowerDamage, TowerInterval,
                 StructureHealthMultiplier, StructureDamageMultiplier, WeaponDamageMultiplier, WeaponSpeedMultiplier, ChurchHalfExtentMeters,
                 HeroHealthIncrease, ArtilleryRadius, ArtilleryDamage, ArtilleryDelay,
@@ -126,6 +132,13 @@ namespace VaticanDefendor.Content
                 DistantDepositMaximumDistance <= DistantDepositMinimumDistance))
             {
                 throw new InvalidOperationException("Distant deposit placement is invalid.");
+            }
+            if (IronChestCount < 0 || IronChestCount > 16 ||
+                IronChestCount > 0 && (IronChestMinimumIron <= 0 || IronChestMaximumIron < IronChestMinimumIron ||
+                IronChestMaximumIron == int.MaxValue || !float.IsFinite(IronChestPickupRadius) || IronChestPickupRadius <= 0 ||
+                !float.IsFinite(IronChestOpeningSeconds) || IronChestOpeningSeconds <= 0))
+            {
+                throw new InvalidOperationException("Iron chest configuration is invalid.");
             }
             var Identifiers = new System.Collections.Generic.HashSet<string>();
             foreach (BuildingConfiguration Building in Buildings)

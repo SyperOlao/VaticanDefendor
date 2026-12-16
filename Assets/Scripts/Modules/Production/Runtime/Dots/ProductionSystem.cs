@@ -5,6 +5,7 @@ using Unity.NetCode;
 using Unity.Transforms;
 using VaticanDefendor.Combat;
 using VaticanDefendor.Construction;
+using VaticanDefendor.Movement;
 using VaticanDefendor.RunEconomy;
 using VaticanDefendor.Session;
 using VaticanDefendor.Waves;
@@ -57,11 +58,21 @@ namespace VaticanDefendor.Production
             }
             GatheringTuning Tuning = SystemAPI.GetSingleton<GatheringTuning>();
             bool bServer = World.IsServer();
+            float Delta = SystemAPI.Time.DeltaTime;
+            ComponentLookup<CombatImpactState> Impacts = GetComponentLookup<CombatImpactState>(true);
             using NativeArray<Entity> Nodes = _nodes.ToEntityArray(Allocator.Temp);
-            foreach (var (Action, Position, Health) in SystemAPI.Query<RefRW<HeroActionState>, RefRO<LocalTransform>, RefRO<CombatHealth>>().WithAll<Simulate>())
+            foreach (var (Action, Position, Health, Input, Hero) in
+                SystemAPI.Query<RefRW<HeroActionState>, RefRO<LocalTransform>, RefRO<CombatHealth>, RefRO<HeroMoveInput>>()
+                    .WithAll<Simulate>().WithEntityAccess())
             {
-                if (Action.ValueRO.Gathering == 0 || Health.ValueRO.Dead != 0)
+                ref HeroActionState State = ref Action.ValueRW;
+                if (Health.ValueRO.Dead != 0 || math.any(Input.ValueRO.Direction != float2.zero) ||
+                    Input.ValueRO.Charging != 0 || State.MotionKind != 0 || State.SwingRemaining > 0 ||
+                    State.SpecialRecoveryRemaining > 0 || State.GuardRemaining > 0 ||
+                    Impacts.TryGetComponent(Hero, out CombatImpactState Impact) &&
+                    (Impact.FlashRemaining > 0 || Impact.PushRemaining > 0))
                 {
+                    State.CancelGathering();
                     continue;
                 }
                 Entity Target = Entity.Null;
@@ -71,10 +82,10 @@ namespace VaticanDefendor.Production
                     ResourceNode Node = EntityManager.GetComponentData<ResourceNode>(Candidate);
                     StructureInstance Structure = EntityManager.GetComponentData<StructureInstance>(Candidate);
                     if (Node.Kind == ResourceKind.None || !Node.HasResources ||
-                        Structure.Kind == StructureKind.Tree || Structure.Kind == StructureKind.Rock ||
+                        Structure.Kind != StructureKind.ResourceDeposit ||
                         EntityManager.HasComponent<CombatHealth>(Candidate) &&
                         EntityManager.GetComponentData<CombatHealth>(Candidate).Dead != 0 ||
-                        Action.ValueRO.GatheringTarget != 0 && Action.ValueRO.GatheringTarget != Structure.StructureId)
+                        State.GatheringTarget != 0 && State.GatheringTarget != Structure.StructureId)
                     {
                         continue;
                     }
@@ -88,26 +99,38 @@ namespace VaticanDefendor.Production
                 }
                 if (Target == Entity.Null)
                 {
-                    Action.ValueRW.Gathering = 0;
-                    Action.ValueRW.GatheringProgress = 0;
-                    Action.ValueRW.GatheringTarget = 0;
+                    State.CancelGathering();
                     continue;
                 }
                 if (bServer && EntityManager.HasComponent<Simulate>(Target) && !EntityManager.IsComponentEnabled<Simulate>(Target))
                 {
                     continue;
                 }
-                Action.ValueRW.GatheringTarget = EntityManager.GetComponentData<StructureInstance>(Target).StructureId;
-                Action.ValueRW.GatheringProgress += SystemAPI.Time.DeltaTime;
-                ResourceNode Selected = EntityManager.GetComponentData<ResourceNode>(Target);
-                while (Action.ValueRO.GatheringProgress >= Tuning.CycleSeconds && Selected.HasResources)
+                float3 TargetPosition = EntityManager.GetComponentData<LocalTransform>(Target).Position;
+                State.GatheringTarget = EntityManager.GetComponentData<StructureInstance>(Target).StructureId;
+                float2 Facing = math.normalizesafe(State.Facing, new float2(0, 1));
+                float2 Direction = math.normalizesafe(TargetPosition.xz - Position.ValueRO.Position.xz, Facing);
+                float Angle = math.atan2(Facing.y * Direction.x - Facing.x * Direction.y, math.dot(Facing, Direction));
+                float TurnStep = Tuning.TurnRadiansPerSecond * Delta;
+                if (math.abs(Angle) > TurnStep)
                 {
-                    Action.ValueRW.GatheringProgress -= Tuning.CycleSeconds;
+                    math.sincos(math.clamp(Angle, -TurnStep, TurnStep), out float Sine, out float Cosine);
+                    State.Facing = new float2(Facing.x * Cosine + Facing.y * Sine,
+                        Facing.y * Cosine - Facing.x * Sine);
+                    State.Gathering = 0;
+                    continue;
+                }
+                State.Facing = Direction;
+                State.Gathering = 1;
+                State.GatheringProgress += Delta;
+                ResourceNode Selected = EntityManager.GetComponentData<ResourceNode>(Target);
+                while (State.GatheringProgress >= Tuning.CycleSeconds && Selected.HasResources)
+                {
+                    State.GatheringProgress -= Tuning.CycleSeconds;
                     int Amount = Selected.Take(Tuning.Amount);
                     if (bServer)
                     {
-                        ResourcePickupDrops.Spawn(EntityManager,
-                            EntityManager.GetComponentData<LocalTransform>(Target).Position,
+                        ResourcePickupDrops.Spawn(EntityManager, TargetPosition,
                             ResourceAmounts.For(Selected.Kind, Amount));
                     }
                 }
@@ -119,8 +142,7 @@ namespace VaticanDefendor.Production
                 }
                 if (!Selected.HasResources)
                 {
-                    Action.ValueRW.Gathering = 0;
-                    Action.ValueRW.GatheringProgress = 0;
+                    State.CancelGathering();
                 }
             }
         }

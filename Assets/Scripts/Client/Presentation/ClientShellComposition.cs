@@ -22,6 +22,7 @@ namespace VaticanDefendor.Client.Presentation
             var WorldPresentation = ClientWorld.GetOrCreateSystemManaged<EcsWorldPresentationSystem>();
             WorldPresentation.Initialize(Catalog, Presentation);
             ClientWorld.GetOrCreateSystemManaged<ResourcePickupPresentationSystem>().Initialize(Presentation);
+            ClientWorld.GetOrCreateSystemManaged<IronChestPresentationSystem>().Initialize(Presentation);
             View.Initialize(new NetcodeClientSessionPort(ClientWorld), WorldPresentation);
         }
     }

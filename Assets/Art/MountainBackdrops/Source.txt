@@ -1,0 +1,13 @@
+Generated for VaticanDefendor with the built-in OpenAI ImageGen tool.
+
+Shared prompt:
+Original 2D painterly matte painting for the distant backdrop of a stylized medieval fantasy Unity game. Wide landscape 3:2, camera at elevated downward oblique angle about 40 degrees, as if looking outward from a high forested ledge into a valley far BELOW. Composition filled primarily by distant land with layering, very little if any sky, no near rocks or foreground branches, leave bottom quarter as subtle low-contrast distant slope or hazy wooded valley so foreground game geometry overlays. Soft painterly shapes and atmospheric perspective, a restrained palette of muted olive green and slate gray with subdued verdigris haze. Lighting soft afternoon daylight, middle to dark values, gentle and low contrast. Mountain ridges recede into mist, no bright highlights, no orange lighting, no saturated blue, no snow, no fantasy glowing objects, no characters, no architecture, no writing or watermark. Almost orthographic view game backdrop; quiet landscape with broad readable forms and small distant tree canopy, cohesive hand-painted texture, not photorealism. Full bleed image, no borders.
+
+RiverValley:
+Valley of a winding narrow gray-green river taking an S bend deep in an evergreen basin, bounded by weathered broad gray crags, two distant ridge layers at the top.
+
+ForestFoothills:
+A wide wooded valley below rounded green foothills, a narrow pale rocky river crossing diagonally in the far distance, with broad sloping mountains receding in layers; more forest and soft grassland, no exposed cliffs in the foreground.
+
+MistyGorge:
+A narrow distant gorge between overlapping steep muted slate ridges, dark pine canopies on slopes and a thin stream far at the bottom disappearing into mist; more atmospheric depth with hazy rear ridges.

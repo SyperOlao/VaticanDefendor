@@ -21,6 +21,7 @@ namespace VaticanDefendor.Network
                 AddComponent<CombatImpactState>(entity);
                 AddBuffer<CombatProjectileState>(entity);
                 AddBuffer<ResourcePickup>(entity);
+                AddBuffer<IronChest>(entity);
                 AddComponent<ResourceNode>(entity);
                 AddComponent<StructureCombatState>(entity);
             }

@@ -108,8 +108,11 @@ namespace VaticanDefendor.Construction
                     List<float2> cells = ConstructionGeometry.Positions(new float2(request.StartX, request.StartZ),
                         new float2(request.EndX, request.EndZ), definition.HalfExtentMeters, definition.Kind == StructureKind.Wall);
                     float Rotation = ConstructionGeometry.Rotation(new float2(request.StartX, request.StartZ), new float2(request.EndX, request.EndZ));
+                    bool bLevelGround = ConstructionGeometry.UsesLeveledFoundation(definition.Kind);
+                    var FoundationHeights = new float[cells.Count];
+                    using var ClearedScenery = new NativeList<Entity>(Allocator.Temp);
                     result.Outcome = ValidatePlacement(entities, runEntity, navigationEntity,
-                        navigation, hero, rules, definition, cells, Rotation, economy.Resources);
+                        navigation, hero, rules, definition, cells, Rotation, economy.Resources, ClearedScenery, FoundationHeights);
                     if (result.Outcome == ConstructionOutcome.Built)
                     {
                         ResourceAmounts cost = new ResourceAmounts(definition.WoodPrice, definition.StonePrice, definition.IronPrice) * cells.Count;
@@ -119,15 +122,32 @@ namespace VaticanDefendor.Construction
                         DynamicBuffer<NavigationObstacleRequest> blockers =
                             entities.GetBuffer<NavigationObstacleRequest>(navigationEntity);
                         var commands = new EntityCommandBuffer(Allocator.Temp);
-                        foreach (float2 cell in cells)
+                        foreach (Entity Scenery in ClearedScenery)
                         {
+                            int Identifier = entities.GetComponentData<StructureInstance>(Scenery).StructureId;
+                            blockers.Add(new NavigationObstacleRequest { StableId = Identifier, Remove = 1 });
+                            commands.DestroyEntity(Scenery);
+                        }
+                        float2 FoundationExtents = ConstructionGeometry.HalfExtents(definition.Kind, definition.HalfExtentMeters);
+                        for (int Index = 0; Index < cells.Count; Index++)
+                        {
+                            float2 cell = cells[Index];
                             int structureId = state.NextStructureId++;
                             float2 position = CellCenter(cell, rules);
                             Entity instance = commands.Instantiate(prefab);
                             float Height = 0;
                             if (navigation.Map != null)
                             {
-                                Height = navigation.Map.Height(position.x, position.y);
+                                if (bLevelGround)
+                                {
+                                    Height = FoundationHeights[Index];
+                                    navigation.Map.SetBuildingFoundation(structureId, new BuildingFoundation(position.x, position.y,
+                                        FoundationExtents.x, FoundationExtents.y, Rotation, Height));
+                                }
+                                else
+                                {
+                                    Height = navigation.Map.Height(position.x, position.y);
+                                }
                             }
                             commands.SetComponent(instance, LocalTransform.FromPositionRotation(
                                 new float3(position.x, Height, position.y), quaternion.RotateY(Rotation)));
@@ -169,6 +189,18 @@ namespace VaticanDefendor.Construction
                             blockers.Add(ConstructionGeometry.NavigationObstacle(Structure, position, Entity.Null));
                         }
                         commands.Playback(entities);
+                        using (EntityQuery ChestOwner = entities.CreateEntityQuery(typeof(ChurchTag), typeof(IronChest)))
+                        {
+                            if (ChestOwner.TryGetSingletonEntity<ChurchTag>(out Entity Church))
+                            {
+                                DynamicBuffer<IronChest> Chests = entities.GetBuffer<IronChest>(Church);
+                                float2 Extents = ConstructionGeometry.HalfExtents(definition.Kind, definition.HalfExtentMeters);
+                                foreach (float2 Cell in cells)
+                                {
+                                    RemoveOverlappingChests(Chests, CellCenter(Cell, rules), Extents, Rotation);
+                                }
+                            }
+                        }
                         RunMatchLedger.Find(entities)?.Record(MatchMetric.Built, cells.Count, definition.Kind.ToString().ToLowerInvariant());
                         commands.Dispose();
                         result.BuiltCount = cells.Count;
@@ -194,10 +226,28 @@ namespace VaticanDefendor.Construction
             return result;
         }
 
+        public static void RemoveOverlappingChests(DynamicBuffer<IronChest> Chests, float2 Center, float2 Extents, float Rotation)
+        {
+            // The rear edge includes the lid's full opening sweep.
+            const float Front = 0.94f * IronChest.ModelScale;
+            const float Rear = 2.31f * IronChest.ModelScale;
+            float2 ChestExtents = new float2(1.26f * IronChest.ModelScale, (Front + Rear) * 0.5f);
+            for (int Index = Chests.Length - 1; Index >= 0; Index--)
+            {
+                IronChest Chest = Chests[Index];
+                math.sincos(Chest.Rotation, out float Sine, out float Cosine);
+                float2 ChestCenter = Chest.Position.xz + new float2(Sine, Cosine) * ((Front - Rear) * 0.5f);
+                if (ConstructionGeometry.Overlaps(Center, Extents, Rotation, ChestCenter, ChestExtents, Chest.Rotation))
+                {
+                    Chests.RemoveAt(Index);
+                }
+            }
+        }
+
         private static ConstructionOutcome ValidatePlacement(EntityManager entities, Entity runEntity,
             Entity navigationEntity, NavigationFlowSystem navigation, Entity hero,
             ConstructionRunRules rules, ConstructionDefinitionRuntime definition,
-            List<float2> cells, float Rotation, ResourceAmounts resources)
+            List<float2> cells, float Rotation, ResourceAmounts resources, NativeList<Entity> ClearedScenery, float[] FoundationHeights)
         {
             NavigationGridConfig grid = entities.GetComponentData<NavigationGridConfig>(navigationEntity);
             DynamicBuffer<NavigationObstacleRequest> pending =
@@ -208,12 +258,23 @@ namespace VaticanDefendor.Construction
                 return ConstructionOutcome.CapacityReached;
             float3 heroPosition = entities.GetComponentData<LocalTransform>(hero).Position;
             float2 HalfExtents = ConstructionGeometry.HalfExtents(definition.Kind, definition.HalfExtentMeters);
-            foreach (float2 cell in cells)
+            bool bLevelGround = ConstructionGeometry.UsesLeveledFoundation(definition.Kind);
+            for (int Index = 0; Index < cells.Count; Index++)
             {
-                float2 center = CellCenter(cell, rules);
+                float2 center = CellCenter(cells[Index], rules);
                 if (navigation.Map != null)
                 {
-                    if (!navigation.Map.CanSupport(center.x, center.y, HalfExtents.x, HalfExtents.y, Rotation))
+                    bool bSupported;
+                    if (bLevelGround)
+                    {
+                        bSupported = navigation.Map.TryGetBuildingFoundation(center.x, center.y, HalfExtents.x, HalfExtents.y, Rotation,
+                            out FoundationHeights[Index]);
+                    }
+                    else
+                    {
+                        bSupported = navigation.Map.CanSupport(center.x, center.y, HalfExtents.x, HalfExtents.y, Rotation);
+                    }
+                    if (!bSupported)
                     {
                         return ConstructionOutcome.Blocked;
                     }
@@ -243,6 +304,19 @@ namespace VaticanDefendor.Construction
                         continue;
                     }
                     float2 StructurePosition = entities.GetComponentData<LocalTransform>(StructureEntity).Position.xz;
+                    if (ConstructionGeometry.CanClearForConstruction(Structure.Kind))
+                    {
+                        foreach (float2 Cell in cells)
+                        {
+                            if (ConstructionGeometry.DistanceSquaredToFootprint(StructurePosition, CellCenter(Cell, rules), HalfExtents, Rotation)
+                                < math.square(Structure.HalfExtent))
+                            {
+                                ClearedScenery.Add(StructureEntity);
+                                break;
+                            }
+                        }
+                        continue;
+                    }
                     float2 StructureExtents = ConstructionGeometry.HalfExtents(Structure.Kind, Structure.HalfExtent);
                     foreach (float2 Cell in cells)
                     {

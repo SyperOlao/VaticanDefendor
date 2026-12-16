@@ -61,7 +61,7 @@ namespace VaticanDefendor.Combat
                         Health.ValueRW.Current = Health.ValueRO.Maximum;
                         Health.ValueRW.Dead = 0;
                         Stamina.ValueRW.Current = Stamina.ValueRO.Maximum;
-                        Action.ValueRW.Gathering = 0;
+                        Action.ValueRW.CancelGathering();
                         Action.ValueRW.Combo = 0;
                         Action.ValueRW.DashRemaining = 0;
                         Action.ValueRW.RespawnRemaining = 0;

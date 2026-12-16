@@ -1,0 +1,4 @@
+Medieval Stone Watchtower by Mint (generated with Mint Modeler).
+Source: https://mint.gg/free-3d-models/medieval-stone-watchtower
+License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+The source GLB mesh was converted to FBX. Its metallic and roughness channels were packed into a Unity URP metallic and smoothness map.

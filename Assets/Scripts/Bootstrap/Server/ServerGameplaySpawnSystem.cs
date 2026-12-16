@@ -67,6 +67,7 @@ namespace VaticanDefendor.Server
             DynamicBuffer<CombatProjectileState> Projectiles = EntityManager.GetBuffer<CombatProjectileState>(Church);
             Projectiles.CopyFrom(PreviousProjectiles);
             EntityManager.GetBuffer<ResourcePickup>(Church).CopyFrom(EntityManager.GetBuffer<ResourcePickup>(OldChurch));
+            EntityManager.GetBuffer<IronChest>(Church).CopyFrom(EntityManager.GetBuffer<IronChest>(OldChurch));
             foreach (DynamicBuffer<CombatAttackVictim> Contacts in SystemAPI.Query<DynamicBuffer<CombatAttackVictim>>())
             {
                 DynamicBuffer<CombatAttackVictim> Victims = Contacts;
@@ -173,8 +174,64 @@ namespace VaticanDefendor.Server
                 EntityManager.SetComponentData(Node, new CombatHealth { Current = Health, Maximum = Health });
             }
             SpawnDistantDeposits(Prefab, Configuration, ref State);
+            SpawnIronChests(Church, Configuration);
             EntityManager.SetComponentData(Construction, State);
             EntityManager.AddComponent<GameplayEntitiesSpawned>(Settings);
+        }
+
+        private void SpawnIronChests(Entity Church, VaticanDefendor.Content.GameplayConfiguration Configuration)
+        {
+            if (Configuration.IronChestCount == 0)
+            {
+                return;
+            }
+            const float MinimumDistance = 9f;
+            const float MaximumDistance = 31f;
+            const float MinimumSpacing = 8f;
+            const float FoundationHalfExtent = 0.95f;
+            RiverMapConfiguration Map = Configuration.RiverMap;
+            float2 Center = new float2(Map.ChurchHorizontal, Map.ChurchVertical);
+            var Obstacles = new List<float3>();
+            foreach (var (Structure, Transform) in SystemAPI.Query<RefRO<StructureInstance>, RefRO<LocalTransform>>())
+            {
+                float Radius = Structure.ValueRO.HalfExtent;
+                if (Structure.ValueRO.Kind == StructureKind.Tree)
+                {
+                    Radius = math.max(Radius, 2.5f * Transform.ValueRO.Scale);
+                }
+                Obstacles.Add(new float3(Transform.ValueRO.Position.xz, Radius + FoundationHalfExtent));
+            }
+            var Random = new Unity.Mathematics.Random(math.hash(new uint2((uint)Map.Seed, 0x5C4E5721)) | 1);
+            DynamicBuffer<IronChest> Chests = EntityManager.GetBuffer<IronChest>(Church);
+            for (int Attempt = 0; Attempt < 512 && Chests.Length < Configuration.IronChestCount; Attempt++)
+            {
+                float2 Position = Center + Random.NextFloat2Direction() * Random.NextFloat(MinimumDistance, MaximumDistance);
+                if (!Map.CanSupport(Position.x, Position.y, FoundationHalfExtent, 0))
+                {
+                    continue;
+                }
+                bool bBlocked = false;
+                foreach (float3 Obstacle in Obstacles)
+                {
+                    if (math.distancesq(Position, Obstacle.xy) < math.square(Obstacle.z))
+                    {
+                        bBlocked = true;
+                        break;
+                    }
+                }
+                if (bBlocked)
+                {
+                    continue;
+                }
+                float2 Facing = Center - Position;
+                Chests.Add(new IronChest
+                {
+                    Position = VaticanDefendor.Maps.RiverMapAccess.Position(Map, Position),
+                    Rotation = math.atan2(Facing.x, Facing.y) + Random.NextFloat(-0.5f, 0.5f),
+                    IronAmount = Random.NextInt(Configuration.IronChestMinimumIron, Configuration.IronChestMaximumIron + 1)
+                });
+                Obstacles.Add(new float3(Position, MinimumSpacing));
+            }
         }
 
         private void SpawnDistantDeposits(Entity Prefab, VaticanDefendor.Content.GameplayConfiguration Configuration,

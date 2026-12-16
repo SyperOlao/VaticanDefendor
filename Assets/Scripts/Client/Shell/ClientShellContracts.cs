@@ -266,6 +266,7 @@ namespace VaticanDefendor.Client.Shell
     public interface IClientWorldPresentation
     {
         RiverMapConfiguration Surface { get; }
+        void ReadEnemyPositions(List<Vector3> Positions);
         void ReadDamageNumbers(List<ClientDamageNumber> Numbers);
         float BuildingTop(StructureKind Kind);
         void ConfigureOcclusionCameras(Camera Battle, Camera Map);

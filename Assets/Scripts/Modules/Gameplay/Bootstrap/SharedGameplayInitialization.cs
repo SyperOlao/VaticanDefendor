@@ -25,7 +25,7 @@ namespace VaticanDefendor.Gameplay
             GameplayConfiguration Configuration = Release.GetGameplay();
             if (Seed > 0)
             {
-                Configuration.RiverMap = Configuration.RiverMap.Generate(Seed);
+                Configuration.RiverMap = Configuration.RiverMap.Generate(Seed, Configuration.ChurchHalfExtentMeters);
                 for (int index = 0; index < Configuration.Deposits.Length; index++)
                 {
                     RiverMapResource resource = Configuration.RiverMap.Resources[index];
@@ -67,6 +67,11 @@ namespace VaticanDefendor.Gameplay
                 AmountPerPickup = Configuration.ResourceAmountPerPickup,
                 MaximumPiecesPerDrop = Configuration.MaximumResourcePiecesPerDrop
             });
+            Entities.AddComponentData(Settings, new IronChestTuning
+            {
+                PickupRadius = Configuration.IronChestPickupRadius,
+                OpeningSeconds = Configuration.IronChestOpeningSeconds
+            });
             Entities.SetComponentData(Settings, new HeroActionTuning
             {
                 DashDistance = Configuration.DashDistance,
@@ -82,6 +87,7 @@ namespace VaticanDefendor.Gameplay
             {
                 Range = Configuration.GatheringRange,
                 CycleSeconds = Configuration.GatheringCycle,
+                TurnRadiansPerSecond = math.radians(Configuration.GatheringTurnDegreesPerSecond),
                 Amount = Configuration.GatheringAmount,
                 ProductionRange = Configuration.ProductionRange
             });

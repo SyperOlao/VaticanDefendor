@@ -34,6 +34,11 @@ namespace VaticanDefendor.Construction
             if (World.IsClient() && SystemAPI.TryGetSingleton(out NetworkTime Network) &&
                 Network.IsInPredictionLoop && !Network.IsFirstPredictionTick) return;
             Entity Navigation = SystemAPI.GetSingletonEntity<NavigationGridConfig>();
+            RiverMapConfiguration Map = null;
+            if (SystemAPI.ManagedAPI.TryGetSingleton(out RiverMapState MapState))
+            {
+                Map = MapState.Configuration;
+            }
             DynamicBuffer<NavigationObstacleRequest> Requests = EntityManager.GetBuffer<NavigationObstacleRequest>(Navigation);
             _present.Clear();
             foreach (var (Structure, Health, Transform, Owner) in SystemAPI.Query<RefRO<StructureInstance>, RefRO<CombatHealth>, RefRO<LocalTransform>>().WithEntityAccess())
@@ -53,6 +58,16 @@ namespace VaticanDefendor.Construction
                 {
                     Requests.Add(ConstructionGeometry.NavigationObstacle(Structure.ValueRO, Geometry.xy, Owner));
                     _obstacles[Identifier] = (Geometry, Structure.ValueRO.Kind, Owner);
+                    if (Map != null && ConstructionGeometry.UsesLeveledFoundation(Structure.ValueRO.Kind))
+                    {
+                        float2 HalfExtents = ConstructionGeometry.HalfExtents(Structure.ValueRO.Kind, Structure.ValueRO.HalfExtent);
+                        if (Map.TryGetBuildingFoundation(Structure.ValueRO.PlacementHorizontal, Structure.ValueRO.PlacementVertical,
+                            HalfExtents.x, HalfExtents.y, Structure.ValueRO.RotationRadians, out float Height))
+                        {
+                            Map.SetBuildingFoundation(Identifier, new BuildingFoundation(Structure.ValueRO.PlacementHorizontal,
+                                Structure.ValueRO.PlacementVertical, HalfExtents.x, HalfExtents.y, Structure.ValueRO.RotationRadians, Height));
+                        }
+                    }
                 }
             }
             _removed.Clear();
@@ -67,6 +82,7 @@ namespace VaticanDefendor.Construction
             foreach (int Identifier in _removed)
             {
                 _obstacles.Remove(Identifier);
+                Map?.RemoveBuildingFoundation(Identifier);
             }
         }
     }

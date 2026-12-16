@@ -157,6 +157,7 @@ namespace VaticanDefendor.Server
                     typeof(ChurchRunState), typeof(CombatHealth), typeof(LocalTransform));
                 entities.AddBuffer<CombatProjectileState>(churchEntity);
                 entities.AddBuffer<ResourcePickup>(churchEntity);
+                entities.AddBuffer<IronChest>(churchEntity);
                 entities.SetComponentData(churchEntity, new ChurchRunState
                 {
                     Level = church.InitialLevel
