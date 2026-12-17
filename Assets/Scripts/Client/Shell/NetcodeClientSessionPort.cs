@@ -189,7 +189,7 @@ namespace VaticanDefendor.Client.Shell
                 tutorial = new ClientTutorialSnapshot(state.Chapter, state.Step, state.Progress, state.Goal,
                     state.Completed != 0, state.Failed != 0, state.ShowMarker != 0, state.ShowGather != 0,
                     state.PaletteKind, state.ShowArtillery != 0, state.ActionMask, state.ShowWheel != 0,
-                    state.TrainingPage, state.AwaitAcknowledge != 0, state.FocusFirstId, state.FocusCount,
+                    state.TrainingPage, state.AwaitAcknowledge != 0, state.MoveHint, state.Approach != 0, state.FocusFirstId, state.FocusCount,
                     new Vector2(state.Marker.x, state.Marker.y));
             }
             ClientStructureActions Actions = default;

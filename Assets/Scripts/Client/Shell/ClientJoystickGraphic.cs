@@ -12,6 +12,8 @@ namespace VaticanDefendor.Client.Shell
         private ClientPointerSurface _surface;
         private ClientShellView _view;
         private ClientPresentationDefinition _presentation;
+        private bool _lesson;
+        private Vector2 _lessonOffset;
 
         public void Configure(ClientPointerSurface surface, ClientShellView view, ClientPresentationDefinition presentation)
         {
@@ -19,6 +21,21 @@ namespace VaticanDefendor.Client.Shell
             _view = view;
             _presentation = presentation;
             raycastTarget = true;
+            SetVerticesDirty();
+        }
+
+        // The movement lesson draws the same stick, with a scripted offset and no pointer capture.
+        public void BeginLesson(ClientPresentationDefinition presentation)
+        {
+            _presentation = presentation;
+            _lesson = true;
+            raycastTarget = false;
+            SetVerticesDirty();
+        }
+
+        public void SetLessonOffset(Vector2 offset)
+        {
+            _lessonOffset = offset;
             SetVerticesDirty();
         }
 
@@ -30,18 +47,20 @@ namespace VaticanDefendor.Client.Shell
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
+            if (_lesson)
+            {
+                DrawStick(mesh, rectTransform.rect.center, _lessonOffset, 0, 0, false, 1f);
+                return;
+            }
             if (_surface == null || _view == null)
             {
                 return;
             }
 
-            float movementRadius = _presentation.JoystickRadius;
             float outerRadius = _presentation.RunRadius;
-            float centerRadius = _presentation.CenterRadius;
             Vector2 center = rectTransform.rect.min + new Vector2(outerRadius + 46, outerRadius + 122);
             Vector2 offset = Vector2.zero;
             bool active = _surface.IsGestureActive;
-            float opacity = active ? 1 : 0.84f;
             if (active)
             {
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, _surface.GestureOrigin, null, out center);
@@ -56,8 +75,15 @@ namespace VaticanDefendor.Client.Shell
             float charge = gameplay.ChargeSeconds > 0
                 ? Mathf.Clamp01(gameplay.Action.ChargeProgress / gameplay.ChargeSeconds) : 0;
             bool ready = combo >= 1 && gameplay.Action.SpecialRemaining <= 0;
-            bool pushedOut = offset.sqrMagnitude >= movementRadius * movementRadius;
+            DrawStick(mesh, center, offset, combo, charge, ready, active ? 1f : 0.84f);
+        }
 
+        private void DrawStick(VertexHelper mesh, Vector2 center, Vector2 offset, float combo, float charge, bool ready, float opacity)
+        {
+            float movementRadius = _presentation.JoystickRadius;
+            float outerRadius = _presentation.RunRadius;
+            float centerRadius = _presentation.CenterRadius;
+            bool pushedOut = offset.sqrMagnitude >= movementRadius * movementRadius;
             DrawBase(mesh, center, outerRadius, movementRadius, opacity, pushedOut);
             DrawRing(mesh, center, centerRadius + 5, centerRadius + 8, ArcSegments, 1, 0x997252, 0x503632, opacity);
             DrawRing(mesh, center, centerRadius + 4, centerRadius + 8, ArcSegments, combo,

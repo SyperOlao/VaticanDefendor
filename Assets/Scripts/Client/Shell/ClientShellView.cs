@@ -398,6 +398,7 @@ namespace VaticanDefendor.Client.Shell
                 _heroMapMarker.anchorMax = Hero;
             }
             _heroMapMarker.gameObject.SetActive(bShowHero);
+            UpdateTutorialMapMarker(Map);
         }
 
         private void UpdateDepositMarkers(Camera Map)

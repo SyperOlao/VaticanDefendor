@@ -29,12 +29,14 @@ namespace VaticanDefendor.Tutorial
         public const byte PageShop = 2;
         public const byte PageLoadout = 3;
         public const byte PageRating = 4;
+        public const byte MoveWalk = 1;
+        public const byte MoveRun = 2;
 
         // Steps per chapter, in TutorialChapter order. The director owns what each step waits for;
         // TutorialPresentation tells the client which control to reveal.
         // 1 road, 2 attack, 3 dash, 4 special, 5 church, 6 four enemies, 7 resources,
         // 8 buildings, 9 one wave, 10 training screens.
-        public static readonly int[] StepCounts = { 2, 2, 2, 2, 3, 4, 2, 16, 2, 6 };
+        public static readonly int[] StepCounts = { 1, 2, 2, 2, 3, 4, 3, 14, 2, 6 };
 
         public static int ChapterCount => StepCounts.Length;
     }
@@ -71,6 +73,8 @@ namespace VaticanDefendor.Tutorial
         public byte ShowWheel;
         public byte TrainingPage;
         public byte AwaitAcknowledge;
+        public byte MoveHint;
+        public byte Approach;
         public int FocusFirstId;
         public int FocusCount;
         public float2 Marker;
@@ -129,6 +133,8 @@ namespace VaticanDefendor.Tutorial
         public byte ShowWheel;
         public byte TrainingPage;
         public byte AwaitAcknowledge;
+        public byte MoveHint;
+        public byte Approach;
         public int FocusFirstId;
         public int FocusCount;
         public int Progress;
