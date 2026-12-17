@@ -85,7 +85,7 @@ public partial class RiverVegetationPresentationSystem : SystemBase
                 for (int Submesh = 0; Submesh < Model.Materials.Length; Submesh++)
                 {
                     Material Material = Model.Materials[Submesh];
-                    Color Color = Material.color * new Color(0.65f, 0.81f, 1.24f, 1);
+                    Color Color = Material.color;
                     if (QualitySettings.activeColorSpace == ColorSpace.Linear)
                     {
                         Color = Color.linear;

@@ -27,6 +27,9 @@ namespace VaticanDefendor.Content
         [SerializeField, Min(0.1f)] private float _forgeHeightMeters = 4.4f;
         [SerializeField, Min(0.1f)] private float _healingShrineHeightMeters = 2f;
         [SerializeField, Min(0.1f)] private float _churchHeightMeters = 6.3f;
+        [SerializeField] private Light _heroLantern;
+        [SerializeField] private Light _churchLantern;
+        [SerializeField] private Light _buildingLantern;
         [SerializeField] private Material _obstructingBuildingMaterial;
         [SerializeField, Range(0.05f, 0.5f)] private float _obstructingBuildingOpacity = 0.14f;
         [SerializeField] private GameObject _buildingSmoke;
@@ -77,6 +80,9 @@ namespace VaticanDefendor.Content
         public int BuildingCardsVisible => _buildingCardsVisible;
         public float BuildingCardSpacing => _buildingCardSpacing;
         public float MaximumViewportAspect => _maximumViewportAspect;
+        public Light HeroLantern => _heroLantern;
+        public Light ChurchLantern => _churchLantern;
+        public Light BuildingLantern => _buildingLantern;
         public Material ObstructingBuildingMaterial => _obstructingBuildingMaterial;
         public float ObstructingBuildingOpacity => _obstructingBuildingOpacity;
         public GameObject BuildingSmoke => _buildingSmoke;

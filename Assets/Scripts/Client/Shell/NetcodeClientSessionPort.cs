@@ -34,6 +34,8 @@ namespace VaticanDefendor.Client.Shell
         private readonly EntityQuery _constructionQuery;
         private readonly EntityQuery _constructionTuningQuery;
         private readonly EntityQuery _structureQuery;
+        private readonly EntityQuery _enemyQuery;
+        private readonly List<Vector3> _enemyPositions = new();
         private readonly EntityQuery _runStatusQuery;
         private readonly EntityQuery _reconnectQuery;
         private readonly EntityQuery _tutorialQuery;
@@ -84,6 +86,10 @@ namespace VaticanDefendor.Client.Shell
                 ComponentType.ReadWrite<ClientConstructionState>(),
                 ComponentType.ReadWrite<ClientConstructionOffer>());
             _constructionTuningQuery = entities.CreateEntityQuery(ComponentType.ReadOnly<ConstructionEconomyTuning>());
+            _enemyQuery = entities.CreateEntityQuery(
+                ComponentType.ReadOnly<EnemyCombatAttackState>(),
+                ComponentType.ReadOnly<CombatHealth>(),
+                ComponentType.ReadOnly<LocalTransform>());
             _structureQuery = entities.CreateEntityQuery(
                 ComponentType.ReadOnly<StructureInstance>(),
                 ComponentType.ReadOnly<ProductionSource>(),
@@ -360,12 +366,21 @@ namespace VaticanDefendor.Client.Shell
                 }
             }
             using EntityQuery ActionTuningQuery = Entities.CreateEntityQuery(typeof(HeroActionTuning));
+            _enemyPositions.Clear();
+            using NativeArray<Entity> Enemies = _enemyQuery.ToEntityArray(Allocator.Temp);
+            foreach (Entity Enemy in Enemies)
+            {
+                if (Entities.GetComponentData<CombatHealth>(Enemy).Dead == 0)
+                {
+                    _enemyPositions.Add(Entities.GetComponentData<LocalTransform>(Enemy).Position);
+                }
+            }
             var ActionSnapshot = new ClientActionSnapshot(Action.ActiveSlot, Action.SpecialRemaining,
                 Action.Combo, Action.ComboRequired, Action.ComboIdle, Action.ChargeProgress, Action.Shield, Action.CameraImpactRemaining);
             return new ClientGameplaySnapshot(new ResourceAmounts(Resources.Wood, Resources.Stone, Resources.Iron),
                 ActionSnapshot, _equippedWeapons, bNearGatheringSource, ActionTuningQuery.GetSingleton<HeroActionTuning>().ChargeSeconds,
                 Resources.WaveNumber, Resources.WavePhase, Resources.WaveCountdown, Stamina.Current, Stamina.Maximum,
-                Entities.GetComponentData<CombatImpactState>(Hero).FlashRemaining, _comboIdleSeconds, _initialWaveDelaySeconds);
+                Entities.GetComponentData<CombatImpactState>(Hero).FlashRemaining, _comboIdleSeconds, _initialWaveDelaySeconds, _enemyPositions);
         }
 
         public bool Connect(out string error)
@@ -760,6 +775,7 @@ namespace VaticanDefendor.Client.Shell
                 _constructionQuery.Dispose();
                 _constructionTuningQuery.Dispose();
                 _structureQuery.Dispose();
+                _enemyQuery.Dispose();
                 _runStatusQuery.Dispose();
                 _reconnectQuery.Dispose();
                 _tutorialQuery.Dispose();

@@ -58,7 +58,7 @@ namespace VaticanDefendor
                 new EnemyCombatConfiguration { Kind = 2, Health = 65, Speed = 2.4f, SpeedVariation = 0.2f, Damage = 14, Range = 9, HalfWidth = 0.65f, Windup = 0.9f, Recovery = 2.4f, FormationDistance = 6, DashDistance = 6, DashDuration = 0.45f, ThrustLength = 2.5f, SpawnWeight = 2 },
                 new EnemyCombatConfiguration { Kind = 3, Health = 40, Speed = 2.5f, SpeedVariation = 0.2f, Damage = 9, Range = 13, HalfWidth = 0.18f, Windup = 0.85f, Recovery = 1.8f, FormationDistance = 10, MinimumRange = 4, ProjectileSpeed = 11, SpawnWeight = 1 },
                 new EnemyCombatConfiguration { Kind = ShieldBearer, Health = 78, Speed = 1.95f, Damage = 8, Range = 2.6f, HalfWidth = 0.8f, Windup = 0.95f, Recovery = 1.55f, FormationDistance = 2, SpawnWeight = 2 },
-                new EnemyCombatConfiguration { Kind = Catapult, Health = 85, Speed = 1.25f, Damage = 18, Range = 23, HalfWidth = 2.4f, Windup = 1.45f, Recovery = 4, FormationDistance = 19, MinimumRange = 6, ProjectileSpeed = 12, SpawnWeight = 1 }
+                new EnemyCombatConfiguration { Kind = Catapult, Health = 85, Speed = 1.25f, Damage = 18, Range = 10, HalfWidth = 2.4f, Windup = 1.45f, Recovery = 4, FormationDistance = 9, MinimumRange = 6, ProjectileSpeed = 12, SpawnWeight = 1 }
             };
         }
     }

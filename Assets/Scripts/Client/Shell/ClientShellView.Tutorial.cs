@@ -22,7 +22,6 @@ namespace VaticanDefendor.Client.Shell
         private TMP_Text _tutorialGoal;
         private GameObject _tutorialMarker;
         private TutorialMissionConfiguration _tutorialScript;
-        private UnityEngine.UI.Button _artilleryButton;
         private UnityEngine.UI.Button _pauseShopButton;
         private UnityEngine.UI.Button _tutorialContinue;
         private UnityEngine.UI.Button _tutorialSkip;
@@ -146,7 +145,6 @@ namespace VaticanDefendor.Client.Shell
         private void ApplyTutorialControls(ClientTutorialSnapshot Tutorial)
         {
             bool bLesson = Tutorial.Active;
-            _artilleryButton.gameObject.SetActive(!bLesson || Tutorial.ShowArtillery);
             _pauseShopButton.gameObject.SetActive(!bLesson);
             foreach (var Pair in _buildingButtons)
             {

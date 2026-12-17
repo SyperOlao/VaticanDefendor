@@ -40,7 +40,7 @@ namespace VaticanDefendor.Client.Shell
         private ClientJoystickGraphic _joystick;
         private SpecialReadyEdgeEffect _readyEdges;
         private SpecialReadyEdgeEffect _damageEdges;
-        private SpecialReadyEdgeEffect _structureAlertEdges;
+        private CombatEdgeIndicators _edgeIndicators;
         private Dictionary<int, uint> _structureHitSequences = new();
         private Dictionary<int, uint> _nextStructureHitSequences = new();
         private readonly List<(int StructureId, Vector3 Position, float HitTime)> _structureAlerts = new();
@@ -84,7 +84,6 @@ namespace VaticanDefendor.Client.Shell
         private int _height;
         private Rect _safeArea;
         private bool _bound;
-        private bool _artilleryArmed;
         private int _selectedStructure;
         private RectTransform _structureActions;
         private TMP_Text _structureLabel;
@@ -147,7 +146,7 @@ namespace VaticanDefendor.Client.Shell
         {
             if (_model.RunId != Model.RunId)
             {
-                ClearStructureAlerts();
+                ClearEdgeIndicators();
                 _cameraZoom = 1;
                 _placingWall = false;
                 _wallOperation = 0;
@@ -218,8 +217,7 @@ namespace VaticanDefendor.Client.Shell
             if (!bActive)
             {
                 CloseConstructionMenu();
-                ClearStructureAlerts();
-                _artilleryArmed = false;
+                ClearEdgeIndicators();
             }
             if (Model.Construction.LastOperationId != _lastConstructionOperation)
             {
@@ -378,7 +376,7 @@ namespace VaticanDefendor.Client.Shell
             }
             UpdateDamageNumbers(Battle);
             UpdateInfiniteResourceLabels(Battle);
-            UpdateStructureAlerts(Battle);
+            UpdateEdgeIndicators(Battle);
             if (_paletteRoot.activeSelf)
             {
                 Vector3 Viewport = Battle.WorldToViewportPoint(_constructionPoint);
@@ -440,15 +438,15 @@ namespace VaticanDefendor.Client.Shell
             }
         }
 
-        private void ClearStructureAlerts()
+        private void ClearEdgeIndicators()
         {
             _structureHitSequences.Clear();
             _nextStructureHitSequences.Clear();
             _structureAlerts.Clear();
-            _structureAlertEdges.SetDirectional(Vector4.zero);
+            _edgeIndicators.enabled = false;
         }
 
-        private void UpdateStructureAlerts(Camera Battle)
+        private void UpdateEdgeIndicators(Camera Battle)
         {
             if (!_combatPointer.enabled || _model.Construction.Structures == null)
             {
@@ -485,8 +483,15 @@ namespace VaticanDefendor.Client.Shell
             (_structureHitSequences, _nextStructureHitSequences) = (_nextStructureHitSequences, _structureHitSequences);
             _nextStructureHitSequences.Clear();
 
-            Vector4 Strengths = Vector4.zero;
-            float Pulse = 0.60f + 0.40f * Mathf.Cos(Now * 7.3f);
+            _edgeIndicators.BeginFrame();
+            IReadOnlyList<Vector3> Enemies = _model.Gameplay.EnemyPositions;
+            if (Enemies != null)
+            {
+                for (int Index = 0; Index < Enemies.Count; Index++)
+                {
+                    _edgeIndicators.AddEnemy(Battle.WorldToViewportPoint(Enemies[Index]));
+                }
+            }
             for (int Index = _structureAlerts.Count - 1; Index >= 0; Index--)
             {
                 var Alert = _structureAlerts[Index];
@@ -496,22 +501,10 @@ namespace VaticanDefendor.Client.Shell
                     _structureAlerts.RemoveAt(Index);
                     continue;
                 }
-                Vector3 Displacement = Alert.Position - _model.HeroPosition;
-                Displacement.y = 0;
-                float Horizontal = Vector3.Dot(Displacement, Battle.transform.right);
-                float Vertical = Vector3.Dot(Displacement, Battle.transform.up);
-                float Dominant = Mathf.Max(Mathf.Abs(Horizontal), Mathf.Abs(Vertical));
-                float Opacity = Mathf.Clamp01((AlertSeconds - Age) / 0.42f) * (0.25f + 0.38f * Pulse);
-                if (Dominant < 0.1f)
-                {
-                    Strengths = Vector4.Max(Strengths, Vector4.one * (Opacity * 0.65f));
-                    continue;
-                }
-                Vector4 Edges = new Vector4(Mathf.Max(0, -Horizontal), Mathf.Max(0, Horizontal),
-                    Mathf.Max(0, Vertical), Mathf.Max(0, -Vertical));
-                Strengths = Vector4.Max(Strengths, Edges * (Opacity / Dominant));
+                float Opacity = Mathf.Clamp01((AlertSeconds - Age) / 0.42f);
+                _edgeIndicators.AddStructure(Battle.WorldToViewportPoint(Alert.Position), Opacity, Age);
             }
-            _structureAlertEdges.SetDirectional(Strengths);
+            _edgeIndicators.EndFrame();
         }
 
         private void UpdateInfiniteResourceLabels(Camera Battle)
@@ -674,11 +667,10 @@ namespace VaticanDefendor.Client.Shell
             {
                 return;
             }
-            if (_artilleryArmed)
+            if (_model.Tutorial.Active && _model.Tutorial.ShowArtillery)
             {
                 if (_battleSurface.TryGetWorldPoint(ScreenPoint, out Vector3 Point))
                 {
-                    _artilleryArmed = false;
                     CloseConstructionMenu();
                     _presenter.SubmitStructureAction(ConstructionOperation.Artillery, 0, Point.x, Point.z);
                 }
@@ -773,7 +765,7 @@ namespace VaticanDefendor.Client.Shell
             _combatPointer = CombatInput.GetComponent<ClientPointerSurface>();
             _joystick = CombatInput.gameObject.AddComponent<ClientJoystickGraphic>();
             _joystick.Configure(_combatPointer, this, _presentation);
-            foreach (string Name in new[] { "SpecialReadyEdges", "CombatDamageEdges", "StructureAlertEdges" })
+            foreach (string Name in new[] { "SpecialReadyEdges", "CombatDamageEdges" })
             {
                 GameObject Edges = new GameObject(Name, typeof(RectTransform), typeof(CanvasRenderer), typeof(SpecialReadyEdgeEffect));
                 Edges.transform.SetParent(_battleArea, false);
@@ -785,14 +777,9 @@ namespace VaticanDefendor.Client.Shell
                 {
                     _readyEdges = Graphic;
                 }
-                else if (Name == "CombatDamageEdges")
-                {
-                    _damageEdges = Graphic;
-                    Graphic.bParticles = false;
-                }
                 else
                 {
-                    _structureAlertEdges = Graphic;
+                    _damageEdges = Graphic;
                     Graphic.bParticles = false;
                 }
             }
@@ -808,11 +795,12 @@ namespace VaticanDefendor.Client.Shell
             }
             RectTransform stock = CreateStockBar();
             string[] resourceNames = { "Дерево", "Камень", "Железо" };
+            float ResourceWidth = 1f / ResourceCounts.Length;
             for (int ResourceIndex = 0; ResourceIndex < ResourceCounts.Length; ResourceIndex++)
             {
                 RectTransform Bounds = CombatHudRelief.Plate(stock, ((ResourceKind)(ResourceIndex + 1)) + "Resource");
-                SiegeUiTheme.Place(Bounds, new Vector2(ResourceIndex * 0.26f, 0), new Vector2((ResourceIndex + 1) * 0.26f, 1),
-                    new Vector2(4, 5), new Vector2(-2, -5));
+                SiegeUiTheme.Place(Bounds, new Vector2(ResourceIndex * ResourceWidth, 0), new Vector2((ResourceIndex + 1) * ResourceWidth, 1),
+                    new Vector2(3, 5), new Vector2(-3, -5));
                 var IconObject = new GameObject("Icon", typeof(RectTransform), typeof(CanvasRenderer), typeof(ResourceIconGraphic));
                 IconObject.transform.SetParent(Bounds, false);
                 var Icon = IconObject.GetComponent<ResourceIconGraphic>();
@@ -835,19 +823,6 @@ namespace VaticanDefendor.Client.Shell
                 SiegeUiTheme.Place(ResourceCounts[ResourceIndex].rectTransform, Vector2.zero, Vector2.right,
                     new Vector2(54, 7), new Vector2(-10, 34));
             }
-            var artillery = MakeButton(stock, "Artillery", string.Empty, Vector2.one, Vector2.zero, Vector2.zero,
-                () =>
-                {
-                    _artilleryArmed = true;
-                    _placingWall = false;
-                    CloseConstructionMenu();
-                },
-                primary: true, combat: true);
-            SiegeUiTheme.Place((RectTransform)artillery.transform, new Vector2(0.78f, 0), Vector2.one,
-                new Vector2(3, 4), new Vector2(-3, -4));
-            RectTransform trebuchetIcon = CombatHudRelief.BuildingIcon(artillery.transform, StructureKind.Artillery);
-            CombatUIFactory.Stretch(trebuchetIcon, new Vector2(5, 3), new Vector2(-5, -5));
-            _artilleryButton = artillery;
             GameObject Vitals = new GameObject("BattleVitals", typeof(RectTransform), typeof(ClientCombatHud));
             Vitals.transform.SetParent(_battleArea, false);
             _combatHud = Vitals.GetComponent<ClientCombatHud>();
@@ -890,6 +865,11 @@ namespace VaticanDefendor.Client.Shell
             _wheel = Selection.GetComponent<ClientWeaponWheel>();
             _wheel.Initialize(_font);
             Dock.transform.SetAsLastSibling();
+            var Indicators = new GameObject("CombatEdgeIndicators", typeof(RectTransform), typeof(CombatEdgeIndicators));
+            Indicators.transform.SetParent(_split, false);
+            _edgeIndicators = Indicators.GetComponent<CombatEdgeIndicators>();
+            _edgeIndicators.raycastTarget = false;
+            CombatUIFactory.Stretch(_edgeIndicators.rectTransform, Vector2.zero, Vector2.zero);
             Transform Palette = _battleArea.Find("BuildingPalette");
             _paletteRoot = Palette.gameObject;
             UnityEngine.UI.ScrollRect Scroll = Palette.GetComponent<UnityEngine.UI.ScrollRect>();

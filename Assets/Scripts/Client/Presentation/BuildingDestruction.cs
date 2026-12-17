@@ -211,6 +211,10 @@ public partial class EcsWorldPresentationSystem
         {
             return;
         }
+        if (_lanterns.Remove(Owner, out Light Lamp))
+        {
+            Object.Destroy(Lamp.gameObject);
+        }
         State.Collapsed = true;
         EntityManager.SetComponentData(Owner, State);
         float Height = _buildingModels[State.Kind].HeightMeters;

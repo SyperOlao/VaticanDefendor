@@ -5,9 +5,9 @@ Shader "VaticanDefendor/Sanctuary"
         [MainTexture] _BaseMap ("Paint", 2D) = "white" {}
         [MainColor] _BaseColor ("Tint", Color) = (1,1,1,1)
         _Cutoff ("Cutout", Range(0,1)) = 0
-        [HideInInspector] _SourceBlend ("Source", Float) = 1
-        [HideInInspector] _DestinationBlend ("Destination", Float) = 0
-        [HideInInspector] _DepthWrite ("Depth", Float) = 1
+        [HideInInspector] _SrcBlend ("Source", Float) = 1
+        [HideInInspector] _DstBlend ("Destination", Float) = 0
+        [HideInInspector] _ZWrite ("Depth", Float) = 1
         [HideInInspector] _Cull ("Faces", Float) = 0
         _Ornament ("Enamel and glass", Float) = 0
     }
@@ -78,14 +78,6 @@ Shader "VaticanDefendor/Sanctuary"
             UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(Input);
             half4 Paint = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, Input.Coordinates);
             clip(Paint.a - _Cutoff);
-            half3 Normal = normalize(Input.Normal);
-            half3 View = GetWorldSpaceNormalizeViewDir(Input.WorldPosition);
-            half Rim = 1 - saturate(abs(dot(Normal, View)));
-            half LightSide = saturate(dot(Normal, half3(-0.49h, 0.63h, -0.57h)));
-            half Bounce = saturate(dot(Normal, half3(0.38h, -0.46h, -0.8h)));
-            half Lit = MainLightRealtimeShadow(TransformWorldToShadowCoord(Input.WorldPosition));
-            half3 Key = half3(0.99h, 0.67h, 0.375h) * LightSide * (0.32h + Lit * 1.04h);
-            half3 Fill = half3(0.16h, 0.14h, 0.235h) + half3(0.35h, 0.12h, 0.029h) * Bounce;
             half3 Pigment = Paint.rgb;
             half3 Glow = 0;
             if (_Ornament > 1.5)
@@ -101,11 +93,27 @@ Shader "VaticanDefendor/Sanctuary"
                 half Cloth = 1 - step(0.5h, abs(Band - 5));
                 Pigment = lerp(Pigment, half3(0.32h, 0.039h, 0.021h) * (Paint.r * 4 + 0.34h), Cloth);
                 Pigment = lerp(Pigment, half3(0.82h, 0.42h, 0.083h) * (Paint.r * 1.8h + 0.45h), Brass);
-                Glow = half3(1.5h, 0.51h, 0.042h) * Glass * (0.94h + 0.06h * sin(_Time.y * 4.2h))
-                    + half3(0.17h, 0.054h, 0.006h) * Brass;
+                Glow = half3(1.5h, 0.51h, 0.042h) * Glass;
             }
-            half3 Stone = Pigment * (Key + Fill) + Glow * _BaseColor.a + half3(0.15h, 0.099h, 0.055h) * Rim * Rim;
-            return half4(MixFog(Stone * _BaseColor.rgb, Input.Fog), Paint.a * _BaseColor.a);
+            InputData Lighting = (InputData)0;
+            Lighting.positionCS = Input.Position;
+            Lighting.positionWS = Input.WorldPosition;
+            Lighting.normalWS = normalize(Input.Normal);
+            Lighting.viewDirectionWS = GetWorldSpaceNormalizeViewDir(Input.WorldPosition);
+            Lighting.shadowCoord = TransformWorldToShadowCoord(Input.WorldPosition);
+            Lighting.bakedGI = SampleSH(Lighting.normalWS);
+            Lighting.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(Input.Position);
+            Lighting.shadowMask = half4(1, 1, 1, 1);
+            Lighting.vertexLighting = VertexLighting(Input.WorldPosition, Lighting.normalWS);
+            SurfaceData Surface = (SurfaceData)0;
+            Surface.albedo = Pigment * _BaseColor.rgb;
+            Surface.alpha = Paint.a * _BaseColor.a;
+            Surface.smoothness = 0.22h;
+            Surface.occlusion = 1;
+            Surface.emission = Glow * _BaseColor.rgb * _BaseColor.a;
+            half4 Color = UniversalFragmentPBR(Lighting, Surface);
+            Color.rgb = MixFog(Color.rgb, Input.Fog);
+            return Color;
         }
 
         half4 Depth(Varyings Input) : SV_Target
@@ -118,13 +126,16 @@ Shader "VaticanDefendor/Sanctuary"
         Pass
         {
             Tags { "LightMode"="UniversalForwardOnly" }
-            Blend [_SourceBlend] [_DestinationBlend]
-            ZWrite [_DepthWrite]
+            Blend [_SrcBlend] [_DstBlend]
+            ZWrite [_ZWrite]
             HLSLPROGRAM
             #pragma vertex Vertex
             #pragma fragment Fragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
             ENDHLSL
         }

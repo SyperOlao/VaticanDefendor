@@ -33,22 +33,45 @@ public partial class EcsWorldPresentationSystem
 
     private void PrepareBuildingTransparency(List<Material> Materials)
     {
-        int OriginalCount = Materials.Count;
-        for (int Index = 0; Index < OriginalCount; Index++)
+        var BuildingMaterials = new HashSet<int>();
+        foreach (var Model in _catalog.Models)
+        {
+            bool bBuilding = Model.Name == "Basilica" || Model.Name == "WatchLights";
+            foreach (var Kind in _buildingModels.Keys)
+            {
+                if (Model.Name.StartsWith(Kind.ToString(), System.StringComparison.Ordinal))
+                {
+                    bBuilding = true;
+                    break;
+                }
+            }
+            if (bBuilding)
+            {
+                foreach (var Part in Model.Parts)
+                {
+                    BuildingMaterials.UnionWith(Part.Materials);
+                }
+            }
+        }
+        foreach (int Index in BuildingMaterials)
         {
             Material Original = Materials[Index];
-            if (Original.shader.name != "VaticanDefendor/Sanctuary")
-            {
-                continue;
-            }
             var Fade = new Material(Original)
             {
                 name = Original.name + " transparent", renderQueue = (int)RenderQueue.Transparent
             };
             Fade.SetOverrideTag("RenderType", "Transparent");
-            Fade.SetFloat("_SourceBlend", (int)BlendMode.SrcAlpha);
-            Fade.SetFloat("_DestinationBlend", (int)BlendMode.OneMinusSrcAlpha);
-            Fade.SetFloat("_DepthWrite", 0);
+            if (Original.shader.name == "Universal Render Pipeline/Lit")
+            {
+                Fade.SetFloat("_Surface", 1);
+                Fade.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                Fade.DisableKeyword("_ALPHATEST_ON");
+                Fade.SetFloat("_AlphaClip", 0);
+                Fade.SetFloat("_AlphaToMask", 0);
+            }
+            Fade.SetFloat("_SrcBlend", (int)BlendMode.SrcAlpha);
+            Fade.SetFloat("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            Fade.SetFloat("_ZWrite", 0);
             Fade.SetShaderPassEnabled("DepthOnly", false);
             Fade.SetFloat("_Cull", (int)CullMode.Back);
             _buildingFadeMaterials.Add(MaterialMeshInfo.ArrayIndexToStaticIndex(Index),
@@ -176,7 +199,8 @@ public partial class EcsWorldPresentationSystem
         foreach (WorldVisualChild Original in Originals)
         {
             int OpaqueMaterial = EntityManager.GetComponentData<MaterialMeshInfo>(Original.Value).Material;
-            Entity Fade = CreateTranslucentPart(Original.Value, _buildingFadeMaterials[OpaqueMaterial]);
+            int MaterialIndex = _buildingFadeMaterials[OpaqueMaterial];
+            Entity Fade = CreateTranslucentPart(Original.Value, MaterialIndex);
             Entity Shadow = EntityManager.Instantiate(Original.Value);
             RenderFilterSettings Filter = EntityManager.GetSharedComponent<RenderFilterSettings>(Shadow);
             Filter.Layer = _buildingBattleLayer;

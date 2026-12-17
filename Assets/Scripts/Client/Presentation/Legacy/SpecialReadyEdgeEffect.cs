@@ -6,15 +6,6 @@ public class SpecialReadyEdgeEffect : MaskableGraphic
     public bool bParticles = true;
     private bool bReady;
     private float Opacity;
-    private Vector4 _edgeStrengths = Vector4.one;
-    private bool _directional;
-
-    public void SetDirectional(Vector4 Strengths)
-    {
-        _directional = true;
-        _edgeStrengths = Strengths;
-        SetReady(Strengths.sqrMagnitude > 0, 1);
-    }
 
     public void SetReady(bool bValue, float Strength)
     {
@@ -37,16 +28,11 @@ public class SpecialReadyEdgeEffect : MaskableGraphic
         float Width = Mathf.Min(Area.width * 0.14f, 52);
         float Alpha = Opacity * (0.82f + 0.18f * Mathf.Sin(Time.unscaledTime * 2.4f));
         Color Edge = new Color(1, 0.12f, 0.035f, Alpha);
-        if (_directional)
-        {
-            Width *= 1.35f;
-            Edge = new Color(1, 0.31f, 0.06f, Alpha);
-        }
         Color Clear = new Color(Edge.r, Edge.g, Edge.b, 0);
-        Strip(Vertices, new Vector2(Area.xMin, Area.yMin), new Vector2(Area.xMin, Area.yMax), new Vector2(Area.xMin + Width, Area.yMax), new Vector2(Area.xMin + Width, Area.yMin), WithStrength(Edge, _edgeStrengths.x), Clear);
-        Strip(Vertices, new Vector2(Area.xMax, Area.yMax), new Vector2(Area.xMax, Area.yMin), new Vector2(Area.xMax - Width, Area.yMin), new Vector2(Area.xMax - Width, Area.yMax), WithStrength(Edge, _edgeStrengths.y), Clear);
-        Strip(Vertices, new Vector2(Area.xMin, Area.yMax), new Vector2(Area.xMax, Area.yMax), new Vector2(Area.xMax, Area.yMax - Width), new Vector2(Area.xMin, Area.yMax - Width), WithStrength(Edge, _edgeStrengths.z), Clear);
-        Strip(Vertices, new Vector2(Area.xMax, Area.yMin), new Vector2(Area.xMin, Area.yMin), new Vector2(Area.xMin, Area.yMin + Width), new Vector2(Area.xMax, Area.yMin + Width), WithStrength(Edge, _edgeStrengths.w), Clear);
+        Strip(Vertices, new Vector2(Area.xMin, Area.yMin), new Vector2(Area.xMin, Area.yMax), new Vector2(Area.xMin + Width, Area.yMax), new Vector2(Area.xMin + Width, Area.yMin), Edge, Clear);
+        Strip(Vertices, new Vector2(Area.xMax, Area.yMax), new Vector2(Area.xMax, Area.yMin), new Vector2(Area.xMax - Width, Area.yMin), new Vector2(Area.xMax - Width, Area.yMax), Edge, Clear);
+        Strip(Vertices, new Vector2(Area.xMin, Area.yMax), new Vector2(Area.xMax, Area.yMax), new Vector2(Area.xMax, Area.yMax - Width), new Vector2(Area.xMin, Area.yMax - Width), Edge, Clear);
+        Strip(Vertices, new Vector2(Area.xMax, Area.yMin), new Vector2(Area.xMin, Area.yMin), new Vector2(Area.xMin, Area.yMin + Width), new Vector2(Area.xMax, Area.yMin + Width), Edge, Clear);
         for (int Index = 0; bParticles && Index < 18; Index++)
         {
             float Progress = Mathf.Repeat(Time.unscaledTime * (0.07f + Index * 0.002f) + Index * 0.618f, 1);
@@ -65,11 +51,6 @@ public class SpecialReadyEdgeEffect : MaskableGraphic
             Vertices.AddTriangle(Start, Start + 1, Start + 2);
             Vertices.AddTriangle(Start, Start + 2, Start + 3);
         }
-    }
-    private static Color WithStrength(Color Edge, float Strength)
-    {
-        Edge.a *= Strength;
-        return Edge;
     }
 
     private void Strip(VertexHelper Vertices, Vector2 First, Vector2 Second, Vector2 Third, Vector2 Fourth, Color Edge, Color Clear)

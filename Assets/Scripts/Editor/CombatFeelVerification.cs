@@ -442,14 +442,23 @@ namespace VaticanDefendor.Editor
             float Distance = 2;
             if (Kind == EnemyCombatConfiguration.Catapult)
             {
-                Distance = 18;
+                Distance = 10;
             }
             else if (Kind == 2 || Kind == 3)
             {
                 Distance = 8;
             }
-            Fixture.Entities.SetComponentData(Fixture.Hero, LocalTransform.FromPosition(new float3(0, 0, Distance)));
             Entity Enemy = Fixture.CreateEnemy(float2.zero, Kind);
+            if (Kind == EnemyCombatConfiguration.Catapult)
+            {
+                Fixture.Entities.SetComponentData(Fixture.Hero, LocalTransform.FromPosition(new float3(0, 0, 11)));
+                Fixture.Entities.GetBuffer<EnemyAttackIntent>(Enemy).Add(new EnemyAttackIntent { Target = Fixture.Hero });
+                Fixture.TickClock();
+                Fixture.World.GetOrCreateSystemManaged<EnemyCombatResolutionSystem>().Update();
+                Require(Fixture.Entities.GetComponentData<EnemyCombatAttackState>(Enemy).Phase == 0,
+                    "Catapult started an attack beyond its reduced range.");
+            }
+            Fixture.Entities.SetComponentData(Fixture.Hero, LocalTransform.FromPosition(new float3(0, 0, Distance)));
             Fixture.Entities.GetBuffer<EnemyAttackIntent>(Enemy).Add(new EnemyAttackIntent { Target = Fixture.Hero });
             Fixture.TickClock();
             Fixture.World.GetOrCreateSystemManaged<EnemyCombatResolutionSystem>().Update();

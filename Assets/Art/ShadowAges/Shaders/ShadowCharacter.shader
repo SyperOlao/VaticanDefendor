@@ -149,6 +149,7 @@ Shader "VaticanDefendor/Skinned Character"
             half3 Normal = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap,sampler_NormalMap,Input.Coordinates));
             half3 Bitangent = cross(Input.Normal,Input.Tangent.xyz) * Input.Tangent.w;
             InputData Lighting = (InputData)0;
+            Lighting.positionCS = Input.Position;
             Lighting.positionWS = Input.WorldPosition;
             Lighting.normalWS = normalize(mul(Normal,half3x3(normalize(Input.Tangent.xyz),normalize(Bitangent),normalize(Input.Normal))));
             Lighting.viewDirectionWS = GetWorldSpaceNormalizeViewDir(Input.WorldPosition);
@@ -168,18 +169,6 @@ Shader "VaticanDefendor/Skinned Character"
             half4 Combat = _CombatLight;
             half Rim = 1 - saturate(abs(dot(Lighting.normalWS, Lighting.viewDirectionWS)));
             half Facing = saturate(dot(Lighting.normalWS.xz, Combat.xy) * 0.65h + 0.35h);
-            half Highlight = saturate(dot(Lighting.normalWS, half3(-0.49h, 0.68h, -0.54h)));
-            half Edge = Rim * Rim * (0.25h + 0.75h * saturate(0.5h - Lighting.normalWS.x * 0.5h));
-            if (_UpgradeColor.w > 0.5h)
-            {
-                Surface.emission += Base.rgb * half3(1.66h, 1.04h, 0.52h) * (0.24h + Highlight)
-                    + half3(1.0h, 0.55h, 0.19h) * (Edge * 1.75h + 0.029h * Highlight);
-            }
-            else
-            {
-                Surface.emission += half3(0.46h, 0.033h, 0.025h) * Edge +
-                    Base.rgb * half3(0.50h, 0.11h, 0.17h) * (0.3h + Highlight);
-            }
             Surface.emission += half3(1, 0.095h, 0.012h) * (Combat.w * Rim * Rim * 0.87h);
             Surface.emission += lerp(half3(1, 0.18h, 0.04h), half3(1, 0.89h, 0.64h), Combat.z)
                 * Combat.z * (0.095h + Facing * 0.47h + Rim * Rim * 0.25h);
@@ -204,6 +193,7 @@ Shader "VaticanDefendor/Skinned Character"
             #pragma fragment Fragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fog

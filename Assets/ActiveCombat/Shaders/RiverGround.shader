@@ -4,6 +4,7 @@ Shader "VaticanDefendor/RiverGround"
     {
         _GrassMap ("Meadow", 2D) = "white" {}
         _GrassNormal ("Meadow Normal", 2D) = "bump" {}
+        _SoilMap ("Earth and gravel", 2D) = "white" {}
         _BankMap ("Bank", 2D) = "white" {}
         _BankNormal ("Bank Normal", 2D) = "bump" {}
         _MeadowColor ("Meadow Color", Color) = (0.46, 0.53, 0.31, 1)
@@ -53,10 +54,14 @@ Shader "VaticanDefendor/RiverGround"
 
             TEXTURE2D(_GrassMap); SAMPLER(sampler_GrassMap);
             TEXTURE2D(_GrassNormal); SAMPLER(sampler_GrassNormal);
+            TEXTURE2D(_SoilMap); SAMPLER(sampler_SoilMap);
             TEXTURE2D(_BankMap); SAMPLER(sampler_BankMap);
             TEXTURE2D(_BankNormal); SAMPLER(sampler_BankNormal);
 
-            #include "BattleLighting.hlsl"
+            TEXTURE2D(_BattleInfluence);
+            SAMPLER(sampler_BattleInfluence);
+            float4 _BattleArea;
+            float4 _HeroPosition;
 
             struct Attributes
             {
@@ -102,35 +107,43 @@ Shader "VaticanDefendor/RiverGround"
                 half3 Normal = normalize(Input.Normal);
                 float2 GrassUV = Input.WorldPosition.xz * _TextureScale;
                 float2 BankUV = Input.WorldPosition.xz * (_TextureScale * 0.74);
+                float2 SoilUV = float2(GrassUV.x * 0.8 - GrassUV.y * 0.6, GrassUV.y * 0.8 + GrassUV.x * 0.6);
+                half SoilDetail = SAMPLE_TEXTURE2D(_SoilMap, sampler_SoilMap, SoilUV * 1.57).g;
+                half Patches = SAMPLE_TEXTURE2D(_SoilMap, sampler_SoilMap, SoilUV * 0.31).g;
                 half MeadowDetail = SAMPLE_TEXTURE2D(_GrassMap, sampler_GrassMap, GrassUV).g;
                 half BankDetail = SAMPLE_TEXTURE2D(_BankMap, sampler_BankMap, BankUV).g;
                 #if defined(UNITY_COLORSPACE_GAMMA)
+                    SoilDetail *= 2.45;
+                    Patches *= 2.45;
                     MeadowDetail *= 3.45;
                     BankDetail *= 2.2;
                 #else
+                    SoilDetail *= 7.25;
+                    Patches *= 7.25;
                     MeadowDetail *= 14.5;
                     BankDetail *= 5.55;
                 #endif
-                half Breakup = (MeadowDetail - 1) * 0.25 + Input.Surface.y * 0.55;
-                half Bank = 1 - smoothstep(-0.2, 1.15, Input.Surface.x + Breakup);
+                half Breakup = (MeadowDetail - 1) * 0.32h + (Patches - 1) * 0.46h + (SoilDetail - 1) * 0.17h;
+                half Bank = 1 - smoothstep(0.39h, 1.04h, Input.Surface.x + Breakup * 0.6h);
+                half Wet = 1 - smoothstep(0.015h, 0.34h, Input.Surface.x + (BankDetail - 1) * 0.17h);
                 half Slope = (1 - smoothstep(0.82, 0.96, Normal.y)) * 0.55;
-                half MeadowDirt = smoothstep(0.16, 0.74, Input.Surface.y + Breakup * 0.25) * 0.62;
+                half MeadowDirt = smoothstep(-0.06h, 0.72h, Input.Surface.y - Breakup * 0.63h) * 0.84h;
                 half Dry = max(max(Bank, MeadowDirt), max(Slope,
                     smoothstep(0.08, 0.72, Input.EdgeProgress) * 0.54));
-                half3 Meadow = _MeadowColor.rgb * lerp(1, MeadowDetail, 0.46) * (1 + Input.Surface.y * 0.11);
-                half3 Dirt = _DirtColor.rgb * lerp(1, BankDetail, 0.58);
+                half3 Meadow = _MeadowColor.rgb * lerp(1, MeadowDetail, 0.64h) * clamp(0.73h + Patches * 0.27h, 0.65h, 1.23h);
+                half3 Soil = _DirtColor.rgb * lerp(1, SoilDetail, 0.84h);
+                half3 Cobble = half3(0.23h, 0.192h, 0.144h) * lerp(1, BankDetail, 0.81h);
+                half3 Dirt = lerp(Soil, Cobble, Bank);
 
                 half3 MeadowNormal = UnpackNormalScale(SAMPLE_TEXTURE2D(_GrassNormal, sampler_GrassNormal, GrassUV), _NormalStrength);
                 half3 BankNormal = UnpackNormalScale(SAMPLE_TEXTURE2D(_BankNormal, sampler_BankNormal, BankUV), _NormalStrength);
-                half3 DetailNormal = lerp(MeadowNormal, BankNormal, Dry);
+                half3 DetailNormal = lerp(MeadowNormal, BankNormal, Bank);
                 half3 Tangent = normalize(cross(Normal, abs(Normal.z) > 0.99 ? half3(1, 0, 0) : half3(0, 0, 1)));
                 half3 Bitangent = cross(Tangent, Normal);
 
                 SurfaceData Surface = (SurfaceData)0;
                 Surface.albedo = lerp(Meadow, Dirt, Dry);
                 Surface.alpha = 1;
-                Surface.occlusion = 1;
-                Surface.smoothness = 0.1;
 
                 InputData Lighting = (InputData)0;
                 Lighting.positionCS = Input.Position;
@@ -142,32 +155,24 @@ Shader "VaticanDefendor/RiverGround"
                 Lighting.vertexLighting = Input.Lighting.xyz;
                 Lighting.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(Input.Position);
                 Lighting.shadowMask = half4(1, 1, 1, 1);
-                half4 Color = UniversalFragmentPBR(Lighting, Surface);
-                half Warmth;
-                half4 Influence = SampleBattleInfluence(Input.WorldPosition.xz, Warmth);
-                half Blight = smoothstep(0.08h, 0.77h, Influence.g + Influence.g * (BankDetail - 1) * 0.68h - Warmth * 0.32h);
-                half Grain = clamp(0.35h * MeadowDetail + 0.65h * BankDetail, 0.5h, 1.6h);
-                half3 Night = Color.rgb * half3(0.38h, 0.39h, 0.63h) + half3(0.006h, 0.009h, 0.026h) * Grain;
-                half3 Ash = half3(0.043h, 0.018h, 0.054h) * Grain * (0.65h + 0.35h * Lighting.normalWS.y);
-                Night = lerp(Night, Ash, Blight * 0.85h);
-                half Ember = 1 - smoothstep(0.013h, 0.07h, abs(BankDetail - 0.75h));
-                Night += half3(0.48h, 0.018h, 0.004h) * Ember * Blight * saturate(MeadowDetail - 0.86h);
-                float2 Paving = Input.WorldPosition.xz * float2(1.55, 2.3) + (BankDetail - 1) * 0.075;
+                float2 Coordinates = (Input.WorldPosition.xz * _BattleArea.z - _BattleArea.xy) * _BattleArea.w;
+                half Border = saturate((0.5 - max(abs(Coordinates.x - 0.5), abs(Coordinates.y - 0.5))) * 12);
+                half2 Influence = SAMPLE_TEXTURE2D(_BattleInfluence, sampler_BattleInfluence, Coordinates).rg * Border;
+                float2 Paving = Input.WorldPosition.xz * float2(1.55, 2.3) + (SoilDetail - 1) * 0.065;
                 Paving.x += frac(floor(Paving.y) * 0.5);
                 float2 Joint = abs(frac(Paving) - 0.5);
                 half Slab = 1 - smoothstep(0.417h, 0.5h, max(Joint.x, Joint.y) + Joint.x * Joint.y * 0.115h);
                 half Ashlar = frac(dot(floor(Paving), float2(0.37, 0.73)));
-                half Terrace = smoothstep(0.14h, 0.8h, Influence.b + 0.24h * (MeadowDetail - 1));
-                half3 Lit = lerp(Surface.albedo, half3(0.34h, 0.205h, 0.115h) * Grain *
-                    (0.38h + Slab * (0.43h + Ashlar * 0.26h)), Terrace);
-                half Visibility = MainLightRealtimeShadow(Lighting.shadowCoord);
-                half Stone = saturate(Influence.b * 1.25h);
-                half3 Glow = (Lit * half3(1.7h, 0.85h, 0.30h) + half3(0.068h, 0.024h, 0.003h) * Grain) *
-                    (0.47h + 0.53h * Visibility) * (0.77h + 0.23h * Lighting.normalWS.y);
-                Color.rgb = Night + Glow * Warmth * (0.3h + 0.70h * Warmth) * (1 - 0.2h * Stone);
-                float2 Footprint = (Input.WorldPosition.xz - _HeroLight.xz) * float2(1.0, 1.46);
-                half Contact = _HeroLight.w * exp2(-dot(Footprint, Footprint) * 4.65);
-                Color.rgb *= 1 - 0.78h * max(Influence.a, Contact);
+                half Terrace = smoothstep(0.18h, 0.9h, Influence.r + clamp(Breakup, -0.36h, 0.16h));
+                half3 Stone = half3(0.34h, 0.24h, 0.16h) * lerp(1, SoilDetail, 0.55h) * (0.32h + Slab * (0.5h + Ashlar * 0.34h));
+                Surface.albedo = lerp(Surface.albedo, Stone, Terrace) * (1 - 0.36h * Wet);
+                Surface.smoothness = lerp(0.1h, 0.67h, Wet);
+                float2 Footprint = (Input.WorldPosition.xz - _HeroPosition.xz) * float2(1.0, 1.46);
+                half Contact = _HeroPosition.w * exp2(-dot(Footprint, Footprint) * 4.65);
+                half Occlusion = max(Influence.g, Contact);
+                Surface.albedo *= 1 - 0.63h * Occlusion;
+                Surface.occlusion = 1 - 0.67h * Occlusion;
+                half4 Color = UniversalFragmentPBR(Lighting, Surface);
                 Color.rgb = MixFog(Color.rgb, Input.Lighting.w);
                 half EdgeNoise = Input.Surface.y * 0.13 + saturate(MeadowDetail - 1) * 0.07;
                 half Opacity = 1 - smoothstep(0.60 + EdgeNoise, 0.98, Input.EdgeProgress);

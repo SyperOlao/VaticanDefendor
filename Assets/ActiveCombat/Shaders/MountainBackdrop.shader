@@ -20,6 +20,8 @@ Shader "ActiveCombat/MountainBackdrop"
             #pragma fragment Fragment
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
             float4 _BaseMap_TexelSize;
@@ -47,7 +49,7 @@ Shader "ActiveCombat/MountainBackdrop"
                 float2 Viewport = Input.ScreenPosition.xy / Input.ScreenPosition.w;
                 float2 Coordinates = Viewport * Crop + float2(0.5, 0.65) * (1.0 - Crop);
                 half3 Valley = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, Coordinates).rgb;
-                return half4(Valley * half3(0.115h, 0.13h, 0.32h) + half3(0.009h, 0.008h, 0.031h), 1);
+                return half4(Valley * SampleSH(half3(0, 1, 0)), 1);
             }
             ENDHLSL
         }
