@@ -13,6 +13,15 @@ using UnityEngine;
 
 public static class CharacterAnimationBaker
 {
+    private static GameObject ClipSkeleton(CharacterAnimationDefinition Definition)
+    {
+        if (Definition.ClipSkeleton != null)
+        {
+            return Definition.ClipSkeleton;
+        }
+        return AssetDatabase.LoadAssetAtPath<GameObject>(ShadowCharacterAssets.Root + "/Models/Player.fbx");
+    }
+
     [MenuItem("Vatican Defendor/Characters/Rebuild ECS Animations")]
     public static void RebuildAll()
     {
@@ -38,7 +47,7 @@ public static class CharacterAnimationBaker
         {
             AssetDatabase.GetAssetPath(Definition.Model),
             AssetDatabase.GetAssetPath(Definition.Controller),
-            ShadowCharacterAssets.Root + "/Models/Player.fbx"
+            AssetDatabase.GetAssetPath(ClipSkeleton(Definition))
         };
         foreach (CharacterAnimationClipDefinition Clip in Definition.Clips)
         {
@@ -192,7 +201,7 @@ public static class CharacterAnimationBaker
             }
         }
         GameObject Wrapper = new GameObject("AnimationBake");
-        GameObject SourceModel = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(ShadowCharacterAssets.Root + "/Models/Player.fbx"));
+        GameObject SourceModel = UnityEngine.Object.Instantiate(ClipSkeleton(Definition));
         try
         {
             GameObject Model = ShadowCharacterAssets.PrepareModel(Definition, Wrapper.transform);

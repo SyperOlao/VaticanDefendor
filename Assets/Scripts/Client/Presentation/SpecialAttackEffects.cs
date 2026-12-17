@@ -44,7 +44,7 @@ public partial class EcsWorldPresentationSystem
     private void AddImportedBloodSpatter(float3 Position, float2 Direction, RiverMapConfiguration Map)
     {
         ImportedCombatEffects Effects = CombatEffectAssets();
-        if (Effects != null && _importedEffectInstances.Count < MaximumImportedEffects - 8)
+        if (Effects != null && _importedEffectInstances.Count < EnemyEffectLimit)
         {
             PlayImportedEffect(Effects.BloodSpatter, OnGround(Position, Map), Direction, 0.65f, 2.1f);
         }
@@ -73,7 +73,7 @@ public partial class EcsWorldPresentationSystem
         {
             int ChargingWeapon = EntityManager.GetBuffer<EquippedWeapon>(Actor)[Action.ActiveSlot].ModelIndex;
             float Charge = math.saturate(Action.ChargeProgress / SystemAPI.GetSingleton<HeroActionTuning>().ChargeSeconds);
-            FollowSpecialEffect(Actor, Effects.Charge, Ground, Action.Facing, math.lerp(1.45f, 0.84f, Charge), ChargingWeapon);
+            FollowCombatEffect(Actor, Effects.Charge, Ground, Action.Facing, math.lerp(1.45f, 0.84f, Charge), ChargingWeapon);
         }
         if (Action.MotionKind == 2)
         {
@@ -81,24 +81,24 @@ public partial class EcsWorldPresentationSystem
             if (Weapon == 1)
             {
                 float2 Heading = Action.AttackDirection;
-                FollowSpecialEffect(Actor, Effects.SpearTrail, Center + new float3(Heading.x, 0, Heading.y),
+                FollowCombatEffect(Actor, Effects.SpearTrail, Center + new float3(Heading.x, 0, Heading.y),
                     Heading, 0.86f, Weapon);
             }
             else if (Weapon == 2)
             {
                 float Height = EntityManager.GetBuffer<EquippedWeapon>(Actor)[Action.ActiveSlot].JumpHeight;
                 Center.y += math.sin(Progress * math.PI) * Height;
-                FollowSpecialEffect(Actor, Effects.AxeLeap, Center, Action.AttackDirection, 1, Weapon);
+                FollowCombatEffect(Actor, Effects.AxeLeap, Center, Action.AttackDirection, 1, Weapon);
             }
             else
             {
                 float2 Heading = math.mul(float2x2.Rotate(-Progress * math.PI * 6), Action.Facing);
-                FollowSpecialEffect(Actor, Effects.SwordWhirl, Center, Heading, Radius, Weapon);
+                FollowCombatEffect(Actor, Effects.SwordWhirl, Center, Heading, Radius, Weapon);
             }
         }
         if (Action.DamageBonusRemaining > 0)
         {
-            FollowSpecialEffect(Actor, Effects.AxeBlessing, Ground, Action.Facing, 1, 2);
+            FollowCombatEffect(Actor, Effects.AxeBlessing, Ground, Action.Facing, 1, 2);
         }
         if (Action.GuardRemaining > 0 && Action.SpecialVisualRemaining <= 0)
         {
@@ -109,11 +109,11 @@ public partial class EcsWorldPresentationSystem
             }
             if (Weapon == 0 && Action.Shield > 0)
             {
-                FollowSpecialEffect(Actor, Effects.SwordWard, Center, Action.Facing, 1, Weapon);
+                FollowCombatEffect(Actor, Effects.SwordWard, Center, Action.Facing, 1, Weapon);
             }
             if (Weapon == 1)
             {
-                FollowSpecialEffect(Actor, Effects.SpearWard, Ground, Action.Facing, 1, Weapon);
+                FollowCombatEffect(Actor, Effects.SpearWard, Ground, Action.Facing, 1, Weapon);
                 float NextPulse = Action.GuardRemaining - Action.DefensePulseRemaining;
                 if (bNewSpecial || NextPulse < Previous.NextDefensePulse - 0.001f)
                 {
@@ -151,7 +151,7 @@ public partial class EcsWorldPresentationSystem
         }
     }
 
-    private void FollowSpecialEffect(Entity Actor, GameObject Prefab, float3 Position, float2 Direction, float Scale, int Weapon)
+    private void FollowCombatEffect(Entity Actor, GameObject Prefab, float3 Position, float2 Direction, float Scale, int Weapon)
     {
         foreach (ImportedEffectPlayback Playback in _importedEffectInstances)
         {
@@ -162,7 +162,10 @@ public partial class EcsWorldPresentationSystem
                 return;
             }
         }
-        PlayImportedEffect(Prefab, Position, Direction, Scale, 0, Weapon, Actor);
+        if (Weapon >= 0 || _importedEffectInstances.Count < EnemyEffectLimit)
+        {
+            PlayImportedEffect(Prefab, Position, Direction, Scale, 0, Weapon, Actor);
+        }
     }
 
     private static void PlaceEffect(ImportedEffectPlayback Playback, float3 Position, float2 Direction, float Scale)
@@ -201,7 +204,8 @@ public partial class EcsWorldPresentationSystem
             _waveProperties.SetFloat(WaveWeapon, Weapon);
             Playback.WaveRenderer.SetPropertyBlock(_waveProperties);
         }
-        if (Weapon >= 0 && (Prefab == _importedCombatEffects.Charge || Prefab == _importedCombatEffects.Pulse))
+        if (Weapon >= 0 && (Prefab == _importedCombatEffects.Charge || Prefab == _importedCombatEffects.Pulse ||
+            Prefab == _importedCombatEffects.DashWake))
         {
             float4 Tint = WeaponColor(Weapon);
             foreach (ParticleSystem Particle in Playback.Particles)
@@ -325,7 +329,7 @@ public partial class EcsWorldPresentationSystem
         _importedEffectsPaused = bPaused;
     }
 
-    private void ReleaseInactiveSpecialEffects()
+    private void ReleaseInactiveCombatEffects()
     {
         if (_importedEffectsPaused)
         {

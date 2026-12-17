@@ -56,7 +56,7 @@ public partial class EcsWorldPresentationSystem
         });
     }
 
-    private void AddBloodSpray(float3 Position, float2 Direction, uint Seed)
+    private void AddBloodSpray(float3 Position, float2 Direction, uint Seed, float Scale)
     {
         if (_bloodHits.Count >= MaximumBloodHits)
         {
@@ -67,16 +67,20 @@ public partial class EcsWorldPresentationSystem
         {
             Position = Position,
             Direction = math.normalizesafe(Direction),
-            Size = Random.NextFloat(0.9f, 1.25f)
+            Size = Random.NextFloat(0.9f, 1.15f) * Scale
         });
     }
 
-    private void DrawBattleEffects(float Delta, RiverMapConfiguration Map)
+    private float _battleDelta;
+
+    internal void DrawBattleEffects(Unity.Jobs.JobHandle Visuals)
     {
-        if (_bloodCamera == null)
+        if (_bloodCamera == null || _catalog == null)
         {
             return;
         }
+        float Delta = _battleDelta;
+        RiverMapConfiguration Map = Surface;
         _bloodVertices.Clear();
         _bloodColors.Clear();
         _bloodCoordinates.Clear();
@@ -110,6 +114,11 @@ public partial class EcsWorldPresentationSystem
             DrawBloodHit(Hit, Hit.Age / HitDuration);
         }
         DrawEnemySpawnMarks(Map);
+        if (_swingingHeroes.Count > 0)
+        {
+            Visuals.Complete();
+        }
+        DrawWeaponTrails(Delta);
         if (_bloodIndices.Count > 0)
         {
             if (_bloodMaterial == null)
@@ -246,7 +255,9 @@ public partial class EcsWorldPresentationSystem
         float NextV = V + 1f / Rows;
         float3 Right = (float3)_bloodCamera.transform.right * Hit.Size * 0.4f;
         float3 Up = (float3)_bloodCamera.transform.up * Hit.Size * 0.5f;
-        float3 Center = Hit.Position + new float3(Hit.Direction.x, 0, Hit.Direction.y) * (0.32f * Progress);
+        float3 Center = Hit.Position + new float3(Hit.Direction.x, 0, Hit.Direction.y) * (0.64f * Progress * Hit.Size);
+        Center.y += Progress * (0.45f - 0.83f * Progress);
+        Center -= (float3)_bloodCamera.transform.forward * 0.25f;
         var Tint = new Color(1, 1, 1, 1 - math.smoothstep(0.6f, 1, Progress));
         int Start = _bloodVertices.Count;
         AddBloodVertex(Center - Right - Up, Tint, new Vector3(U, V, 3));

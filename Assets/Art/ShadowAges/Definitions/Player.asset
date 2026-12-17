@@ -13,40 +13,55 @@ MonoBehaviour:
   m_Name: Player
   m_EditorClassIdentifier: Assembly-CSharp::CharacterAnimationDefinition
   _model: {fileID: 919132149155446097, guid: 5c0e8cddaa2e1174d88289dd9471fc4d, type: 3}
+  _clipSkeleton: {fileID: 0}
   _controller: {fileID: 9100000, guid: c0d9caaf0d945014796351d77fb0c9d8, type: 2}
   _poses: {fileID: 4900000, guid: f4aa757b0c1a8af4289a55edea482508, type: 3}
   _clips:
-  - Clip: {fileID: 8993902097722301239, guid: ac63a2c5803463b47a26b14da3c52152, type: 3}
+  - Clip: {fileID: 7400000, guid: 0d4fb04443ca118479f17d45d5920010, type: 2}
     Loop: 1
-  - Clip: {fileID: 8993902097722301239, guid: c3f77d2d88654664899c0785896dbb43, type: 3}
+  - Clip: {fileID: 7400000, guid: 9f8489bdf0c42e949b1f29c80ab38704, type: 2}
     Loop: 1
-  - Clip: {fileID: 8993902097722301239, guid: 71716d03097316e42a218379e37a697b, type: 3}
-    Loop: 1
-  - Clip: {fileID: 8993902097722301239, guid: 01cf3cdf72273a64e87a4fc56d493bde, type: 3}
+  - Clip: {fileID: 7400000, guid: 6189c1819e169e94093e7231298696cd, type: 2}
     Loop: 0
-  - Clip: {fileID: 8993902097722301239, guid: 4d6dcbe37051f8948bfe41e6160aeecc, type: 3}
+  - Clip: {fileID: 7400000, guid: 443d4ac27de1c524aa828b66b9e9293d, type: 2}
     Loop: 0
-  - Clip: {fileID: 8993902097722301239, guid: 54de98b7ad789804c85190d41e5779c2, type: 3}
+  - Clip: {fileID: 7400000, guid: a7322b2f1e757e043af56e09c31c97d6, type: 2}
     Loop: 0
-  - Clip: {fileID: 8993902097722301239, guid: 539cdfc9025e4ef45bc23673e5e697f0, type: 3}
+  - Clip: {fileID: 7400000, guid: 87f208deb83150b4988ba1f9f56d010b, type: 2}
     Loop: 0
-  - Clip: {fileID: 8993902097722301239, guid: e08726922ff408e45b381cd528ce0f31, type: 3}
+  - Clip: {fileID: 7400000, guid: 6af89f8a58910b44aa5d08e45d8d7c08, type: 2}
     Loop: 0
-  - Clip: {fileID: 8993902097722301239, guid: 4d4114f70ad8fd84d9ef8779f8b58b4d, type: 3}
+  - Clip: {fileID: 7400000, guid: 10ecbde4c201ec14fb13fbc875421c43, type: 2}
     Loop: 0
-  - Clip: {fileID: 8993902097722301239, guid: 49e3c3c8e04797343b0d80d1d5fc13fa, type: 3}
+  - Clip: {fileID: 7400000, guid: 1ab2aa8493b1fc749a3a0ff4b425a8d4, type: 2}
     Loop: 0
-  - Clip: {fileID: 8993902097722301239, guid: 41607caa203a6bc459bc8f4ad5423d87, type: 3}
+  - Clip: {fileID: 7400000, guid: 57428efa39fd7554394fd3f306b02b55, type: 2}
+    Loop: 0
+  - Clip: {fileID: 7400000, guid: 84e07ce8e13c6c345b63662549202619, type: 2}
+    Loop: 0
+  - Clip: {fileID: 7400000, guid: c65c04e705b2c354787e20a163b641c8, type: 2}
+    Loop: 0
+  - Clip: {fileID: 7400000, guid: 3ac203a808fa6064bac641aed3cf0c58, type: 2}
+    Loop: 0
+  - Clip: {fileID: 7400000, guid: 918332d8b6dcd3f4abc10d36ca21af21, type: 2}
     Loop: 0
   - Clip: {fileID: 8993902097722301239, guid: 3687bae202516de4c960ec0fb8c2180c, type: 3}
     Loop: 0
   - Clip: {fileID: 7400000, guid: f0cf1ffd4e4644947a80236217d44fde, type: 2}
     Loop: 1
-  _sourceHash: f42a8cb433684e9c50be7eab71afc57f71c3088fb351731f9479a1f1b6d7a3d3
+  - Clip: {fileID: 7400000, guid: 8396552a769f0bf4ba5c0bed1cf8adcb, type: 2}
+    Loop: 1
+  - Clip: {fileID: 7400000, guid: 5c7b5be5773524d4684570b6a3a802d0, type: 2}
+    Loop: 1
+  - Clip: {fileID: 7400000, guid: 89300cc69a4a6af4ea39b178d8ea813f, type: 2}
+    Loop: 1
+  - Clip: {fileID: 7400000, guid: 9b5f89756eb8a084ba800706e2d2fc9f, type: 2}
+    Loop: 1
+  _sourceHash: eaf2d93bbf91b0f1bb9f97ad38adff19aa93693bc3e567aa47e04782f5a360d5
   _sampleRate: 30
   _height: 1.8
   _rotation: {x: 0, y: 0, z: 0}
   _weaponRotation: {x: 0, y: 0, z: -90}
-  _weaponOffset: {x: 0.02, y: 0, z: 0}
+  _weaponOffset: {x: 0.092, y: -0.044, z: 0}
   _weaponScale: 0.75
   _contactTime: 0.5

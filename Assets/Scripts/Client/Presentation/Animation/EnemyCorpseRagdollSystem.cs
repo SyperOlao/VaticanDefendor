@@ -240,9 +240,21 @@ public partial class EnemyCorpseRagdollSystem : SystemBase
             }
         }
 
-        float2 Heading = EntityManager.GetComponentData<CombatImpactState>(Owner).Direction;
-        Heading = math.normalizesafe(Heading, -math.normalizesafe(Root.WorldMatrix.c2.xz, new float2(0, 1)));
-        Vector3 Velocity = new Vector3(Heading.x, 0, Heading.y);
+        CombatImpactState Impact = EntityManager.GetComponentData<CombatImpactState>(Owner);
+        CombatHealth Health = EntityManager.GetComponentData<CombatHealth>(Owner);
+        float2 Heading = math.normalizesafe(Impact.Direction, -math.normalizesafe(Root.WorldMatrix.c2.xz, new float2(0, 1)));
+        float Severity = math.sqrt(math.saturate(Impact.LastDamage / math.max(1, Health.Maximum)));
+        float Response = math.select(1f, 0.69f, Kind == 1);
+        float3 Travel = Root.Enemy.Velocity;
+        if (Root.SkeletalBlend == 0)
+        {
+            Travel.y = 0;
+            Travel *= 0.34f;
+        }
+        Travel *= math.min(1, 5 / math.max(0.01f, math.length(Travel)));
+        Vector3 Direction = new Vector3(Heading.x, 0, Heading.y);
+        Vector3 Velocity = (Vector3)Travel + Response * (Direction * (0.68f + 1.65f * Severity) + Vector3.up * (1.55f * Severity));
+        float Offset = math.select(-0.09f, 0.09f, (math.hash(new uint2((uint)Owner.Index, Health.HitSequence)) & 1) != 0);
         foreach (Rigidbody BoneBody in Body.Bodies)
         {
             if (BoneBody.TryGetComponent(out CharacterJoint Joint))
@@ -254,12 +266,13 @@ public partial class EnemyCorpseRagdollSystem : SystemBase
         foreach (Rigidbody BoneBody in Body.Bodies)
         {
             BoneBody.isKinematic = false;
-            BoneBody.linearVelocity = Velocity * 0.85f;
+            BoneBody.linearVelocity = Velocity;
             BoneBody.maxDepenetrationVelocity = 2f;
             BoneBody.sleepThreshold = 0.02f;
         }
         Rigidbody PelvisBody = Body.BodiesByBone[Graph.Pelvis];
-        PelvisBody.AddForceAtPosition(Velocity * 1.15f, PelvisBody.worldCenterOfMass + Vector3.up * 0.22f, ForceMode.VelocityChange);
+        Vector3 Contact = PelvisBody.worldCenterOfMass + Vector3.up * 0.22f + Vector3.Cross(Vector3.up, Direction) * Offset;
+        PelvisBody.AddForceAtPosition(Direction * ((0.95f + Severity) * Response), Contact, ForceMode.VelocityChange);
         return Body;
     }
 

@@ -67,6 +67,8 @@ public struct CharacterAnimationGraph
     public int RightHand;
     public int LeftHand;
     public int Pelvis;
+    public int Spine;
+    public int Neck;
     public int SpeedParameter;
     public int ModeParameter;
     public int WeaponParameter;
@@ -120,6 +122,17 @@ public struct CharacterVisualRoot : IComponentData
     public uint HitSequence;
     public byte Initialized;
     public float SkeletalBlend;
+    public float DashRecovery;
+    public float3 Recoil;
+    public float ReactionRemaining;
+    public EnemyMotionState Enemy;
+}
+
+public struct EnemyMotionState
+{
+    public float3 Velocity;
+    public float KnockbackProgress;
+    public bool bInterrupted;
 }
 
 public struct CharacterPoseMatrix : IBufferElementData
@@ -175,6 +188,12 @@ public struct CharacterRenderTransform : IComponentData
 public struct CharacterCorpseDissolve : IComponentData
 {
     public float Value;
+}
+
+[MaterialProperty("_CombatLight")]
+public struct CharacterCombatLight : IComponentData
+{
+    public float4 Value;
 }
 
 [System.Serializable]

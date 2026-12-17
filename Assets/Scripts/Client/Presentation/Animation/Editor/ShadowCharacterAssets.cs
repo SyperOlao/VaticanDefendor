@@ -77,10 +77,14 @@ public static class ShadowCharacterAssets
         }
         var Serialized = new SerializedObject(Definition);
         Serialized.FindProperty("_model").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(Root + "/Models/" + Name + ".fbx");
+        if (!bPlayer)
+        {
+            Serialized.FindProperty("_clipSkeleton").objectReferenceValue = Serialized.FindProperty("_model").objectReferenceValue;
+        }
         Serialized.FindProperty("_height").floatValue = Height;
         Serialized.FindProperty("_rotation").vector3Value = Vector3.zero;
         Serialized.FindProperty("_weaponRotation").vector3Value = new Vector3(0, 0, -90);
-        Serialized.FindProperty("_weaponOffset").vector3Value = new Vector3(0.02f, 0, 0);
+        Serialized.FindProperty("_weaponOffset").vector3Value = new Vector3(0.092f, -0.044f, 0);
         Serialized.FindProperty("_weaponScale").floatValue = 0.75f;
         Serialized.FindProperty("_controller").objectReferenceValue = BuildController(Name, bPlayer);
         Serialized.ApplyModifiedPropertiesWithoutUndo();
@@ -142,49 +146,123 @@ public static class ShadowCharacterAssets
         Controller.AddParameter("MoveSpeed", AnimatorControllerParameterType.Float);
         Controller.AddParameter("Mode", AnimatorControllerParameterType.Int);
         Controller.AddParameter("Weapon", AnimatorControllerParameterType.Int);
-        Controller.AddParameter("Variation", AnimatorControllerParameterType.Float);
         Controller.AddParameter("ActionProgress", AnimatorControllerParameterType.Float);
-        Controller.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
-        AnimatorStateMachine Machine = Controller.layers[0].stateMachine;
-        AnimatorState Movement = Machine.AddState("Locomotion", new Vector3(300, 0));
-        Machine.defaultState = Movement;
-        var Tree = new BlendTree { name = "Idle Walk Run", blendType = BlendTreeType.Simple1D, blendParameter = "MoveSpeed", useAutomaticThresholds = false };
-        AssetDatabase.AddObjectToAsset(Tree, Controller);
-        Tree.AddChild(Clip("MM_Idle"), 0);
-        Tree.AddChild(Clip("MF_Unarmed_Walk_Fwd"), 1.6f);
-        Tree.AddChild(Clip("Run_Fwd_Anim"), 4.5f);
-        Movement.motion = Tree;
-        AnimatorStateTransition Return = Machine.AddAnyStateTransition(Movement);
-        ConfigureTransition(Return);
-        Return.AddCondition(AnimatorConditionMode.Equals, 0, "Mode");
-        string[] AttackClips = { "MM_Attack_01", "Attack_PrimaryA_Anim", "Attack_D_Med", "Attack_PrimaryB_Anim" };
-        int AttackCount = 4;
-        if (bPlayer)
+        if (!bPlayer)
         {
-            AttackClips = new[] { "Attack_PrimaryA_Anim", "Attack_PrimaryB_Anim", "Attack_D_Med" };
-            AttackCount = 3;
+            BuildEnemyStates(Controller);
+            return Controller;
         }
-        for (int Index = 0; Index < AttackCount; Index++)
+        Controller.AddParameter("Variation", AnimatorControllerParameterType.Float);
+        Controller.AddParameter("Attack", AnimatorControllerParameterType.Trigger);
+        string[] Roles = { "Sword", "Spear", "Axe" };
+        for (int Index = 0; Index < Roles.Length; Index++)
         {
-            AnimatorState Attack = AddAction(Controller, "Attack " + Index, 1, Clip(AttackClips[Index]), Index, new Vector3(300, 90 + Index * 65));
-            AnimatorStateTransition Restart = Machine.AddAnyStateTransition(Attack);
+            AddHeroMovement(Controller, Roles[Index], Index);
+            AnimatorState Attack = AddAction(Controller, "Attack " + Index, 1, HeroClip(Roles[Index] + "Strike"), Index, new Vector3(300, 210 + Index * 65));
+            AnimatorStateTransition Restart = Controller.layers[0].stateMachine.AddAnyStateTransition(Attack);
             ConfigureTransition(Restart);
+            Restart.duration = 0.035f;
             Restart.canTransitionToSelf = true;
             Restart.AddCondition(AnimatorConditionMode.Equals, 1, "Mode");
             Restart.AddCondition(AnimatorConditionMode.Equals, Index, "Weapon");
             Restart.AddCondition(AnimatorConditionMode.If, 0, "Attack");
         }
-        AddAction(Controller, "Special", 2, Clip("MM_ChargedAttack"), -1, new Vector3(600, 90));
-        AddAction(Controller, "Guard", 3, Clip("Ability_Block_Anim"), -1, new Vector3(600, 180));
-        AddAction(Controller, "Dash", 4, Clip("MM_Dash"), -1, new Vector3(600, 270));
-        AddAction(Controller, "Charge", 5, Clip("Attack_A_Fast_Anim"), -1, new Vector3(600, 360));
-        AddAction(Controller, "Hit", 6, Clip("HitReact_Front"), -1, new Vector3(900, 90));
+        Motion Special = WeaponMotions(Controller, "Special");
+        AddAction(Controller, "Special", 2, Special, -1, new Vector3(600, 90));
+        AddAction(Controller, "Guard", 3, WeaponMotions(Controller, "Guard"), -1, new Vector3(600, 180));
+        AddAction(Controller, "Dash", 4, WeaponMotions(Controller, "Dash"), -1, new Vector3(600, 270));
+        AddAction(Controller, "Charge", 5, Special, -1, new Vector3(600, 360));
         AddAction(Controller, "Death", 7, Clip("MM_Death_Front_01"), -1, new Vector3(900, 180));
         EditorUtility.SetDirty(Controller);
         return Controller;
     }
 
-    private static AnimatorState AddAction(AnimatorController Controller, string Name, int Mode, AnimationClip Clip, int Weapon, Vector3 Position)
+    private static AnimationClip HeroClip(string Name)
+    {
+        return AssetDatabase.LoadAssetAtPath<AnimationClip>(Root + "/Animations/Hero/" + Name + ".anim");
+    }
+
+    private static BlendTree WeaponMotions(AnimatorController Controller, string Action)
+    {
+        var Tree = new BlendTree
+        {
+            name = Action + " by weapon", blendType = BlendTreeType.Simple1D, blendParameter = "Variation",
+            useAutomaticThresholds = false
+        };
+        AssetDatabase.AddObjectToAsset(Tree, Controller);
+        Tree.AddChild(HeroClip("Sword" + Action), 0);
+        Tree.AddChild(HeroClip("Spear" + Action), 1);
+        Tree.AddChild(HeroClip("Axe" + Action), 2);
+        return Tree;
+    }
+
+    private static void AddHeroMovement(AnimatorController Controller, string Role, int Index)
+    {
+        AnimatorStateMachine Machine = Controller.layers[0].stateMachine;
+        AnimatorState Movement = Machine.AddState(Role + " movement", new Vector3(300, Index * 65));
+        if (Index == 0)
+        {
+            Machine.defaultState = Movement;
+        }
+        var Tree = new BlendTree
+        {
+            name = Role + " movement", blendType = BlendTreeType.Simple1D, blendParameter = "MoveSpeed",
+            useAutomaticThresholds = false
+        };
+        AssetDatabase.AddObjectToAsset(Tree, Controller);
+        Tree.AddChild(HeroClip(Role + "Idle"), 0);
+        Tree.AddChild(HeroClip(Role + "Run"), 3.65f);
+        Movement.motion = Tree;
+        AnimatorStateTransition Return = Machine.AddAnyStateTransition(Movement);
+        ConfigureTransition(Return);
+        Return.AddCondition(AnimatorConditionMode.Equals, 0, "Mode");
+        Return.AddCondition(AnimatorConditionMode.Equals, Index, "Weapon");
+    }
+
+    private static void BuildEnemyStates(AnimatorController Controller)
+    {
+        AnimatorStateMachine Machine = Controller.layers[0].stateMachine;
+        AnimationClip Motion(string Name)
+        {
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(Root + "/Animations/Enemies/" + Name + ".anim");
+        }
+        void AddRole(string Role, int Kind, string Attack, float Row, float RunSpeed)
+        {
+            AnimatorState Movement = Machine.AddState(Role, new Vector3(300, Row));
+            var Tree = new BlendTree
+            {
+                name = Role + " movement", blendType = BlendTreeType.Simple1D, blendParameter = "MoveSpeed",
+                useAutomaticThresholds = false
+            };
+            AssetDatabase.AddObjectToAsset(Tree, Controller);
+            Tree.AddChild(Motion(Role + "Idle"), 0);
+            Tree.AddChild(Motion(Role + "Run"), RunSpeed);
+            Movement.motion = Tree;
+            AnimatorStateTransition Return = Machine.AddAnyStateTransition(Movement);
+            ConfigureTransition(Return);
+            Return.AddCondition(AnimatorConditionMode.Equals, 0, "Mode");
+            Return.AddCondition(AnimatorConditionMode.Equals, Kind, "Weapon");
+            AddAction(Controller, Attack, 1, Motion(Attack), Kind, new Vector3(560, Row));
+        }
+        switch (Controller.name)
+        {
+            case "Demon":
+                AddRole("Claw", 0, "RakingStrike", 0, 2.55f);
+                AddRole("Archer", 3, "DrawAndRelease", 90, 2.5f);
+                break;
+            case "BossDemon":
+                AddRole("Brute", 1, "GroundSlam", 0, 1.85f);
+                break;
+            case "ArmoredDemon":
+                AddRole("Lancer", 2, "SpearCharge", 0, 2.4f);
+                break;
+        }
+        Machine.defaultState = Machine.states[0].state;
+        AddAction(Controller, "Knockback", 6, Motion(Controller.name + "Knockback"), -1, new Vector3(440, 180));
+        EditorUtility.SetDirty(Controller);
+    }
+
+    private static AnimatorState AddAction(AnimatorController Controller, string Name, int Mode, Motion Clip, int Weapon, Vector3 Position)
     {
         AnimatorStateMachine Machine = Controller.layers[0].stateMachine;
         AnimatorState State = Machine.AddState(Name, Position);
@@ -193,6 +271,14 @@ public static class ShadowCharacterAssets
         State.timeParameter = "ActionProgress";
         AnimatorStateTransition Transition = Machine.AddAnyStateTransition(State);
         ConfigureTransition(Transition);
+        if (Controller.name == "Player" && Mode == 1)
+        {
+            Transition.duration = 0.035f;
+        }
+        if (Mode == 4)
+        {
+            Transition.duration = 0.064f;
+        }
         Transition.AddCondition(AnimatorConditionMode.Equals, Mode, "Mode");
         if (Weapon >= 0)
         {

@@ -6,7 +6,7 @@ namespace VaticanDefendor.Content
     [CreateAssetMenu(menuName = "VaticanDefendor/Content/Client Presentation")]
     public sealed class ClientPresentationDefinition : ScriptableObject
     {
-        [SerializeField] private Vector3 _battleCameraOffset = new Vector3(0, 13, -17);
+        [SerializeField] private Vector3 _battleCameraOffset = new Vector3(0, 9.1f, -11.9f);
         [SerializeField] private Shader _battleBackdropShader;
         [SerializeField] private Texture2D[] _battleBackdrops = System.Array.Empty<Texture2D>();
         [SerializeField] private float _mapHeight = 45;

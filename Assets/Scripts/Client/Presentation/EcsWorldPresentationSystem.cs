@@ -30,6 +30,9 @@ public struct WorldVisualFeedback : IComponentData
     public uint SpecialSequence;
     public byte Dead;
     public float NextDefensePulse;
+    public byte EnemyPhase;
+    public byte SkeletalFlight;
+    public byte HeroMotion;
 }
 
 public struct WorldDamageNumber : IComponentData
@@ -65,6 +68,7 @@ public struct WorldVisualPart : IComponentData
     public float4 Color;
     public float3 Pivot;
     public int WeaponIndex;
+    public float WeaponLength;
     public int Animation;
     public int PartIndex;
     public bool bGatheringTool;
@@ -80,6 +84,8 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
     private readonly Dictionary<StructureKind, (int Index, Bounds Bounds, float HeightMeters)> _buildingModels = new();
     private RenderMeshArray _meshes;
     private int _gatheringShovelModel;
+    private int _archerBowModel;
+    private int _fireArrowModel;
     private EntityQuery _logical;
     private EntityQuery _cleanup;
     private EntityQuery _effects;
@@ -180,6 +186,12 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         _catalog = Catalog;
         _presentation = Presentation;
         _gatheringShovelModel = System.Array.FindIndex(Catalog.Models, Model => Model.Name == "GatheringShovel");
+        _archerBowModel = System.Array.FindIndex(Catalog.Models, Model => Model.Name == "RecurveBow");
+        _fireArrowModel = System.Array.FindIndex(Catalog.Models, Model => Model.Name == "FireArrow");
+        if (_archerBowModel < 0 || _fireArrowModel < 0)
+        {
+            throw new System.InvalidOperationException("The ECS presentation catalog is missing the archer bow or arrow.");
+        }
         if (_gatheringShovelModel < 0)
         {
             throw new System.InvalidOperationException("The ECS presentation catalog is missing the gathering shovel model.");
@@ -385,6 +397,10 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     {
                         AddModel(Owner, 0, Matrix4x4.identity, true, 1);
                     }
+                    if (Kind == 4)
+                    {
+                        AddModel(Owner, _archerBowModel, Matrix4x4.identity);
+                    }
                 }
                 else
                 {
@@ -412,6 +428,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
     private void UpdateProjectiles()
     {
         _activeProjectiles.Clear();
+        RiverMapConfiguration Map = Surface;
         using EntityQuery Containers = EntityManager.CreateEntityQuery(typeof(CombatProjectileState));
         using NativeArray<Entity> Entities = Containers.ToEntityArray(Allocator.Temp);
         foreach (Entity Container in Entities)
@@ -425,10 +442,24 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 {
                     Visual = EntityManager.CreateEntity(typeof(LocalTransform), typeof(WorldProjectileVisual));
                     EntityManager.AddBuffer<WorldVisualChild>(Visual);
-                    AddModel(Visual, 29, Matrix4x4.identity);
+                    int Model = 29;
+                    if (Projectile.Friendly == 0)
+                    {
+                        Model = _fireArrowModel;
+                    }
+                    AddModel(Visual, Model, Matrix4x4.identity);
                     _projectileVisuals.Add(Key, Visual);
                 }
-                EntityManager.SetComponentData(Visual, LocalTransform.FromPosition(new float3(Projectile.Position.x, 0.9f, Projectile.Position.y)));
+                float Height = 0.9f;
+                if (Projectile.Friendly == 0)
+                {
+                    Height = 1.04f;
+                    if (Map != null)
+                    {
+                        Height += Map.Height(Projectile.Position.x, Projectile.Position.y);
+                    }
+                }
+                EntityManager.SetComponentData(Visual, LocalTransform.FromPosition(new float3(Projectile.Position.x, Height, Projectile.Position.y)));
                 EntityManager.SetComponentData(Visual, new WorldProjectileVisual { Direction = Projectile.Direction, Friendly = Projectile.Friendly });
             }
         }
@@ -456,6 +487,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
 
     private void UpdateEffects()
     {
+        _swingingHeroes.Clear();
         float Delta = UnityEngine.Time.deltaTime;
         using EntityQuery ActivityQuery = EntityManager.CreateEntityQuery(typeof(VaticanDefendor.Session.RunActivityState));
         if (!ActivityQuery.IsEmptyIgnoreFilter)
@@ -547,13 +579,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 }
                 if (bEnemy)
                 {
-                    float3 HitPosition = Position + new float3(0, 0.9f, 0);
-                    if (Impact.SkeletalFlight != 0)
-                    {
-                        HitPosition = Impact.ChestPosition;
-                    }
-                    AddBloodSpray(HitPosition, Impact.Direction, (uint)Actor.Index ^ Health.HitSequence);
-                    AddImportedBloodSpatter(Position, Impact.Direction, Map);
+                    EnemyHit(Actor, Position, Health, Impact, Map);
                 }
                 else
                 {
@@ -569,30 +595,33 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     }
                 }
             }
-            if (bHero && Action.AttackSequence > Previous.AttackSequence && Action.MotionKind != 2 &&
+            if (bHero && Action.AttackSequence > Previous.AttackSequence && Action.MotionKind == 0 &&
                 Action.SpecialRecoveryRemaining <= 0)
             {
                 DynamicBuffer<EquippedWeapon> Weapons = EntityManager.GetBuffer<EquippedWeapon>(Actor);
                 EquippedWeapon Weapon = Weapons[Action.ActiveSlot];
                 float Radius = Weapon.Range;
-                if (Action.MotionKind == 1)
-                {
-                    Radius = Weapon.DashRange;
-                }
                 float Width = Radius;
                 if (Weapon.ModelIndex == 1)
                 {
                     Width = Weapon.HalfWidth;
                 }
+                float4 Tint = WeaponColor(Weapon.ModelIndex);
+                Tint.w *= 0.42f;
                 SpawnEffect(31 + Weapon.ModelIndex, Position + new float3(0, 0.1f, 0), new WorldCombatEffect
                 {
                     Duration = 0.16f, Scale = new float3(Width, 1, Radius),
-                    Color = WeaponColor(Weapon.ModelIndex), Direction = Action.Facing
+                    Color = Tint, Direction = Action.Facing
                 });
             }
             if (bHero && Health.Dead == 0 && Delta > 0)
             {
+                UpdateHeroMotionEffects(Actor, Position, Action, ref Previous, Map);
                 UpdateSpecialEffects(Actor, Position, Action, ref Previous, Map);
+            }
+            if (bEnemy && Health.Dead == 0 && Delta > 0 && EntityManager.HasComponent<EnemyCombatAttackState>(Actor))
+            {
+                UpdateEnemyEffects(Actor, Position, Impact, ref Previous, Map);
             }
             Previous.HitSequence = math.max(Previous.HitSequence, Health.HitSequence);
             Previous.AttackSequence = math.max(Previous.AttackSequence, Action.AttackSequence);
@@ -600,8 +629,8 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             Previous.Dead = Health.Dead;
             EntityManager.SetComponentData(Actor, Previous);
         }
-        ReleaseInactiveSpecialEffects();
-        DrawBattleEffects(Delta, Map);
+        ReleaseInactiveCombatEffects();
+        _battleDelta = Delta;
     }
 
     private static float4 WeaponColor(int ModelIndex)
@@ -691,6 +720,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     EntityManager.AddComponentData(Child.Value, new URPMaterialPropertyBaseColor { Value = new float4(1) });
                 }
                 EntityManager.AddComponent<CharacterCorpseDissolve>(Child.Value);
+                EntityManager.AddComponent<CharacterCombatLight>(Child.Value);
             }
         }
         EntityManager.GetBuffer<WorldVisualChild>(Owner).Add(new WorldVisualChild { Value = Root });
@@ -725,6 +755,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 Color = Tint,
                 Pivot = Part.Pivot,
                 WeaponIndex = Part.WeaponIndex,
+                WeaponLength = _catalog.Meshes[Part.Mesh].bounds.max.y,
                 Animation = PartAnimation,
                 PartIndex = Part.PartIndex,
                 bGatheringTool = bGatheringTool
@@ -778,6 +809,7 @@ public partial class WorldVisualPartSystem : SystemBase
             EnemyTuning = GetComponentLookup<EnemyCombatTuning>(true),
             bLinear = QualitySettings.activeColorSpace == ColorSpace.Linear
         }.ScheduleParallel(Dependency);
+        World.GetExistingSystemManaged<EcsWorldPresentationSystem>().DrawBattleEffects(Dependency);
     }
 
 }
@@ -845,7 +877,7 @@ public partial struct WorldVisualAnimationJob : IJobEntity
             {
                 WorldProjectileVisual Projectile = Projectiles[Part.Owner];
                 Rotation = quaternion.LookRotationSafe(new float3(Projectile.Direction.x, 0, Projectile.Direction.y), math.up());
-                Tint = new float4(1, 0.35f, 0.2f, 1);
+                Tint = new float4(1);
                 if (Projectile.Friendly != 0)
                 {
                     Tint = new float4(1, 0.9f, 0.5f, 1);
@@ -921,9 +953,9 @@ public partial struct WorldVisualAnimationJob : IJobEntity
                     {
                         Width = Radius;
                     }
-                    Position = new float3(Attack.Origin.x, 0.07f, Attack.Origin.y);
+                    Position = new float3(Attack.Origin.x, Position.y + 0.07f, Attack.Origin.y);
                     Local = math.mul(float4x4.Scale(new float3(Width, 1, Radius)), Local);
-                    Tint = new float4(1, 0.22f, 0.08f, 0.15f + (1 - math.saturate(Attack.Remaining / Tuning.WindupSeconds)) * 0.6f);
+                    Tint = new float4(1, 0.16f, 0.06f, 1 - math.saturate(Attack.Remaining / Tuning.WindupSeconds));
                 }
                 if (Attack.Phase == 1 && Part.Animation != 7)
                 {
@@ -964,7 +996,25 @@ public partial struct WorldVisualAnimationJob : IJobEntity
             Entity Root = Instances[Part.Owner].Root;
             if (Hands.HasComponent(Root))
             {
-                Transform.Value = math.mul(Hands[Root].Right, math.mul(float4x4.Translate(-Part.Pivot), Part.LocalMatrix));
+                CharacterHandPose Grip = Hands[Root];
+                if (EnemyTuning.TryGetComponent(Part.Owner, out EnemyCombatTuning Enemy))
+                {
+                    CharacterVisualRoot Rig = Characters[Root];
+                    if (Enemy.Kind == 3)
+                    {
+                        Transform.Value = BowPose(Rig, Grip, EnemyAttacks[Part.Owner].Phase, out Tint.w);
+                    }
+                    else
+                    {
+                        float3 Axis = math.normalizesafe(Grip.Left.c3.xyz - Grip.Right.c3.xyz, Rig.WorldMatrix.c2.xyz);
+                        quaternion Alignment = quaternion.LookRotationSafe(math.cross(Rig.WorldMatrix.c0.xyz, Axis), Axis);
+                        Transform.Value = float4x4.TRS(Grip.Right.c3.xyz + Axis * 0.37f, Alignment, new float3(1));
+                    }
+                }
+                else
+                {
+                    Transform.Value = math.mul(Grip.Right, math.mul(float4x4.Translate(-Part.Pivot), Part.LocalMatrix));
+                }
             }
         }
         if (bLinear)
@@ -972,6 +1022,28 @@ public partial struct WorldVisualAnimationJob : IJobEntity
             Tint = CombatRenderColor.ToLinear(Tint);
         }
         Color.Value = Tint;
+    }
+
+    private static float4x4 BowPose(in CharacterVisualRoot Rig, in CharacterHandPose Hands, byte Phase, out float Draw)
+    {
+        float Aim = 0;
+        if (Rig.Mode == 1)
+        {
+            Aim = math.smoothstep(0.06f, 0.28f, Rig.Progress) * (1 - math.smoothstep(0.54f, 0.92f, Rig.Progress));
+        }
+        float3 Wrist = Hands.Left.c3.xyz;
+        float3 Line = Wrist + math.up() * 0.05f - Hands.Right.c3.xyz;
+        float3 Forward = Rig.WorldMatrix.c2.xyz;
+        float3 Carry = math.normalizesafe(Forward - Rig.WorldMatrix.c0.xyz * 0.96f - math.up() * 0.24f);
+        float3 Direction = math.lerp(Carry, Forward, Aim);
+        Draw = 0;
+        if (Phase == 1 && Rig.Progress >= 0.14f)
+        {
+            Draw = math.clamp(math.length(Line), 0.17f, 0.69f);
+            Direction = math.lerp(Direction, math.normalizesafe(Line, Forward), 1 - math.smoothstep(0.31f, 0.49f, Rig.Progress));
+        }
+        quaternion Alignment = math.mul(quaternion.LookRotationSafe(Direction, math.up()), quaternion.RotateZ(math.lerp(-0.88f, -0.22f, Aim)));
+        return float4x4.TRS(Wrist, Alignment, new float3(1));
     }
 }
 #endif

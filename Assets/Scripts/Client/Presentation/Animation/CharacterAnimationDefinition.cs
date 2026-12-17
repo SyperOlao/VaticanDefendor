@@ -12,6 +12,7 @@ public struct CharacterAnimationClipDefinition
 public sealed class CharacterAnimationDefinition : ScriptableObject
 {
     [SerializeField] private GameObject _model;
+    [SerializeField] private GameObject _clipSkeleton;
     [SerializeField] private RuntimeAnimatorController _controller;
     [SerializeField] private TextAsset _poses;
     [SerializeField] private CharacterAnimationClipDefinition[] _clips = Array.Empty<CharacterAnimationClipDefinition>();
@@ -25,6 +26,7 @@ public sealed class CharacterAnimationDefinition : ScriptableObject
     [SerializeField] private float _contactTime = 0.5f;
 
     public GameObject Model => _model;
+    public GameObject ClipSkeleton => _clipSkeleton;
     public RuntimeAnimatorController Controller => _controller;
     public TextAsset Poses => _poses;
     public CharacterAnimationClipDefinition[] Clips => _clips;

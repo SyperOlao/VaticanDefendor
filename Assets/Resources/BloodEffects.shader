@@ -49,6 +49,13 @@ Shader "VaticanDefendor/BloodEffects"
 
             half4 BloodFragment(Varyings Input) : SV_Target
             {
+                if (Input.Coordinate.z > 3.5)
+                {
+                    half Edge = 1 - smoothstep(0, 0.13, abs(Input.Coordinate.x - 0.915));
+                    half Body = smoothstep(0, 0.97, Input.Coordinate.x);
+                    half3 Light = lerp(Input.Tint.rgb, 1, 0.48h * Edge);
+                    return half4(Light * (1 + Edge * 0.55h), Input.Tint.a * (0.34h * Body + 0.54h * Edge));
+                }
                 if (Input.Coordinate.z > 2.5)
                 {
                     return Input.Tint * SAMPLE_TEXTURE2D(_BloodHit, sampler_BloodHit, Input.Coordinate.xy);

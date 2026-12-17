@@ -13,6 +13,7 @@ Shader "VaticanDefendor/Skinned Character"
         _UsePacked ("Use packed map", Float) = 0
         [HideInInspector] _SkinMatrixIndex ("Skin matrix index", Float) = 0
         [HideInInspector] _CorpseDissolve ("Corpse dissolve", Range(0,1)) = 0
+        [HideInInspector] _CombatLight ("Impact direction, flash and windup", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -33,6 +34,7 @@ Shader "VaticanDefendor/Skinned Character"
             float _UsePacked;
             float _SkinMatrixIndex;
             float _CorpseDissolve;
+            float4 _CombatLight;
         CBUFFER_END
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
@@ -43,9 +45,11 @@ Shader "VaticanDefendor/Skinned Character"
                 UNITY_DOTS_INSTANCED_PROP(float4, _BaseColor)
                 UNITY_DOTS_INSTANCED_PROP(float, _SkinMatrixIndex)
                 UNITY_DOTS_INSTANCED_PROP(float, _CorpseDissolve)
+                UNITY_DOTS_INSTANCED_PROP(float4, _CombatLight)
             UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
             #define _BaseColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _BaseColor)
             #define _CorpseDissolve UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _CorpseDissolve)
+            #define _CombatLight UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _CombatLight)
             ByteAddressBuffer _SkinMatrices;
             float3x4 LoadBone(uint Index)
             {
@@ -157,6 +161,12 @@ Shader "VaticanDefendor/Skinned Character"
             Surface.smoothness = lerp(_Smoothness,1-Packed.g,_UsePacked);
             Surface.occlusion = lerp(1,Packed.r,_UsePacked);
             Surface.emission = SAMPLE_TEXTURE2D(_EmissionMap,sampler_EmissionMap,Input.Coordinates).rgb * _EmissionColor.rgb;
+            half4 Combat = _CombatLight;
+            half Rim = 1 - saturate(abs(dot(Lighting.normalWS, Lighting.viewDirectionWS)));
+            half Facing = saturate(dot(Lighting.normalWS.xz, Combat.xy) * 0.65h + 0.35h);
+            Surface.emission += half3(1, 0.095h, 0.012h) * (Combat.w * Rim * Rim * 0.87h);
+            Surface.emission += lerp(half3(1, 0.18h, 0.04h), half3(1, 0.89h, 0.64h), Combat.z)
+                * Combat.z * (0.095h + Facing * 0.47h + Rim * Rim * 0.25h);
             half4 Color = UniversalFragmentPBR(Lighting,Surface);
             Color.rgb = MixFog(Color.rgb,Input.Fog);
             return Color;

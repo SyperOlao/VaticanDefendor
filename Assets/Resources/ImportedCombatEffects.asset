@@ -26,3 +26,10 @@ MonoBehaviour:
   _axeLeap: {fileID: 6404004785183035254, guid: c2c96ea673ccd294aaab20c97f1e6b95, type: 3}
   _axeBlessing: {fileID: 9198506112454036798, guid: 38072fc3dae5c414b959349163fadcad, type: 3}
   _pulse: {fileID: 2683289497371611679, guid: 91423c9d4d97adc4fac7490ee1c9ad9a, type: 3}
+  _clawStrike: {fileID: 5122167845111334865, guid: 97310992db2bd36448a11618c347538a, type: 3}
+  _groundPound: {fileID: 8233780598046783000, guid: e0620dcfa8e80864a988b0443573d840, type: 3}
+  _lanceWake: {fileID: 5569340982924480911, guid: 2552d56b02763ff489b7ae5bf9b436e2, type: 3}
+  _arrowRelease: {fileID: 7204589138848541282, guid: 9528c21a7b3d04a449dab7ee1451a728, type: 3}
+  _landingDust: {fileID: 7291316293847534900, guid: 733acc68f06a62f498a20676ce112812, type: 3}
+  _contactSparks: {fileID: 1141184489329051503, guid: 9f71236bdbe334549955f1a9873d47a7, type: 3}
+  _dashWake: {fileID: 3933807668281770494, guid: 562b12b233aa1ce49a16714b682cd118, type: 3}

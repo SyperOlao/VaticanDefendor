@@ -42,7 +42,7 @@ public partial class CharacterAnimationSystem : SystemBase
         float ChargeDuration = SystemAPI.GetSingleton<HeroActionTuning>().ChargeSeconds;
         Dependency = new CharacterPoseJob
         {
-            Delta = Delta, SwingDuration = Feel.SwingDuration, FlashDuration = Feel.HitFlashDuration, CorpseDuration = Feel.CorpseDuration,
+            Delta = Delta, SwingDuration = Feel.SwingDuration, SpecialFinishDuration = Feel.SpecialFinishDuration, CorpseDuration = Feel.CorpseDuration,
             ChargeDuration = ChargeDuration, DefenseCastDuration = Feel.DefenseCastDuration,
             Positions = GetComponentLookup<LocalTransform>(true), Health = GetComponentLookup<CombatHealth>(true),
             Actions = GetComponentLookup<HeroActionState>(true), Impacts = GetComponentLookup<CombatImpactState>(true),
@@ -66,7 +66,7 @@ public partial struct CharacterPoseJob : IJobEntity
 {
     public float Delta;
     public float SwingDuration;
-    public float FlashDuration;
+    public float SpecialFinishDuration;
     public float CorpseDuration;
     public float ChargeDuration;
     public float DefenseCastDuration;
@@ -100,6 +100,7 @@ public partial struct CharacterPoseJob : IJobEntity
             return;
         }
         Impacts.TryGetComponent(Root.Owner, out CombatImpactState SkeletalImpact);
+        bool bEnemy = EnemyAttacks.TryGetComponent(Root.Owner, out EnemyCombatAttackState Attack);
         if (bDead)
         {
             Root.SkeletalBlend = 0;
@@ -110,27 +111,40 @@ public partial struct CharacterPoseJob : IJobEntity
         }
         else
         {
-            Root.SkeletalBlend = math.max(0, Root.SkeletalBlend - Delta * 8);
+            Root.SkeletalBlend = math.max(0, Root.SkeletalBlend - Delta * 3.2f);
         }
         if (Delta > 0 || Root.Initialized == 0)
         {
-            float Speed = 0;
-            if (Root.Initialized != 0 && Delta > 0)
-            {
-                Speed = math.length((Position - Root.PreviousPosition).xz) / Delta;
-            }
-            Root.Speed = math.lerp(Root.Speed, math.min(Speed, 8), math.saturate(Delta * 12));
             Root.Mode = 0;
             Root.Progress = 0;
             Root.Attack = 0;
             if (Actions.HasComponent(Root.Owner))
             {
+                const float ChargeEnd = 0.22f;
+                const float SpecialContact = 0.78f;
+                const float DashContact = 0.72f;
+                const float DashSettleSeconds = 0.17f;
                 HeroActionState Action = Actions[Root.Owner];
-                Rotation = quaternion.LookRotationSafe(new float3(Action.Facing.x, 0, Action.Facing.y), math.up());
+                if (Action.MotionKind != 0)
+                {
+                    Root.Speed = 0;
+                }
+                else if (bHadPose)
+                {
+                    float Speed = math.length((Position - Root.PreviousPosition).xz) / Delta;
+                    Root.Speed = math.lerp(Root.Speed, math.min(Speed, 8), math.saturate(Delta * 12));
+                }
+                float2 Facing = Action.Facing;
+                if (Action.MotionKind != 0)
+                {
+                    Facing = math.normalizesafe(Action.AttackDirection, Facing);
+                }
+                Rotation = quaternion.LookRotationSafe(new float3(Facing.x, 0, Facing.y), math.up());
                 if (Weapons.HasBuffer(Root.Owner) && Action.ActiveSlot < Weapons[Root.Owner].Length)
                 {
                     EquippedWeapon Weapon = Weapons[Root.Owner][Action.ActiveSlot];
                     Root.Weapon = Weapon.ModelIndex;
+                    Root.Variation = Root.Weapon;
                     if (Action.MotionKind == 2)
                     {
                         float Progress = math.saturate(Action.MotionElapsed / Action.MotionDuration);
@@ -144,102 +158,74 @@ public partial struct CharacterPoseJob : IJobEntity
                 if (Action.AttackSequence > Root.AttackSequence)
                 {
                     Root.Attack = 1;
-                    Root.Variation = (int)(Action.AttackSequence % 3);
+                    Root.DashRecovery = 0;
                 }
                 Root.AttackSequence = math.max(Action.AttackSequence, Root.AttackSequence);
-                if (Action.Gathering != 0 && Action.GatheringTarget != 0)
+                if (Action.MotionKind == 1)
                 {
-                    Root.Mode = CharacterVisualRoot.GatheringMode;
+                    Root.Mode = 4;
+                    Root.Progress = DashContact * math.saturate(Action.MotionElapsed / Action.MotionDuration);
+                    Root.DashRecovery = DashSettleSeconds;
                 }
-                if (Action.ChargeProgress > 0)
+                else if (Action.MotionKind == 2)
                 {
-                    Root.Mode = 5;
-                    Root.Progress = math.saturate(Action.ChargeProgress / ChargeDuration) * Data.ContactTime;
+                    Root.Mode = 2;
+                    Root.Progress = math.lerp(ChargeEnd, SpecialContact, math.saturate(Action.MotionElapsed / Action.MotionDuration));
                 }
-                if (Action.SpecialRecoveryRemaining > 0)
+                else if (Action.SpecialRecoveryRemaining > 0)
                 {
                     if (Action.SpecialVisualRemaining > 0)
                     {
                         Root.Mode = 2;
-                        Root.Progress = 1;
+                        Root.Progress = math.lerp(1, SpecialContact, math.saturate(Action.SpecialRecoveryRemaining / SpecialFinishDuration));
                     }
                     else
                     {
                         Root.Mode = 3;
-                        Root.Progress = 1 - math.saturate(Action.SpecialRecoveryRemaining / DefenseCastDuration);
+                        Root.Progress = math.lerp(1, ChargeEnd, math.saturate(Action.SpecialRecoveryRemaining / DefenseCastDuration));
                     }
                 }
-                if (Action.SwingRemaining > 0)
+                else if (Action.ChargeProgress > 0)
+                {
+                    Root.Mode = 5;
+                    Root.Progress = math.saturate(Action.ChargeProgress / ChargeDuration) * ChargeEnd;
+                    Root.DashRecovery = 0;
+                }
+                else if (Action.Gathering != 0 && Action.GatheringTarget != 0)
+                {
+                    Root.Mode = CharacterVisualRoot.GatheringMode;
+                    Root.DashRecovery = 0;
+                }
+                else if (Root.DashRecovery > 0)
+                {
+                    Root.Mode = 4;
+                    Root.DashRecovery = math.max(0, Root.DashRecovery - Delta);
+                    Root.Progress = math.lerp(1, DashContact, Root.DashRecovery / DashSettleSeconds);
+                }
+                else if (Action.SwingRemaining > 0)
                 {
                     Root.Mode = 1;
                     Root.Progress = 1 - math.saturate(Action.SwingRemaining / SwingDuration);
                 }
-                if (Action.MotionKind != 0)
-                {
-                    Root.Mode = 4;
-                    if (Action.MotionKind == 2)
-                    {
-                        Root.Mode = 2;
-                    }
-                    Root.Progress = math.saturate(Action.MotionElapsed / Action.MotionDuration);
-                }
             }
-            else if (EnemyAttacks.HasComponent(Root.Owner))
+            else if (bEnemy)
             {
-                EnemyCombatAttackState Attack = EnemyAttacks[Root.Owner];
-                EnemyCombatTuning Tuning = EnemyTuning[Root.Owner];
-                Root.Weapon = Tuning.Kind;
-                float3 Movement = OwnerTransform.Position - Root.PreviousPosition;
-                if (Root.Initialized != 0 && math.lengthsq(Movement.xz) > 0.000001f)
-                {
-                    Rotation = quaternion.LookRotationSafe(new float3(Movement.x, 0, Movement.z), math.up());
-                }
-                if (Attack.Phase == 1 || Attack.Phase == 3)
-                {
-                    Rotation = quaternion.LookRotationSafe(new float3(Attack.Direction.x, 0, Attack.Direction.y), math.up());
-                }
-                else if (Positions.HasComponent(Attack.Target))
-                {
-                    Rotation = quaternion.LookRotationSafe(new float3((Positions[Attack.Target].Position - Position).x, 0, (Positions[Attack.Target].Position - Position).z), math.up());
-                }
-                if (Attack.Phase == 1)
-                {
-                    Root.Mode = 1;
-                    Root.Progress = (1 - math.saturate(Attack.Remaining / Tuning.WindupSeconds)) * Data.ContactTime;
-                }
-                if (Attack.Phase == 2 && Tuning.RecoverySeconds - Attack.Remaining < SwingDuration)
-                {
-                    Root.Mode = 1;
-                    Root.Progress = math.lerp(Data.ContactTime, 1, math.saturate((Tuning.RecoverySeconds - Attack.Remaining) / SwingDuration));
-                }
-                if (Attack.Phase == 3)
-                {
-                    Root.Mode = 1;
-                    Root.Progress = math.lerp(Data.ContactTime, 1, 1 - math.saturate(Attack.Remaining / Tuning.DashDuration));
-                }
-                if (Attack.Sequence > Root.AttackSequence)
-                {
-                    Root.Attack = 1;
-                }
-                Root.AttackSequence = math.max(Attack.Sequence, Root.AttackSequence);
+                Rotation = EnemyPose(ref Root, OwnerTransform, SkeletalImpact, Attack, Data.ContactTime,
+                    Poses[Graph.Pelvis].Value.c3.xyz);
             }
-            if (Impacts.HasComponent(Root.Owner))
+            if (SkeletalImpact.PushRemaining > 0 && SkeletalImpact.PushDuration > 0)
             {
-                CombatImpactState Impact = Impacts[Root.Owner];
-                if (Impact.PushRemaining > 0 && Impact.PushDuration > 0)
-                {
-                    Position.y += math.sin((1 - math.saturate(Impact.PushRemaining / Impact.PushDuration)) * math.PI) * Impact.LaunchHeight;
-                }
-                if (Impact.FlashRemaining > 0 && Root.Mode != 2 && Root.Mode != 4)
-                {
-                    Root.Mode = 6;
-                    Root.Progress = 1 - math.saturate(Impact.FlashRemaining / FlashDuration);
-                }
-                if (bDead)
-                {
-                    Root.Mode = 7;
-                    Root.Progress = math.saturate(Impact.DeathElapsed / CorpseDuration);
-                }
+                Position.y += math.sin((1 - math.saturate(SkeletalImpact.PushRemaining / SkeletalImpact.PushDuration)) * math.PI) * SkeletalImpact.LaunchHeight;
+            }
+            if (bDead)
+            {
+                Root.DashRecovery = 0;
+                Root.Mode = 7;
+                Root.Progress = math.saturate(SkeletalImpact.DeathElapsed / CorpseDuration);
+            }
+            else
+            {
+                UpdateReaction(ref Root, OwnerHealth, SkeletalImpact, Rotation, bEnemy && Root.Weapon == 1);
             }
             Set(Parameters, Graph.SpeedParameter, Root.Speed);
             Set(Parameters, Graph.ModeParameter, Root.Mode);
@@ -252,8 +238,21 @@ public partial struct CharacterPoseJob : IJobEntity
                 Root.State = Graph.DefaultState;
                 Root.PreviousState = Root.State;
                 Root.Initialized = 1;
+                if (bEnemy)
+                {
+                    Root.Time = math.frac(Root.Owner.Index * 0.618034f);
+                }
             }
-            Root.Time += Delta / Duration(ref Graph, Graph.States[Root.State], Parameters);
+            CharacterAnimationState Current = Graph.States[Root.State];
+            float DurationSeconds = Duration(ref Graph, Current, Parameters);
+            if (Current.UsesTime == 0 && Current.MotionCount > 1)
+            {
+                CharacterAnimationMotion Run = Graph.Motions[Current.FirstMotion + Current.MotionCount - 1];
+                float Rate = math.clamp(Root.Speed / Run.Threshold, 0.4f, 1.4f);
+                DurationSeconds = math.lerp(DurationSeconds, Graph.Clips[Run.Clip].Duration / Rate,
+                    math.smoothstep(0, Run.Threshold * 0.55f, Root.Speed));
+            }
+            Root.Time += Delta / DurationSeconds;
             Root.PreviousTime += Delta / Duration(ref Graph, Graph.States[Root.PreviousState], Parameters);
             Root.TransitionTime += Delta;
             for (int Index = 0; Index < Graph.Transitions.Length; Index++)
@@ -291,8 +290,16 @@ public partial struct CharacterPoseJob : IJobEntity
                 Root.PreviousProgress = Root.LastProgress;
                 Root.State = Transition.Destination;
                 Root.Time = 0;
+                if (bEnemy && Root.Mode == 0)
+                {
+                    Root.Time = math.frac(Root.Owner.Index * 0.618034f + Root.AttackSequence * 0.37f);
+                }
                 Root.TransitionTime = 0;
                 Root.TransitionDuration = Transition.Duration;
+                if (!bEnemy && (Root.Mode == 1 || Root.Mode == 4))
+                {
+                    Root.TransitionTime = Delta * 0.42f;
+                }
                 break;
             }
             for (int Index = 0; Index < Parameters.Length; Index++)
@@ -304,16 +311,16 @@ public partial struct CharacterPoseJob : IJobEntity
             }
             Root.LastProgress = Root.Progress;
         }
-        if (SkeletalImpact.SkeletalFlight != 0 && bHadPose)
-        {
-            Rotation = quaternion.LookRotationSafe(Root.WorldMatrix.c2.xyz, math.up());
-        }
         Root.PreviousPosition = OwnerTransform.Position;
         Root.WorldMatrix = float4x4.TRS(Position, Rotation, new float3(OwnerTransform.Scale * Root.Scale));
         float Weight = 1;
         if (Root.TransitionDuration > 0)
         {
             Weight = math.saturate(Root.TransitionTime / Root.TransitionDuration);
+            if (bEnemy)
+            {
+                Weight = math.smoothstep(0, 1, Weight);
+            }
         }
         for (int Bone = 0; Bone < Graph.BoneCount; Bone++)
         {
@@ -337,16 +344,35 @@ public partial struct CharacterPoseJob : IJobEntity
                     SkeletalImpact.ChestPosition - SkeletalImpact.PelvisPosition), math.up());
                 float3 TiltAxis = math.cross(math.up(), TorsoUp);
                 float Tilt = math.acos(math.clamp(TorsoUp.y, -1, 1));
-                quaternion Bend = quaternion.AxisAngle(math.normalizesafe(TiltAxis, math.right()), Tilt * Root.SkeletalBlend);
-                float3 Pelvis = math.lerp(Matrix.c3.xyz, TargetPelvis, Root.SkeletalBlend);
+                float Blend = math.smoothstep(0, 1, Root.SkeletalBlend);
+                quaternion Bend = quaternion.AxisAngle(math.normalizesafe(TiltAxis, math.right()), Tilt * Blend);
+                float3 Pelvis = math.lerp(Matrix.c3.xyz, TargetPelvis, Blend);
                 Matrix = math.mul(new float4x4(Bend, float3.zero), Matrix);
                 Matrix.c3 = new float4(Pelvis, 1);
             }
+            if (Root.ReactionRemaining > 0 && (Bone == Graph.Spine || Bone == Graph.Neck))
+            {
+                float Age = 1 - Root.ReactionRemaining;
+                float Strength = math.smoothstep(0, 0.16f, Age) * (1 - math.smoothstep(0.23f, 0.88f, Age));
+                if (Bone == Graph.Neck)
+                {
+                    Strength = 0.55f * math.smoothstep(0.08f, 0.29f, Age) * (1 - math.smoothstep(0.32f, 1, Age));
+                }
+                float4 Origin = Matrix.c3;
+                Matrix = math.mul(new float4x4(quaternion.EulerXYZ(Root.Recoil * Strength), float3.zero), Matrix);
+                Matrix.c3 = Origin;
+            }
             Poses[Bone] = new CharacterPoseMatrix { Value = Matrix };
         }
-        float4x4 Grip = float4x4.TRS(Data.WeaponOffset, Data.WeaponRotation, new float3(Data.WeaponScale));
         float4x4 RightHand = math.mul(Root.WorldMatrix, Poses[Graph.RightHand].Value);
         float4x4 LeftHand = math.mul(Root.WorldMatrix, Poses[Graph.LeftHand].Value);
+        if (bEnemy)
+        {
+            Hands.Right = RightHand;
+            Hands.Left = LeftHand;
+            return;
+        }
+        float4x4 Grip = float4x4.TRS(Data.WeaponOffset, Data.WeaponRotation, new float3(Data.WeaponScale));
         Hands.Right = math.mul(RightHand, Grip);
         Hands.Left = math.mul(LeftHand, Grip);
         if (Root.Mode == CharacterVisualRoot.GatheringMode)
@@ -355,6 +381,129 @@ public partial struct CharacterPoseJob : IJobEntity
             float3 LowerGrip = math.transform(LeftHand, new float3(-0.055f, 0, 0));
             quaternion ShovelRotation = quaternion.LookRotationSafe(LowerGrip - UpperGrip, RightHand.c2.xyz);
             Hands.Shovel = float4x4.TRS(UpperGrip, ShovelRotation, new float3(OwnerTransform.Scale * Root.Scale));
+        }
+    }
+
+    private quaternion EnemyPose(ref CharacterVisualRoot Root, LocalTransform Owner,
+        CombatImpactState Impact, EnemyCombatAttackState Attack, float Contact, float3 ModelPelvis)
+    {
+        const float ChargeEnd = 0.72f;
+        ref EnemyMotionState Motion = ref Root.Enemy;
+        EnemyCombatTuning Tuning = EnemyTuning[Root.Owner];
+        Root.Weapon = Tuning.Kind;
+        if (Attack.Sequence > Root.AttackSequence || Attack.Phase == 0)
+        {
+            Motion.bInterrupted = false;
+        }
+        Root.AttackSequence = math.max(Attack.Sequence, Root.AttackSequence);
+        float2 Heading = math.forward(Owner.Rotation).xz;
+        if (Root.Initialized != 0)
+        {
+            Heading = math.normalizesafe(Root.WorldMatrix.c2.xz, Heading);
+            float3 Displacement = Owner.Position - Root.PreviousPosition;
+            if (Impact.SkeletalFlight != 0)
+            {
+                float3 PreviousPelvis = math.transform(Root.WorldMatrix, ModelPelvis);
+                Displacement = Impact.PelvisPosition - PreviousPelvis;
+            }
+            float3 Velocity = Displacement / Delta;
+            Velocity *= math.min(1, 16 / math.max(0.01f, math.length(Velocity)));
+            Motion.Velocity = math.lerp(Motion.Velocity, Velocity, 1 - math.exp(-17 * Delta));
+        }
+        Root.Speed = math.length(Motion.Velocity.xz);
+        if (Impact.SkeletalFlight != 0 || Impact.PushRemaining > 0)
+        {
+            Motion.bInterrupted = true;
+            Motion.KnockbackProgress = math.min(0.55f, Motion.KnockbackProgress + Delta * 0.85f);
+        }
+        else if (Motion.KnockbackProgress > 0)
+        {
+            Motion.KnockbackProgress = math.max(0.55f, Motion.KnockbackProgress) + Delta * 0.96f;
+            if (Motion.KnockbackProgress >= 1 || Attack.Phase == 1)
+            {
+                Motion.KnockbackProgress = 0;
+            }
+        }
+        if (Motion.KnockbackProgress > 0)
+        {
+            Root.Mode = 6;
+            Root.Speed = 0;
+            Root.Progress = Motion.KnockbackProgress;
+        }
+        else if (Attack.Phase == 1)
+        {
+            Root.Mode = 1;
+            Root.Progress = (1 - math.saturate(Attack.Remaining / Tuning.WindupSeconds)) * Contact;
+        }
+        else if (Attack.Phase == 3)
+        {
+            Root.Mode = 1;
+            Root.Progress = math.lerp(Contact, ChargeEnd, 1 - math.saturate(Attack.Remaining / Tuning.DashDuration));
+        }
+        else if (Attack.Phase == 2 && !Motion.bInterrupted && Attack.Sequence != 0)
+        {
+            float RecoveryStart = Contact;
+            if (Tuning.Kind == 2)
+            {
+                RecoveryStart = ChargeEnd;
+            }
+            float Recovery = (Tuning.RecoverySeconds - Attack.Remaining) / (Tuning.RecoverySeconds * 0.42f);
+            if (Recovery < 1)
+            {
+                Root.Mode = 1;
+                Root.Progress = math.lerp(RecoveryStart, 1, math.saturate(Recovery));
+            }
+        }
+        if (Root.Mode == 1)
+        {
+            Heading = Attack.Direction;
+        }
+        else if (Root.Mode == 0)
+        {
+            float2 Desired = Heading;
+            if (Root.Speed > 0.28f)
+            {
+                Desired = Motion.Velocity.xz;
+            }
+            else if (Positions.TryGetComponent(Attack.Target, out LocalTransform Target))
+            {
+                Desired = (Target.Position - Owner.Position).xz;
+            }
+            Desired = math.normalizesafe(Desired, Heading);
+            float Angle = math.atan2(Heading.y * Desired.x - Heading.x * Desired.y, math.dot(Heading, Desired));
+            float MaximumTurn = math.min(math.PI, Delta * 10);
+            if (Root.Initialized == 0)
+            {
+                MaximumTurn = math.PI;
+            }
+            Heading = math.rotate(quaternion.RotateY(math.clamp(Angle, -MaximumTurn, MaximumTurn)),
+                new float3(Heading.x, 0, Heading.y)).xz;
+        }
+        return quaternion.LookRotationSafe(new float3(Heading.x, 0, Heading.y), math.up());
+    }
+
+    private void UpdateReaction(ref CharacterVisualRoot Root, CombatHealth HealthState, CombatImpactState Impact, quaternion Facing, bool bHeavy)
+    {
+        Root.ReactionRemaining = math.max(0, Root.ReactionRemaining - Delta / 0.34f);
+        if (HealthState.HitSequence > Root.HitSequence)
+        {
+            Root.HitSequence = HealthState.HitSequence;
+            if (Root.Initialized != 0 || Impact.FlashRemaining > 0)
+            {
+                float3 Local = math.rotate(math.inverse(Facing), new float3(Impact.Direction.x, 0, Impact.Direction.y));
+                float Strength = math.lerp(0.15f, 0.45f, math.saturate(Impact.LastDamage * 2 / math.max(1, HealthState.Maximum)));
+                if (bHeavy)
+                {
+                    Strength *= 0.72f;
+                }
+                if (Root.Mode != 0)
+                {
+                    Strength *= 0.35f;
+                }
+                float Twist = math.select(-0.45f, 0.45f, (Root.HitSequence & 1) != 0);
+                Root.Recoil = new float3(Local.z, Local.x * 0.6f + Twist, -Local.x) * Strength;
+                Root.ReactionRemaining = 1;
+            }
         }
     }
 
@@ -481,22 +630,35 @@ public partial struct CharacterColorJob : IJobEntity
     public float FlashDuration;
     public bool bLinear;
 
-    private void Execute(ref URPMaterialPropertyBaseColor Color, ref CharacterCorpseDissolve Dissolve,
+    private void Execute(ref URPMaterialPropertyBaseColor Color, ref CharacterCorpseDissolve Dissolve, ref CharacterCombatLight Light,
         in CharacterRenderTransform Binding)
     {
         CharacterVisualRoot Root = Roots[Binding.Root];
         float4 Tint = Root.Color;
         Dissolve.Value = 0;
-        if (Attacks.HasComponent(Root.Owner) && Attacks[Root.Owner].Phase == 1)
+        Light.Value = float4.zero;
+        bool bEnemy = Enemies.HasComponent(Root.Owner);
+        if (Attacks.TryGetComponent(Root.Owner, out EnemyCombatAttackState Attack) && Attack.Phase == 1)
         {
-            Tint = math.lerp(Tint, new float4(1, 0.2f, 0.1f, 1), 0.6f);
+            float Charge = 1 - math.saturate(Attack.Remaining / Enemies[Root.Owner].WindupSeconds);
+            Light.Value.w = math.lerp(0.12f, 1, Charge * Charge);
+            Tint = math.lerp(Tint, new float4(1, 0.28f, 0.13f, 1), 0.13f + Charge * 0.25f);
         }
-        if (Impacts.HasComponent(Root.Owner))
+        if (Impacts.TryGetComponent(Root.Owner, out CombatImpactState Impact))
         {
-            CombatImpactState Impact = Impacts[Root.Owner];
-            Tint.xyz = math.lerp(Tint.xyz, new float3(1.8f), math.saturate(Impact.FlashRemaining / FlashDuration));
-            if (Impact.DeathElapsed > 0 && Enemies.HasComponent(Root.Owner))
+            float Flash = math.saturate(Impact.FlashRemaining / FlashDuration);
+            if (bEnemy)
             {
+                Light.Value.xy = -Impact.Direction;
+                Light.Value.z = Flash * Flash;
+            }
+            else
+            {
+                Tint.xyz = math.lerp(Tint.xyz, new float3(1.8f), Flash);
+            }
+            if (Impact.DeathElapsed > 0 && bEnemy)
+            {
+                Light.Value.w = 0;
                 Dissolve.Value = math.unlerp(
                     CombatFeelConfiguration.EnemyCorpseLifetime - CombatFeelConfiguration.EnemyCorpseDissolveDuration,
                     CombatFeelConfiguration.EnemyCorpseLifetime, Impact.DeathElapsed);
