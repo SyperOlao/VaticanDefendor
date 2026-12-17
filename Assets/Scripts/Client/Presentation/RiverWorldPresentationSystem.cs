@@ -26,16 +26,22 @@ public struct RiverVisualPart : IComponentData
 }
 
 [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation | WorldSystemFilterFlags.Presentation)]
-[UpdateInGroup(typeof(PresentationSystemGroup))]
+[UpdateInGroup(typeof(PresentationSystemGroup), OrderFirst = true)]
+[UpdateBefore(typeof(EcsWorldPresentationSystem))]
 public partial class RiverWorldPresentationSystem : SystemBase
 {
     private const int EdgeSlopeSections = 8;
+    private const float WaterSurfaceOffset = 0.015f;
 
     private readonly List<Mesh> _meshes = new List<Mesh>();
     private Material _edgeMaterial;
     private RenderMeshArray _renderMeshes;
     private Vector3[] _groundVertices;
     private List<int> _groundTriangles;
+    private int[] _baseCells;
+    private int[] _surfaceCells;
+    private IReadOnlyList<Vector3> _surfaceVertices;
+    private List<int> _surfaceTriangles;
     private List<int> _edgeTriangles;
     private Vector2[] _groundSurface;
     private Vector2[] _edgeCoordinates;
@@ -102,6 +108,7 @@ public partial class RiverWorldPresentationSystem : SystemBase
             }
         }
         var Ground = new List<int>();
+        _baseCells = new int[(SampleCount - 1) * (SampleCount - 1) + 1];
         var BoundaryVertices = new Dictionary<(int, int), int>();
         var Boundary = new List<(int Start, int End)>();
         var Water = new List<int>();
@@ -120,12 +127,13 @@ public partial class RiverWorldPresentationSystem : SystemBase
                 Triangle[1] = Start + SampleCount;
                 Triangle[2] = Start + SampleCount + 1;
                 AddGroundTriangle(Triangle, Inside, Map, Vertices, Ground, BoundaryVertices, Boundary);
+                _baseCells[Row * (SampleCount - 1) + Column + 1] = Ground.Count;
             }
         }
         for (int Index = 0; Index < Ground.Count; Index += 3)
         {
-            AddWaterTriangle(Vertices[Ground[Index]], Vertices[Ground[Index + 1]], Vertices[Ground[Index + 2]],
-                Map.WaterLevel + 0.015f, WaterVertices, Water);
+            AddShoreTriangle(Vertices[Ground[Index]], Vertices[Ground[Index + 1]], Vertices[Ground[Index + 2]],
+                Map.WaterLevel + WaterSurfaceOffset, WaterVertices, Water);
         }
         var Edge = new List<int>();
         int GroundVertexCount = Vertices.Count;
@@ -147,6 +155,9 @@ public partial class RiverWorldPresentationSystem : SystemBase
         GroundMesh.uv2 = EdgeCoordinates;
         _groundVertices = GroundMesh.vertices;
         _groundTriangles = Ground;
+        _surfaceCells = _baseCells;
+        _surfaceVertices = _groundVertices;
+        _surfaceTriangles = Ground;
         _edgeTriangles = Edge;
         _groundSurface = Surface;
         _edgeCoordinates = EdgeCoordinates;
@@ -214,8 +225,17 @@ public partial class RiverWorldPresentationSystem : SystemBase
 
         var Vertices = new List<Vector3>(_groundVertices);
         var Triangles = new List<int>(_groundTriangles.Count);
+        if (_surfaceCells == _baseCells)
+        {
+            _surfaceCells = new int[_baseCells.Length];
+        }
+        int Cell = 0;
         for (int Index = 0; Index < _groundTriangles.Count; Index += 3)
         {
+            while (_baseCells[Cell] == Index)
+            {
+                _surfaceCells[Cell++] = Triangles.Count;
+            }
             int FirstIndex = _groundTriangles[Index];
             int SecondIndex = _groundTriangles[Index + 1];
             int ThirdIndex = _groundTriangles[Index + 2];
@@ -235,6 +255,12 @@ public partial class RiverWorldPresentationSystem : SystemBase
                 Triangles.Add(ThirdIndex);
             }
         }
+        while (Cell < _surfaceCells.Length)
+        {
+            _surfaceCells[Cell++] = Triangles.Count;
+        }
+        _surfaceVertices = Vertices;
+        _surfaceTriangles = Triangles;
         var Surface = new Vector2[Vertices.Count];
         var EdgeCoordinates = new Vector2[Vertices.Count];
         _groundSurface.CopyTo(Surface, 0);
@@ -450,8 +476,44 @@ public partial class RiverWorldPresentationSystem : SystemBase
         }
     }
 
-    private static void AddWaterTriangle(Vector3 First, Vector3 Second, Vector3 Third, float WaterHeight,
-        List<Vector3> Vertices, List<int> Indices)
+    internal void CopyAttackSurface(RectInt Cells, RiverMapConfiguration Map, List<Vector3> Vertices, List<int> Indices)
+    {
+        int Stride = Map.SampleCount - 1;
+        float WaterHeight = Map.WaterLevel + WaterSurfaceOffset;
+        for (int Row = Cells.yMin; Row < Cells.yMax; Row++)
+        {
+            int Start = _surfaceCells[Row * Stride + Cells.xMin];
+            int End = _surfaceCells[Row * Stride + Cells.xMax];
+            for (int Index = Start; Index < End; Index += 3)
+            {
+                Vector3 First = _surfaceVertices[_surfaceTriangles[Index]];
+                Vector3 Second = _surfaceVertices[_surfaceTriangles[Index + 1]];
+                Vector3 Third = _surfaceVertices[_surfaceTriangles[Index + 2]];
+                if (Vector3.Cross(Second - First, Third - First).y <= 0)
+                {
+                    continue;
+                }
+                if (First.y >= WaterHeight && Second.y >= WaterHeight && Third.y >= WaterHeight)
+                {
+                    Indices.Add(Vertices.Count);
+                    Vertices.Add(First);
+                    Indices.Add(Vertices.Count);
+                    Vertices.Add(Second);
+                    Indices.Add(Vertices.Count);
+                    Vertices.Add(Third);
+                    continue;
+                }
+                AddShoreTriangle(First, Second, Third, WaterHeight, Vertices, Indices);
+                if (First.y > WaterHeight || Second.y > WaterHeight || Third.y > WaterHeight)
+                {
+                    AddShoreTriangle(First, Second, Third, WaterHeight, Vertices, Indices, true);
+                }
+            }
+        }
+    }
+
+    private static void AddShoreTriangle(Vector3 First, Vector3 Second, Vector3 Third, float WaterHeight,
+        List<Vector3> Vertices, List<int> Indices, bool bAboveWater = false)
     {
         Span<Vector3> Polygon = stackalloc Vector3[4];
         ReadOnlySpan<Vector3> Triangle = stackalloc Vector3[] { First, Second, Third };
@@ -465,7 +527,7 @@ public partial class RiverWorldPresentationSystem : SystemBase
                 Polygon[Count++] = Vector3.LerpUnclamped(Previous, Current,
                     (WaterHeight - Previous.y) / (Current.y - Previous.y));
             }
-            if (Current.y <= WaterHeight)
+            if (bAboveWater && Current.y >= WaterHeight || !bAboveWater && Current.y <= WaterHeight)
             {
                 Polygon[Count++] = Current;
             }
@@ -479,7 +541,11 @@ public partial class RiverWorldPresentationSystem : SystemBase
         for (int Index = 0; Index < Count; Index++)
         {
             Vector3 Point = Polygon[Index];
-            Vertices.Add(new Vector3(Point.x, WaterHeight, Point.z));
+            if (!bAboveWater)
+            {
+                Point.y = WaterHeight;
+            }
+            Vertices.Add(Point);
         }
         for (int Index = 1; Index < Count - 1; Index++)
         {

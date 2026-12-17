@@ -211,7 +211,8 @@ public static class ShadowCharacterAssets
         };
         AssetDatabase.AddObjectToAsset(Tree, Controller);
         Tree.AddChild(HeroClip(Role + "Idle"), 0);
-        Tree.AddChild(HeroClip(Role + "Run"), 3.65f);
+        Tree.AddChild(Clip("MF_Unarmed_Walk_Fwd"), 1.6f);
+        Tree.AddChild(Clip("Run_Fwd_Anim"), 4.5f);
         Movement.motion = Tree;
         AnimatorStateTransition Return = Machine.AddAnyStateTransition(Movement);
         ConfigureTransition(Return);

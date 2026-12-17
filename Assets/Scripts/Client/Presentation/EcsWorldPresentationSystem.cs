@@ -50,6 +50,7 @@ public struct WorldProjectileVisual : IComponentData
 public struct WorldCombatEffect : IComponentData
 {
     public byte Kind;
+    public int WeaponZone;
     public float Age;
     public float Duration;
     public float3 Scale;
@@ -123,6 +124,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
 
     protected override void OnDestroy()
     {
+        DisposeAttackSurfaces();
         DisposeBloodEffects();
         DisposeImportedCombatEffects();
         _meshes.Release();
@@ -184,6 +186,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             _buildingModels.Add(Kind, (ModelIndex, new Bounds((Minimum + Maximum) * 0.5f, Size), Presentation.BuildingHeightMeters(Kind)));
         }
         _catalog = Catalog;
+        InitializeAttackZones(Catalog);
         _presentation = Presentation;
         _gatheringShovelModel = System.Array.FindIndex(Catalog.Models, Model => Model.Name == "GatheringShovel");
         _archerBowModel = System.Array.FindIndex(Catalog.Models, Model => Model.Name == "RecurveBow");
@@ -488,6 +491,8 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
     private void UpdateEffects()
     {
         _swingingHeroes.Clear();
+        _activeAttackSurfaces = 0;
+        RiverMapConfiguration Map = Surface;
         float Delta = UnityEngine.Time.deltaTime;
         using EntityQuery ActivityQuery = EntityManager.CreateEntityQuery(typeof(VaticanDefendor.Session.RunActivityState));
         if (!ActivityQuery.IsEmptyIgnoreFilter)
@@ -516,6 +521,10 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     continue;
                 }
                 LocalTransform Position = EntityManager.GetComponentData<LocalTransform>(EffectEntity);
+                if (Effect.Kind == 0)
+                {
+                    DrawWeaponZone(Position.Position, Effect, Map);
+                }
                 Position.Position += Effect.Velocity * Delta;
                 if (Effect.Kind == 1)
                 {
@@ -526,12 +535,21 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             }
         }
         UpdateImportedCombatEffects(Delta);
-        RiverMapConfiguration Map = Surface;
         using EntityQuery Actors = EntityManager.CreateEntityQuery(typeof(CombatHealth), typeof(LocalTransform));
         using NativeArray<Entity> Entities = Actors.ToEntityArray(Allocator.Temp);
         foreach (Entity Actor in Entities)
         {
             CombatHealth Health = EntityManager.GetComponentData<CombatHealth>(Actor);
+            bool bHasAttack = Health.Dead == 0 && EntityManager.HasComponent<EnemyCombatAttackState>(Actor);
+            EnemyCombatAttackState Attack = default;
+            if (bHasAttack)
+            {
+                Attack = EntityManager.GetComponentData<EnemyCombatAttackState>(Actor);
+                if (Attack.Phase == 1)
+                {
+                    DrawEnemyZone(Actor, Attack, Map);
+                }
+            }
             HeroActionState Action = default;
             bool bHero = EntityManager.HasComponent<HeroActionState>(Actor);
             if (bHero)
@@ -586,7 +604,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     for (int Index = 0; Index < 4; Index++)
                     {
                         float Angle = Index * math.PI * 0.5f;
-                        SpawnEffect(34, Position + new float3(0, 0.8f, 0), new WorldCombatEffect
+                        SpawnEffect(Position + new float3(0, 0.8f, 0), new WorldCombatEffect
                         {
                             Kind = 1, Duration = 0.22f, Scale = new float3(0.45f), Color = Color,
                             Direction = Impact.Direction,
@@ -608,9 +626,9 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 }
                 float4 Tint = WeaponColor(Weapon.ModelIndex);
                 Tint.w *= 0.42f;
-                SpawnEffect(31 + Weapon.ModelIndex, Position + new float3(0, 0.1f, 0), new WorldCombatEffect
+                SpawnEffect(Position, new WorldCombatEffect
                 {
-                    Duration = 0.16f, Scale = new float3(Width, 1, Radius),
+                    Duration = 0.16f, WeaponZone = Weapon.ModelIndex, Scale = new float3(Width, 1, Radius),
                     Color = Tint, Direction = Action.Facing
                 });
             }
@@ -619,9 +637,9 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 UpdateHeroMotionEffects(Actor, Position, Action, ref Previous, Map);
                 UpdateSpecialEffects(Actor, Position, Action, ref Previous, Map);
             }
-            if (bEnemy && Health.Dead == 0 && Delta > 0 && EntityManager.HasComponent<EnemyCombatAttackState>(Actor))
+            if (bEnemy && bHasAttack && Delta > 0)
             {
-                UpdateEnemyEffects(Actor, Position, Impact, ref Previous, Map);
+                UpdateEnemyEffects(Actor, Position, Attack, Impact, ref Previous, Map);
             }
             Previous.HitSequence = math.max(Previous.HitSequence, Health.HitSequence);
             Previous.AttackSequence = math.max(Previous.AttackSequence, Action.AttackSequence);
@@ -646,7 +664,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         return new float4(1, 0.67f, 0.24f, 0.65f);
     }
 
-    private void SpawnEffect(int ModelIndex, float3 Position, WorldCombatEffect Effect)
+    private void SpawnEffect(float3 Position, WorldCombatEffect Effect)
     {
         if (_effects.CalculateEntityCount() >= 128)
         {
@@ -656,7 +674,12 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         EntityManager.SetComponentData(EffectEntity, LocalTransform.FromPosition(Position));
         EntityManager.SetComponentData(EffectEntity, Effect);
         EntityManager.AddBuffer<WorldVisualChild>(EffectEntity);
-        AddModel(EffectEntity, ModelIndex, Matrix4x4.identity);
+        if (Effect.Kind == 0)
+        {
+            DrawWeaponZone(Position, Effect, Surface);
+            return;
+        }
+        AddModel(EffectEntity, 34, Matrix4x4.identity);
     }
 
     private void AddCharacter(Entity Owner, int Kind)
@@ -733,7 +756,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         CombatRenderModelDefinition Model = _catalog.Models[ModelIndex];
         foreach (CombatRenderPartDefinition Part in Model.Parts)
         {
-            if (bCharacterParts && Part.WeaponIndex < 0 && Part.Animation < 4)
+            if (Part.Animation == 7 || bCharacterParts && Part.WeaponIndex < 0 && Part.Animation < 4)
             {
                 continue;
             }
@@ -943,21 +966,7 @@ public partial struct WorldVisualAnimationJob : IJobEntity
                 {
                     Rotation = quaternion.LookRotationSafe(Positions[Attack.Target].Position - Position, math.up());
                 }
-                if (Part.Animation == 7)
-                {
-                    bVisible &= Attack.Phase == 1;
-                    EnemyCombatTuning Tuning = EnemyTuning[Part.Owner];
-                    float Radius = Tuning.AttackRadiusMeters;
-                    float Width = Tuning.HalfWidth;
-                    if (Tuning.Kind == 1)
-                    {
-                        Width = Radius;
-                    }
-                    Position = new float3(Attack.Origin.x, Position.y + 0.07f, Attack.Origin.y);
-                    Local = math.mul(float4x4.Scale(new float3(Width, 1, Radius)), Local);
-                    Tint = new float4(1, 0.16f, 0.06f, 1 - math.saturate(Attack.Remaining / Tuning.WindupSeconds));
-                }
-                if (Attack.Phase == 1 && Part.Animation != 7)
+                if (Attack.Phase == 1)
                 {
                     Tint = math.lerp(Tint, new float4(1, 0.2f, 0.1f, 1), 0.6f);
                 }
@@ -971,7 +980,7 @@ public partial struct WorldVisualAnimationJob : IJobEntity
                     Position.y += math.sin(Progress * math.PI) * Impact.LaunchHeight;
                     Rotation = math.mul(Rotation, quaternion.RotateX(-math.sin(Progress * math.PI) * 0.25f));
                 }
-                if (Impact.FlashRemaining > 0 && Part.Animation != 7)
+                if (Impact.FlashRemaining > 0)
                 {
                     Tint.xyz = math.lerp(Tint.xyz, new float3(1), math.saturate(Impact.FlashRemaining / FlashDuration) * 0.85f);
                 }

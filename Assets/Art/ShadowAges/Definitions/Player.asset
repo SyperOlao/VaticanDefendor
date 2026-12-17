@@ -19,7 +19,9 @@ MonoBehaviour:
   _clips:
   - Clip: {fileID: 7400000, guid: 0d4fb04443ca118479f17d45d5920010, type: 2}
     Loop: 1
-  - Clip: {fileID: 7400000, guid: 9f8489bdf0c42e949b1f29c80ab38704, type: 2}
+  - Clip: {fileID: 8993902097722301239, guid: c3f77d2d88654664899c0785896dbb43, type: 3}
+    Loop: 1
+  - Clip: {fileID: 8993902097722301239, guid: 71716d03097316e42a218379e37a697b, type: 3}
     Loop: 1
   - Clip: {fileID: 7400000, guid: 6189c1819e169e94093e7231298696cd, type: 2}
     Loop: 0
@@ -51,13 +53,9 @@ MonoBehaviour:
     Loop: 1
   - Clip: {fileID: 7400000, guid: 8396552a769f0bf4ba5c0bed1cf8adcb, type: 2}
     Loop: 1
-  - Clip: {fileID: 7400000, guid: 5c7b5be5773524d4684570b6a3a802d0, type: 2}
-    Loop: 1
   - Clip: {fileID: 7400000, guid: 89300cc69a4a6af4ea39b178d8ea813f, type: 2}
     Loop: 1
-  - Clip: {fileID: 7400000, guid: 9b5f89756eb8a084ba800706e2d2fc9f, type: 2}
-    Loop: 1
-  _sourceHash: eaf2d93bbf91b0f1bb9f97ad38adff19aa93693bc3e567aa47e04782f5a360d5
+  _sourceHash: fd5439a6621880edb68f4ee21d7a311880aea1e8718d94120fa949c66f98c58c
   _sampleRate: 30
   _height: 1.8
   _rotation: {x: 0, y: 0, z: 0}

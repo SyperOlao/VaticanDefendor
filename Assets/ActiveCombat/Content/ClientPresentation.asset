@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1404354b08ff6c24cbc8d67dde6949b2, type: 3}
   m_Name: ClientPresentation
   m_EditorClassIdentifier: VaticanDefendor.Content.Authoring::VaticanDefendor.Content.ClientPresentationDefinition
-  _battleCameraOffset: {x: 0, y: 9.1, z: -11.9}
+  _battleCameraOffset: {x: 0, y: 10.01, z: -13.09}
   _battleBackdropShader: {fileID: 4800000, guid: 32d0afa6f1a03c140a12f2a57aee9f59, type: 3}
   _battleBackdrops:
   - {fileID: 2800000, guid: b0bfb3efac8608345885f81af3448da8, type: 3}

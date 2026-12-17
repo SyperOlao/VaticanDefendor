@@ -245,7 +245,7 @@ public partial struct CharacterPoseJob : IJobEntity
             }
             CharacterAnimationState Current = Graph.States[Root.State];
             float DurationSeconds = Duration(ref Graph, Current, Parameters);
-            if (Current.UsesTime == 0 && Current.MotionCount > 1)
+            if (bEnemy && Current.UsesTime == 0 && Current.MotionCount > 1)
             {
                 CharacterAnimationMotion Run = Graph.Motions[Current.FirstMotion + Current.MotionCount - 1];
                 float Rate = math.clamp(Root.Speed / Run.Threshold, 0.4f, 1.4f);

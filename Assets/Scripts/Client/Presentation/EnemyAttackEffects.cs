@@ -38,10 +38,9 @@ public partial class EcsWorldPresentationSystem
         }
     }
 
-    private void UpdateEnemyEffects(Entity Actor, float3 Position, CombatImpactState Impact,
+    private void UpdateEnemyEffects(Entity Actor, float3 Position, EnemyCombatAttackState Attack, CombatImpactState Impact,
         ref WorldVisualFeedback Previous, RiverMapConfiguration Map)
     {
-        EnemyCombatAttackState Attack = EntityManager.GetComponentData<EnemyCombatAttackState>(Actor);
         bool bLanding = Previous.SkeletalFlight != 0 && Impact.SkeletalFlight == 0;
         bool bRelease = Previous.EnemyPhase == 1 && Attack.Phase >= 2 && Attack.Sequence > Previous.AttackSequence;
         bool bBraking = Previous.EnemyPhase == 3 && Attack.Phase == 2;
