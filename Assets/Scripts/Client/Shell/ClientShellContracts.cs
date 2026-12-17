@@ -214,13 +214,15 @@ namespace VaticanDefendor.Client.Shell
         public readonly bool ShowWheel;
         public readonly byte TrainingPage;
         public readonly bool AwaitAcknowledge;
+        public readonly byte MoveHint;
+        public readonly bool Approach;
         public readonly int FocusFirstId;
         public readonly int FocusCount;
         public readonly Vector2 Marker;
 
         public ClientTutorialSnapshot(int Chapter, int Step, int Progress, int Goal, bool Completed, bool Failed,
             bool ShowMarker, bool ShowGather, byte PaletteKind, bool ShowArtillery, byte ActionMask, bool ShowWheel,
-            byte TrainingPage, bool AwaitAcknowledge, int FocusFirstId, int FocusCount, Vector2 Marker)
+            byte TrainingPage, bool AwaitAcknowledge, byte MoveHint, bool Approach, int FocusFirstId, int FocusCount, Vector2 Marker)
         {
             Active = true;
             this.Chapter = Chapter;
@@ -237,6 +239,8 @@ namespace VaticanDefendor.Client.Shell
             this.ShowWheel = ShowWheel;
             this.TrainingPage = TrainingPage;
             this.AwaitAcknowledge = AwaitAcknowledge;
+            this.MoveHint = MoveHint;
+            this.Approach = Approach;
             this.FocusFirstId = FocusFirstId;
             this.FocusCount = FocusCount;
             this.Marker = Marker;

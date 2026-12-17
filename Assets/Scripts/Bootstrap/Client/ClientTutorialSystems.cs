@@ -22,6 +22,8 @@ namespace VaticanDefendor.Client
         public byte ShowWheel;
         public byte TrainingPage;
         public byte AwaitAcknowledge;
+        public byte MoveHint;
+        public byte Approach;
         public int FocusFirstId;
         public int FocusCount;
         public int Progress;
@@ -63,6 +65,8 @@ namespace VaticanDefendor.Client
                         ShowWheel = data.ShowWheel,
                         TrainingPage = data.TrainingPage,
                         AwaitAcknowledge = data.AwaitAcknowledge,
+                        MoveHint = data.MoveHint,
+                        Approach = data.Approach,
                         FocusFirstId = data.FocusFirstId,
                         FocusCount = data.FocusCount,
                         Progress = data.Progress,

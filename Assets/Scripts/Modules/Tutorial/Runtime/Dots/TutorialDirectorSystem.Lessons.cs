@@ -16,10 +16,10 @@ namespace VaticanDefendor.Tutorial
     {
         private const float ArtilleryReach = 3f;
 
-        // Building steps: 0 dry wall, 1 practice wall, 2 sell it, 3 sawmill, 4 one wood pickup,
-        // 5 quarry, 6 iron mine, 7 tower over the ford, 8 shrine, 9 enter the heal circle,
-        // 10 upgrade the ford wall, 11 forge, 12 forge the sword, 13 forge health,
-        // 14 artillery on the far bank, 15 the three fighters fall.
+        // Building steps: 0 dry wall, 1 sawmill, 2 one wood pickup, 3 quarry, 4 iron mine,
+        // 5 tower over the ford, 6 shrine, 7 enter the heal circle, 8 upgrade the wall,
+        // 9 forge, 10 forge the sword, 11 forge health, 12 artillery on the far bank,
+        // 13 the three fighters fall.
         private void RunEnemies(ref TutorialMissionState State, DynamicBuffer<TutorialTrackedEnemy> Tracked,
             DynamicBuffer<WaveSpawnRequest> Pending, RunSimulationTime Time, TutorialMissionTuning Tuning,
             int Alive, int Defeated, long Resources)
@@ -51,31 +51,68 @@ namespace VaticanDefendor.Tutorial
             }
         }
 
-        private void RunResources(ref TutorialMissionState State, RunSimulationTime Time,
+        private void RunResources(ref TutorialMissionState State, Entity Hero, RunSimulationTime Time,
             TutorialMissionTuning Tuning, long Resources, DynamicBuffer<TutorialTrackedEnemy> Tracked)
         {
-            if (State.WatchedId == 0)
+            if (State.Step < 2)
             {
-                if (TryNearestProp(State.Step == 0 ? StructureKind.Tree : StructureKind.Rock, Tuning.Church,
-                    out int Identifier, out float2 Position))
+                if (State.WatchedId == 0)
                 {
-                    State.WatchedId = Identifier;
-                    State.Marker = Position;
+                    if (TryNearestProp(State.Step == 0 ? StructureKind.Tree : StructureKind.Rock, Tuning.Church,
+                        out int Identifier, out float2 Position))
+                    {
+                        State.WatchedId = Identifier;
+                        State.Marker = Position;
+                    }
                 }
+                if (State.WatchedId == 0 || !IsStructureDead(State.WatchedId))
+                {
+                    return;
+                }
+                AdvanceStep(ref State, Time);
+                State.WatchedId = 0;
+                return;
             }
-            if (State.WatchedId == 0 || !IsStructureDead(State.WatchedId))
+            if (State.WatchedId != 0 && IsStructureDead(State.WatchedId))
+            {
+                State.WatchedId = 0;
+            }
+            if (State.WatchedId == 0 && TryNearestLivingDeposit(Tuning.Church, out int DepositId, out float2 Deposit))
+            {
+                State.WatchedId = DepositId;
+                State.Marker = Deposit;
+            }
+            if (State.WatchedId == 0)
             {
                 return;
             }
-            if (State.Step == 0)
-            {
-                AdvanceStep(ref State, Time);
-                State.WatchedId = 0;
-            }
-            else
+            float2 HeroPosition = EntityManager.GetComponentData<LocalTransform>(Hero).Position.xz;
+            HeroMoveInput Input = EntityManager.GetComponentData<HeroMoveInput>(Hero);
+            if (math.distance(HeroPosition, State.Marker) <= GatherRange() && math.lengthsq(Input.Direction) < 0.01f)
             {
                 NextChapter(ref State, Tracked, Time, Resources);
             }
+        }
+
+        private bool TryNearestLivingDeposit(float2 Origin, out int StructureId, out float2 Position)
+        {
+            // The recognizable deposit is the infinite stump, not a finite node drawn with the ordinary tree mesh.
+            if (TryNearestDeposit(ResourceKind.Wood, Origin, out StructureId, out Position, out _, true) ||
+                TryNearestDeposit(ResourceKind.Stone, Origin, out StructureId, out Position, out _, true) ||
+                TryNearestDeposit(ResourceKind.Iron, Origin, out StructureId, out Position, out _, true))
+            {
+                return true;
+            }
+            return TryNearestDeposit(ResourceKind.Wood, Origin, out StructureId, out Position, out _) ||
+                TryNearestDeposit(ResourceKind.Stone, Origin, out StructureId, out Position, out _) ||
+                TryNearestDeposit(ResourceKind.Iron, Origin, out StructureId, out Position, out _);
+        }
+
+        private float GatherRange()
+        {
+            return SystemAPI.HasSingleton<GatheringTuning>()
+                ? SystemAPI.GetSingleton<GatheringTuning>().Range
+                : 2.6f;
         }
 
         private void RunBuildings(ref TutorialMissionState State, RunSimulationTime Time, TutorialMissionTuning Tuning,
@@ -99,24 +136,9 @@ namespace VaticanDefendor.Tutorial
                     }
                     break;
                 case 1:
-                    if (TryNewBuild(ref State, StructureKind.Wall, out int PracticeId, out int PracticeCount, out _, out _, out _))
-                    {
-                        State.PracticeFirstId = PracticeId;
-                        State.PracticeCount = PracticeCount;
-                        AdvanceStep(ref State, Time);
-                    }
+                    AcceptBuilt(ref State, Time, StructureKind.Sawmill);
                     break;
                 case 2:
-                    if (TryAction(ref State, ConstructionOperation.Sell, out ConstructionRunState Sold) &&
-                        InRange(Sold.LastTargetStructureId, State.PracticeFirstId, State.PracticeCount))
-                    {
-                        AdvanceStep(ref State, Time);
-                    }
-                    break;
-                case 3:
-                    AcceptNearDeposit(ref State, Time, StructureKind.Sawmill, ResourceKind.Wood);
-                    break;
-                case 4:
                     if (State.NodeRemaining < 0)
                     {
                         State.ResourceBaseline = WoodOnGround();
@@ -127,25 +149,19 @@ namespace VaticanDefendor.Tutorial
                         AdvanceStep(ref State, Time);
                     }
                     break;
+                case 3:
+                    AcceptBuilt(ref State, Time, StructureKind.Quarry);
+                    break;
+                case 4:
+                    AcceptBuilt(ref State, Time, StructureKind.IronMine);
+                    break;
                 case 5:
-                    AcceptNearDeposit(ref State, Time, StructureKind.Quarry, ResourceKind.Stone);
-                    break;
-                case 6:
-                    AcceptNearDeposit(ref State, Time, StructureKind.IronMine, ResourceKind.Iron);
-                    break;
-                case 7:
-                    if (TryNewBuild(ref State, StructureKind.Tower, out _, out _, out _, out _, out float2 Tower) &&
-                        TryDefinition(StructureKind.Tower, out ConstructionDefinitionRuntime TowerDefinition))
+                    if (TryNewBuild(ref State, StructureKind.Tower, out _, out _, out _, out _, out _))
                     {
-                        if (math.distance(Tower, Tuning.Ford) > TowerDefinition.AttackRange + 0.5f)
-                        {
-                            Ensure(LessonCost(7));
-                            break;
-                        }
                         AdvanceStep(ref State, Time);
                     }
                     break;
-                case 8:
+                case 6:
                     if (TryNewBuild(ref State, StructureKind.HealingShrine, out int ShrineId, out _, out _, out _, out float2 Shrine))
                     {
                         State.ShrineId = ShrineId;
@@ -153,41 +169,41 @@ namespace VaticanDefendor.Tutorial
                         AdvanceStep(ref State, Time);
                     }
                     break;
-                case 9:
+                case 7:
                     if (HeroInside(State.ShrineId, HeroFlat()))
                     {
                         AdvanceStep(ref State, Time);
                     }
                     break;
-                case 10:
+                case 8:
                     if (TryAction(ref State, ConstructionOperation.Upgrade, out ConstructionRunState Upgraded) &&
                         InRange(Upgraded.LastTargetStructureId, State.CombatFirstId, State.CombatCount))
                     {
                         AdvanceStep(ref State, Time);
                     }
                     break;
-                case 11:
+                case 9:
                     if (TryNewBuild(ref State, StructureKind.Forge, out int ForgeId, out _, out _, out _, out _))
                     {
                         State.ForgeId = ForgeId;
                         AdvanceStep(ref State, Time);
                     }
                     break;
-                case 12:
+                case 10:
                     if (TryAction(ref State, ConstructionOperation.ForgeWeapon, out ConstructionRunState Forged) &&
                         Forged.LastTargetStructureId == State.ForgeId)
                     {
                         AdvanceStep(ref State, Time);
                     }
                     break;
-                case 13:
+                case 11:
                     if (TryAction(ref State, ConstructionOperation.ForgeHealth, out ConstructionRunState Healed) &&
                         Healed.LastTargetStructureId == State.ForgeId)
                     {
                         AdvanceStep(ref State, Time);
                     }
                     break;
-                case 14:
+                case 12:
                     if (TryAction(ref State, ConstructionOperation.Artillery, out ConstructionRunState Strike))
                     {
                         float2 Point = new float2(Strike.LastStartX, Strike.LastStartZ);
@@ -197,7 +213,7 @@ namespace VaticanDefendor.Tutorial
                         }
                         else
                         {
-                            Ensure(LessonCost(14));
+                            Ensure(LessonCost(12));
                         }
                     }
                     bool bReady = Time.ElapsedSeconds - State.StepStartedSeconds >= Tuning.ChapterDelaySeconds;
@@ -295,15 +311,10 @@ namespace VaticanDefendor.Tutorial
             State.Progress = 0;
         }
 
-        private void AcceptNearDeposit(ref TutorialMissionState State, RunSimulationTime Time, StructureKind Kind, ResourceKind Deposit)
+        private void AcceptBuilt(ref TutorialMissionState State, RunSimulationTime Time, StructureKind Kind)
         {
-            if (!TryNewBuild(ref State, Kind, out _, out _, out _, out _, out float2 Position))
+            if (!TryNewBuild(ref State, Kind, out _, out _, out _, out _, out _))
             {
-                return;
-            }
-            if (!NearDeposit(Position, Deposit, ProductionReach()))
-            {
-                Ensure(LessonCost(State.Step));
                 return;
             }
             AdvanceStep(ref State, Time);
@@ -391,19 +402,53 @@ namespace VaticanDefendor.Tutorial
             switch (Step)
             {
                 case 0: return Price(StructureKind.Wall) * 4;
-                case 1: return Price(StructureKind.Wall) * 2;
-                case 3: return Price(StructureKind.Sawmill);
-                case 5: return Price(StructureKind.Quarry);
-                case 6: return Price(StructureKind.IronMine);
-                case 7: return Price(StructureKind.Tower);
-                case 8: return Price(StructureKind.HealingShrine);
-                case 10: return Economy.FortificationCost;
-                case 11: return Price(StructureKind.Forge);
-                case 12: return Economy.ForgeWeaponCost;
-                case 13: return Economy.ForgeHealthCost;
-                case 14: return Economy.ArtilleryCost;
+                case 1: return Price(StructureKind.Sawmill);
+                case 3: return Price(StructureKind.Quarry);
+                case 4: return Price(StructureKind.IronMine);
+                case 5: return Price(StructureKind.Tower);
+                case 6: return Price(StructureKind.HealingShrine);
+                case 8: return CombatWallUpgradeCost(Economy);
+                case 9: return Price(StructureKind.Forge);
+                case 10: return Economy.ForgeWeaponCost;
+                case 11: return Economy.ForgeHealthCost;
+                case 12: return Economy.ArtilleryCost;
                 default: return default;
             }
+        }
+
+        private ResourceAmounts CombatWallUpgradeCost(ConstructionEconomyTuning Economy)
+        {
+            TutorialMissionState Mission = SystemAPI.GetSingleton<TutorialMissionState>();
+            var Walls = new System.Collections.Generic.List<WallSectionSegment>();
+            float HalfExtent = 0.8f;
+            foreach (var (Structure, Transform, Health) in SystemAPI.Query<RefRO<StructureInstance>, RefRO<LocalTransform>, RefRO<CombatHealth>>())
+            {
+                if (Structure.ValueRO.Kind != StructureKind.Wall || Health.ValueRO.Dead != 0 ||
+                    !InRange(Structure.ValueRO.StructureId, Mission.CombatFirstId, Mission.CombatCount))
+                {
+                    continue;
+                }
+                HalfExtent = Structure.ValueRO.HalfExtent;
+                Walls.Add(new WallSectionSegment
+                {
+                    StructureId = Structure.ValueRO.StructureId,
+                    Position = Transform.ValueRO.Position.xz,
+                    RotationRadians = Structure.ValueRO.RotationRadians,
+                    HalfExtent = HalfExtent,
+                    Level = Structure.ValueRO.Level
+                });
+            }
+            if (Walls.Count == 0)
+            {
+                return Economy.FortificationCost;
+            }
+            System.Collections.Generic.List<WallSectionSegment> Section = WallSection.Find(Walls, Walls[0].StructureId);
+            float Length = 0f;
+            foreach (WallSectionSegment Segment in Section)
+            {
+                Length += Segment.Length;
+            }
+            return WallSection.Cost(Economy.FortificationCost, Length, HalfExtent * 2f);
         }
 
         private ResourceAmounts AttemptBuildCost(StructureKind Kind, ConstructionRunState Run)
@@ -439,7 +484,9 @@ namespace VaticanDefendor.Tutorial
                 case ConstructionOperation.ForgeWeapon: return Economy.ForgeWeaponCost;
                 case ConstructionOperation.ForgeHealth: return Economy.ForgeHealthCost;
                 case ConstructionOperation.Upgrade:
-                    return StructureActionRules.Cost(Operation, StructureKindOf(TargetId), Economy);
+                    return StructureKindOf(TargetId) == StructureKind.Wall
+                        ? CombatWallUpgradeCost(Economy)
+                        : StructureActionRules.Cost(Operation, StructureKindOf(TargetId), Economy);
                 default: return default;
             }
         }
@@ -464,16 +511,19 @@ namespace VaticanDefendor.Tutorial
             TutorialPresentation View = new TutorialPresentation { Marker = State.Marker };
             switch ((TutorialChapter)State.Chapter)
             {
-                case TutorialChapter.RoadToFord when State.Step == 0:
+                case TutorialChapter.RoadToFord:
                     View.ShowMarker = 1;
                     View.Marker = Tuning.Ford;
+                    View.MoveHint = TutorialMission.MoveWalk;
+                    View.Approach = 1;
                     break;
                 case TutorialChapter.Resources:
                     View.ShowMarker = (byte)(State.WatchedId != 0 ? 1 : 0);
+                    View.Approach = View.ShowMarker;
                     break;
                 case TutorialChapter.Buildings:
                     View.PaletteKind = BuildingPalette(State.Step);
-                    View.ShowArtillery = (byte)(State.Step == 14 ? 1 : 0);
+                    View.ShowArtillery = (byte)(State.Step == 12 ? 1 : 0);
                     View.ActionMask = BuildingActions(State.Step);
                     BuildingFocus(State, out View.FocusFirstId, out View.FocusCount);
                     View.ShowMarker = (byte)(BuildingShowsMarker(State.Step) ? 1 : 0);
@@ -481,13 +531,17 @@ namespace VaticanDefendor.Tutorial
                     {
                         View.Marker = Tuning.WallSite;
                     }
-                    else if (State.Step == 7)
+                    else if (State.Step == 5)
                     {
                         View.Marker = Tuning.TowerSite;
                     }
-                    else if (State.Step == 14)
+                    else if (State.Step == 12)
                     {
                         View.Marker = Tuning.FarBank;
+                    }
+                    if (State.Step == 7)
+                    {
+                        View.Approach = 1;
                     }
                     break;
                 case TutorialChapter.Wave when State.Step == 0:
@@ -508,6 +562,7 @@ namespace VaticanDefendor.Tutorial
                 Left.PaletteKind == Right.PaletteKind && Left.ShowArtillery == Right.ShowArtillery &&
                 Left.ActionMask == Right.ActionMask && Left.ShowWheel == Right.ShowWheel &&
                 Left.TrainingPage == Right.TrainingPage && Left.AwaitAcknowledge == Right.AwaitAcknowledge &&
+                Left.MoveHint == Right.MoveHint && Left.Approach == Right.Approach &&
                 Left.FocusFirstId == Right.FocusFirstId && Left.FocusCount == Right.FocusCount &&
                 math.all(Left.Marker == Right.Marker);
         }
@@ -518,17 +573,17 @@ namespace VaticanDefendor.Tutorial
             {
                 case 0:
                     return Tuning.WallSite;
-                case 7:
-                    return Tuning.TowerSite;
-                case 3:
+                case 1:
                     return DepositMarker(ResourceKind.Wood, Tuning.Church);
-                case 5:
+                case 3:
                     return DepositMarker(ResourceKind.Stone, Tuning.Church);
-                case 6:
+                case 4:
                     return DepositMarker(ResourceKind.Iron, Tuning.Church);
-                case 9:
+                case 5:
+                    return Tuning.TowerSite;
+                case 7:
                     return StructurePosition(State.ShrineId, State.Marker);
-                case 14:
+                case 12:
                     return Tuning.FarBank;
                 default:
                     return State.Marker;
@@ -539,14 +594,13 @@ namespace VaticanDefendor.Tutorial
         {
             switch (Step)
             {
-                case 0:
-                case 1: return (byte)StructureKind.Wall;
-                case 3: return (byte)StructureKind.Sawmill;
-                case 5: return (byte)StructureKind.Quarry;
-                case 6: return (byte)StructureKind.IronMine;
-                case 7: return (byte)StructureKind.Tower;
-                case 8: return (byte)StructureKind.HealingShrine;
-                case 11: return (byte)StructureKind.Forge;
+                case 0: return (byte)StructureKind.Wall;
+                case 1: return (byte)StructureKind.Sawmill;
+                case 3: return (byte)StructureKind.Quarry;
+                case 4: return (byte)StructureKind.IronMine;
+                case 5: return (byte)StructureKind.Tower;
+                case 6: return (byte)StructureKind.HealingShrine;
+                case 9: return (byte)StructureKind.Forge;
                 default: return 0;
             }
         }
@@ -555,10 +609,9 @@ namespace VaticanDefendor.Tutorial
         {
             switch (Step)
             {
-                case 2: return TutorialMission.ActionSell;
-                case 10: return TutorialMission.ActionUpgrade;
-                case 12: return TutorialMission.ActionForgeWeapon;
-                case 13: return TutorialMission.ActionForgeHealth;
+                case 8: return TutorialMission.ActionUpgrade;
+                case 10: return TutorialMission.ActionForgeWeapon;
+                case 11: return TutorialMission.ActionForgeHealth;
                 default: return 0;
             }
         }
@@ -569,16 +622,12 @@ namespace VaticanDefendor.Tutorial
             Count = 0;
             switch (State.Step)
             {
-                case 2:
-                    FirstId = State.PracticeFirstId;
-                    Count = State.PracticeCount;
-                    break;
-                case 10:
+                case 8:
                     FirstId = State.CombatFirstId;
                     Count = State.CombatCount;
                     break;
-                case 12:
-                case 13:
+                case 10:
+                case 11:
                     FirstId = State.ForgeId;
                     Count = State.ForgeId == 0 ? 0 : 1;
                     break;
@@ -599,7 +648,7 @@ namespace VaticanDefendor.Tutorial
 
         private static bool BuildingShowsMarker(byte Step)
         {
-            return Step == 0 || Step == 3 || Step == 5 || Step == 6 || Step == 7 || Step == 9 || Step == 14;
+            return Step == 0 || Step == 1 || Step == 3 || Step == 4 || Step == 5 || Step == 7 || Step == 12;
         }
 
         private bool TryNearestProp(StructureKind Kind, float2 Origin, out int StructureId, out float2 Position)
@@ -624,15 +673,18 @@ namespace VaticanDefendor.Tutorial
             return StructureId != 0;
         }
 
-        private bool TryNearestDeposit(ResourceKind Kind, float2 Origin, out int StructureId, out float2 Position, out int Remaining)
+        private bool TryNearestDeposit(ResourceKind Kind, float2 Origin, out int StructureId, out float2 Position, out int Remaining, bool bInfiniteOnly = false)
         {
             StructureId = 0;
             Position = default;
             Remaining = 0;
             float Best = float.MaxValue;
-            foreach (var (Node, Structure, Transform) in SystemAPI.Query<RefRO<ResourceNode>, RefRO<StructureInstance>, RefRO<LocalTransform>>())
+            foreach (var (Node, Structure, Transform, Health) in SystemAPI.Query<RefRO<ResourceNode>, RefRO<StructureInstance>, RefRO<LocalTransform>, RefRO<CombatHealth>>())
             {
-                if (Node.ValueRO.Kind != Kind || Node.ValueRO.Remaining <= 0)
+                // An infinite deposit is the large stump. A finite one can reuse the ordinary tree mesh, and Remaining is zero on the stump.
+                bool bHasResources = Node.ValueRO.Infinite != 0 || Node.ValueRO.Remaining > 0;
+                if (Structure.ValueRO.Kind != StructureKind.ResourceDeposit || Node.ValueRO.Kind != Kind ||
+                    !bHasResources || Health.ValueRO.Dead != 0 || bInfiniteOnly && Node.ValueRO.Infinite == 0)
                 {
                     continue;
                 }
@@ -650,20 +702,11 @@ namespace VaticanDefendor.Tutorial
 
         private float2 DepositMarker(ResourceKind Kind, float2 Origin)
         {
-            return TryNearestDeposit(Kind, Origin, out _, out float2 Position, out _) ? Position : Origin;
-        }
-
-        private bool NearDeposit(float2 Position, ResourceKind Kind, float Reach)
-        {
-            float Limit = Reach * Reach;
-            foreach (var (Node, Transform) in SystemAPI.Query<RefRO<ResourceNode>, RefRO<LocalTransform>>())
+            if (TryNearestDeposit(Kind, Origin, out _, out float2 Position, out _, true))
             {
-                if (Node.ValueRO.Kind == Kind && math.distancesq(Position, Transform.ValueRO.Position.xz) <= Limit)
-                {
-                    return true;
-                }
+                return Position;
             }
-            return false;
+            return TryNearestDeposit(Kind, Origin, out _, out Position, out _) ? Position : Origin;
         }
 
         private bool IsStructureDead(int StructureId)
@@ -756,15 +799,6 @@ namespace VaticanDefendor.Tutorial
                 }
             }
             return Sum;
-        }
-
-        private float ProductionReach()
-        {
-            if (!SystemAPI.HasSingleton<GatheringTuning>())
-            {
-                return 5.75f;
-            }
-            return SystemAPI.GetSingleton<GatheringTuning>().ProductionRange + 0.75f;
         }
 
         private bool TryDefinition(StructureKind Kind, out ConstructionDefinitionRuntime Definition)

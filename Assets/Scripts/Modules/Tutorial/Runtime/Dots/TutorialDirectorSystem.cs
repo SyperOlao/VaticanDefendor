@@ -121,26 +121,9 @@ namespace VaticanDefendor.Tutorial
             switch ((TutorialChapter)State.Chapter)
             {
                 case TutorialChapter.RoadToFord:
-                    if (State.Step == 0)
+                    if (math.distance(HeroPosition, Tuning.Ford) <= Tuning.FordReachRadius)
                     {
-                        if (math.distance(HeroPosition, Tuning.Ford) <= Tuning.FordReachRadius)
-                        {
-                            AdvanceStep(ref State, Time);
-                            State.RunSeconds = 0;
-                        }
-                    }
-                    else
-                    {
-                        HeroMoveInput Input = EntityManager.GetComponentData<HeroMoveInput>(Hero);
-                        if (Input.Run != 0 && math.lengthsq(Input.Direction) > 0.01f)
-                        {
-                            State.RunSeconds += Time.DeltaSeconds;
-                        }
-                        if (State.RunSeconds >= Tuning.RunSecondsRequired &&
-                            math.distance(HeroPosition, Tuning.Church) <= Tuning.ChurchReachRadius)
-                        {
-                            NextChapter(ref State, Tracked, Time, Resources);
-                        }
+                        NextChapter(ref State, Tracked, Time, Resources);
                     }
                     break;
                 case TutorialChapter.AutoAttack:
@@ -259,7 +242,7 @@ namespace VaticanDefendor.Tutorial
                     RunEnemies(ref State, Tracked, Pending, Time, Tuning, Alive, Defeated, Resources);
                     break;
                 case TutorialChapter.Resources:
-                    RunResources(ref State, Time, Tuning, Resources, Tracked);
+                    RunResources(ref State, Hero, Time, Tuning, Resources, Tracked);
                     break;
                 case TutorialChapter.Buildings:
                     RunBuildings(ref State, Time, Tuning, Resources, Tracked, Pending, Enemies);
