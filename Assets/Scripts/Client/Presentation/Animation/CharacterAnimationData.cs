@@ -1,5 +1,6 @@
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Rendering;
 
 public struct CharacterBonePose
 {
@@ -65,6 +66,7 @@ public struct CharacterAnimationGraph
     public int BoneCount;
     public int RightHand;
     public int LeftHand;
+    public int Pelvis;
     public int SpeedParameter;
     public int ModeParameter;
     public int WeaponParameter;
@@ -117,6 +119,7 @@ public struct CharacterVisualRoot : IComponentData
     public uint AttackSequence;
     public uint HitSequence;
     public byte Initialized;
+    public float SkeletalBlend;
 }
 
 public struct CharacterPoseMatrix : IBufferElementData
@@ -166,6 +169,12 @@ public struct CharacterRenderTransform : IComponentData
 {
     public Entity Root;
     public float4x4 LocalMatrix;
+}
+
+[MaterialProperty("_CorpseDissolve")]
+public struct CharacterCorpseDissolve : IComponentData
+{
+    public float Value;
 }
 
 [System.Serializable]

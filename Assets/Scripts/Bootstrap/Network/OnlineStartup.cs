@@ -33,44 +33,44 @@ namespace VaticanDefendor.Bootstrap
 #if !UNITY_SERVER || UNITY_EDITOR
         private ClientConstructionState? _resumeConstruction;
 #endif
-#if UNITY_EDITOR
-        private Action RestartEditorSession;
-        private Action StopEditorSession;
-        private bool StartWithEditorMenu;
+#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
+        private Action _restartLocalSession;
+        private Action _stopLocalSession;
+        private bool _startWithLocalMenu;
 
-        public bool IsEditorLocal => RestartEditorSession != null;
+        public bool IsLocalSession => _restartLocalSession != null;
 
-        public void InitializeEditorLocal(Action restart, Action stop, bool startWithMenu)
+        public void InitializeLocal(Action restart, Action stop, bool startWithMenu)
         {
-            RestartEditorSession = restart;
-            StopEditorSession = stop;
-            StartWithEditorMenu = startWithMenu;
+            _restartLocalSession = restart;
+            _stopLocalSession = stop;
+            _startWithLocalMenu = startWithMenu;
         }
 
-        private void ShowEditorLobby()
+        private void ShowLocalLobby()
         {
             if (_view == null)
             {
                 _view = gameObject.AddComponent<OnlineAccountView>();
-                _view.Initialize(null, StartEditorRun, null, localLobby: true,
-                    localCampaignStage: NetworkPrototypeBootstrap.EditorCampaignStage);
+                _view.Initialize(null, StartLocalRun, null, localLobby: true,
+                    localCampaignStage: NetworkPrototypeBootstrap.LocalCampaignStage);
             }
             else
             {
-                _view.ShowLocalLobby(StartEditorRun, NetworkPrototypeBootstrap.EditorCampaignStage);
+                _view.ShowLocalLobby(StartLocalRun, NetworkPrototypeBootstrap.LocalCampaignStage);
             }
         }
 
-        private void StartEditorRun()
+        private void StartLocalRun()
         {
             try
             {
-                RestartEditorSession();
+                _restartLocalSession();
             }
             catch (Exception error)
             {
                 Debug.LogException(error, this);
-                ShowEditorLobby();
+                ShowLocalLobby();
                 _view.ShowError("Не удалось запустить локальный забег.");
             }
         }
@@ -114,16 +114,16 @@ namespace VaticanDefendor.Bootstrap
 
         private void Start()
         {
-#if UNITY_EDITOR
-            if (IsEditorLocal)
+#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
+            if (IsLocalSession)
             {
-                if (StartWithEditorMenu)
+                if (_startWithLocalMenu)
                 {
-                    ShowEditorLobby();
+                    ShowLocalLobby();
                 }
                 else
                 {
-                    StartEditorRun();
+                    StartLocalRun();
                 }
                 return;
             }
@@ -188,17 +188,17 @@ namespace VaticanDefendor.Bootstrap
             {
                 yield return UnityEngine.SceneManagement.SceneManager.UnloadSceneAsync(Scene);
             }
-#if UNITY_EDITOR
-            if (IsEditorLocal)
+#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
+            if (IsLocalSession)
             {
                 if (showLocalMenu)
                 {
-                    StopEditorSession();
-                    ShowEditorLobby();
+                    _stopLocalSession();
+                    ShowLocalLobby();
                 }
                 else
                 {
-                    StartEditorRun();
+                    StartLocalRun();
                 }
                 _connecting = false;
                 yield break;

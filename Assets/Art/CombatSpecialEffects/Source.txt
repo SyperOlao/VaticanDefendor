@@ -1,0 +1,16 @@
+Sources for the prepared combat special effects:
+
+SwordSweep: Free Slash VFX / Slash VFX, three rotated copies.
+SpearRush: Free Slash VFX / Slash Projectile VFX Water, demo movement, ground collision scripts, ground decals, puddles, extra impacts and distortion removed. Only the slash and three trail emitters remain.
+SpearImpact: Free Slash VFX / Impact.
+https://assetstore.unity.com/packages/vfx/shaders/free-slash-vfx-309498
+
+AxeGroundSlam: Hit & Impact VFX + SFX Lite / GroundSlam.
+DefenseParry: Hit & Impact VFX + SFX Lite / ParryFlash.
+https://assetstore.unity.com/packages/vfx/particles/hit-impact-vfx-sfx-lite-432296
+
+AxeShockwave: Easy Shockwaves VFX - URP / VFX_Shockwave_03_Orange_Small_1s.
+https://assetstore.unity.com/packages/vfx/easy-shockwaves-vfx-urp-306143
+
+Original packs are retained in Assets. Use is governed by their Asset Store licenses.
+Prepared prefabs disable dynamic lights, looping, automatic destruction, and demo-only colliders. Playback and pooling belong to EcsWorldPresentationSystem.

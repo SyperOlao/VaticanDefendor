@@ -23,6 +23,7 @@ namespace VaticanDefendor.Navigation
 
     public struct NavigationGoalRequest : IComponentData
     {
+        public Entity Target;
         public float2 Position;
         public byte Active;
     }
@@ -72,6 +73,8 @@ namespace VaticanDefendor.Navigation
         private NativeArray<byte> _staticBlocked;
         private NativeArray<byte> _blocked;
         private NativeArray<byte> _blockedWithoutBuildings;
+        private NativeArray<Entity> CellObstacleOwners;
+        private NativeArray<byte> CellMultipleObstacleOwners;
         private NativeArray<int> _activeDistances;
         private NativeArray<int> _workingDistances;
         private NativeArray<int> _queue;
@@ -90,13 +93,18 @@ namespace VaticanDefendor.Navigation
         private readonly List<RouteField> _routes = new List<RouteField>();
         private int _routeCount;
         private int[] _routeQueue;
+        private uint OccupancyVersion;
+        private NavigationGridConfig GridConfiguration;
 
         private sealed class RouteField
         {
             public float2 Goal;
             public float StoppingDistance;
             public bool StaticOnly;
+            public Entity Target;
             public int[] Distances;
+            public uint OccupancyVersion;
+            public bool Valid;
         }
 
         protected override void OnCreate()
@@ -122,10 +130,13 @@ namespace VaticanDefendor.Navigation
                 config.MaximumDynamicObstacles < 1 || staticObstacles == null)
                 throw new ArgumentException("Navigation grid initialization is invalid.");
             int cells = checked(config.Width * config.Height);
+            GridConfiguration = config;
             _routeQueue = new int[cells];
             _staticBlocked = new NativeArray<byte>(cells, Allocator.Persistent);
             _blocked = new NativeArray<byte>(cells, Allocator.Persistent);
             _blockedWithoutBuildings = new NativeArray<byte>(cells, Allocator.Persistent);
+            CellObstacleOwners = new NativeArray<Entity>(cells, Allocator.Persistent);
+            CellMultipleObstacleOwners = new NativeArray<byte>(cells, Allocator.Persistent);
             _activeDistances = new NativeArray<int>(cells, Allocator.Persistent);
             _workingDistances = new NativeArray<int>(cells, Allocator.Persistent);
             _queue = new NativeArray<int>(cells, Allocator.Persistent);
@@ -157,6 +168,7 @@ namespace VaticanDefendor.Navigation
         protected override void OnUpdate()
         {
             NavigationGridConfig config = SystemAPI.GetSingleton<NavigationGridConfig>();
+            GridConfiguration = config;
             RunSimulationTime time = SystemAPI.GetSingleton<RunSimulationTime>();
             DynamicBuffer<NavigationObstacleRequest> requests =
                 EntityManager.GetBuffer<NavigationObstacleRequest>(_configEntity);
@@ -192,29 +204,92 @@ namespace VaticanDefendor.Navigation
                     continue;
                 }
                 float2 Origin = Position.ValueRO.Position.xz;
-                if (TryRoute(config, Origin, Goal.ValueRO.Position, Goal.ValueRO.StoppingDistanceMeters, out float2 Direction))
+                if (TryNavigate(config, Origin, Goal.ValueRO.Position, Goal.ValueRO.StoppingDistanceMeters, Goal.ValueRO.Target,
+                    out float2 Direction, out Entity Target))
                 {
                     Steering.ValueRW.Direction = Direction;
-                    Steering.ValueRW.Target = Goal.ValueRO.Target;
+                    Steering.ValueRW.Target = Target;
                     continue;
                 }
-                if (TryFindBlocker(config, Origin, Goal.ValueRO.Position, Goal.ValueRO.StoppingDistanceMeters,
-                    out NavigationDynamicObstacle Blocker) &&
-                    TryRoute(config, Origin, Blocker.Center, Goal.ValueRO.StoppingDistanceMeters, out Direction))
+                if (goal.Active != 0 && goal.Target != Entity.Null && goal.Target != Goal.ValueRO.Target &&
+                    TryNavigate(config, Origin, goal.Position, Goal.ValueRO.StoppingDistanceMeters, goal.Target, out Direction, out Target))
                 {
                     Steering.ValueRW.Direction = Direction;
-                    Steering.ValueRW.Target = Blocker.Owner;
+                    Steering.ValueRW.Target = Target;
                 }
             }
         }
 
-        private RouteField GetRouteField(NavigationGridConfig Configuration, float2 Goal, float StoppingDistance, bool StaticOnly)
+        private bool TryNavigate(NavigationGridConfig Configuration, float2 Origin, float2 Goal, float StoppingDistance,
+            Entity Target, out float2 Direction, out Entity Destination)
         {
-            for (int Index = 0; Index < _routeCount; Index++)
+            Destination = Target;
+            if (TryRoute(Configuration, Origin, Goal, StoppingDistance, Target, out Direction))
+            {
+                return true;
+            }
+            if (TryFindBlocker(Configuration, Origin, Goal, Configuration.CellSizeMeters, out NavigationDynamicObstacle Blocker) &&
+                TryRoute(Configuration, Origin, Blocker.Center, StoppingDistance, Blocker.Owner, out Direction))
+            {
+                Destination = Blocker.Owner;
+                return true;
+            }
+            return false;
+        }
+
+        public bool HasClearApproach(float2 Origin, float2 Target, Entity IgnoredTarget)
+        {
+            int Steps = (int)math.ceil(math.distance(Origin, Target) / 0.25f);
+            for (int Step = 1; Step < Steps; Step++)
+            {
+                if (!IsWalkableIgnoring(math.lerp(Origin, Target, (float)Step / Steps), IgnoredTarget))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        public void CollectWaveSpawnCandidates(float2 Church, float2 Hero, float MinimumHeroDistance, NativeList<float2> Candidates)
+        {
+            if (Map == null || !_staticBlocked.IsCreated)
+            {
+                return;
+            }
+            NavigationGridConfig Configuration = GridConfiguration;
+            int PreviousRouteCount = _routeCount;
+            RouteField TerrainRoute = GetRouteField(Configuration, Church, Configuration.CellSizeMeters, true);
+            float MinimumHeroDistanceSquared = MinimumHeroDistance * MinimumHeroDistance;
+            for (int Index = 0; Index < _blocked.Length; Index++)
+            {
+                if (_blocked[Index] != 0 || TerrainRoute.Distances[Index] == int.MaxValue)
+                {
+                    continue;
+                }
+                float2 Position = CellCenter(Configuration, Index);
+                if (math.distancesq(Position, Hero) >= MinimumHeroDistanceSquared &&
+                    Map.Height(Position.x, Position.y) > Map.WaterLevel + 0.05f)
+                {
+                    Candidates.Add(Position);
+                }
+            }
+            _routeCount = PreviousRouteCount;
+        }
+
+        private RouteField GetRouteField(NavigationGridConfig Configuration, float2 Goal, float StoppingDistance, bool StaticOnly, Entity Target = default)
+        {
+            for (int Index = 0; Index < _routes.Count; Index++)
             {
                 RouteField Existing = _routes[Index];
-                if (math.all(Existing.Goal == Goal) && Existing.StoppingDistance == StoppingDistance && Existing.StaticOnly == StaticOnly)
+                if (Existing.Valid && math.all(Existing.Goal == Goal) && Existing.StoppingDistance == StoppingDistance &&
+                    Existing.StaticOnly == StaticOnly && Existing.Target == Target &&
+                    (StaticOnly || Existing.OccupancyVersion == OccupancyVersion))
                 {
+                    if (Index >= _routeCount)
+                    {
+                        _routes[Index] = _routes[_routeCount];
+                        _routes[_routeCount++] = Existing;
+                    }
                     return Existing;
                 }
             }
@@ -226,6 +301,9 @@ namespace VaticanDefendor.Navigation
             Field.Goal = Goal;
             Field.StoppingDistance = StoppingDistance;
             Field.StaticOnly = StaticOnly;
+            Field.Target = Target;
+            Field.OccupancyVersion = OccupancyVersion;
+            Field.Valid = true;
             NativeArray<byte> Blocked = _blocked;
             if (StaticOnly)
             {
@@ -236,7 +314,8 @@ namespace VaticanDefendor.Navigation
             for (int Index = 0; Index < Field.Distances.Length; Index++)
             {
                 Field.Distances[Index] = int.MaxValue;
-                if (Blocked[Index] == 0 && math.distancesq(CellCenter(Configuration, Index), Goal) <= StoppingDistance * StoppingDistance)
+                if (Blocked[Index] == 0 && math.distancesq(CellCenter(Configuration, Index), Goal) <= StoppingDistance * StoppingDistance &&
+                    (StaticOnly || HasClearApproach(CellCenter(Configuration, Index), Goal, Target)))
                 {
                     Field.Distances[Index] = 0;
                     _routeQueue[Tail++] = Index;
@@ -277,10 +356,11 @@ namespace VaticanDefendor.Navigation
             _routeQueue[Tail++] = Candidate;
         }
 
-        private bool TryRoute(NavigationGridConfig Configuration, float2 Origin, float2 Goal, float StoppingDistance, out float2 Direction)
+        private bool TryRoute(NavigationGridConfig Configuration, float2 Origin, float2 Goal, float StoppingDistance, Entity Target, out float2 Direction)
         {
             Direction = float2.zero;
-            if (math.distancesq(Origin, Goal) <= StoppingDistance * StoppingDistance)
+            bool bClearApproach = HasClearApproach(Origin, Goal, Target);
+            if (math.distancesq(Origin, Goal) <= StoppingDistance * StoppingDistance && bClearApproach)
             {
                 return true;
             }
@@ -289,15 +369,12 @@ namespace VaticanDefendor.Navigation
             {
                 return false;
             }
-            if (_hasField && math.all(Goal == _lastGoalPosition) && _activeDistances[Start] != int.MaxValue)
+            if (bClearApproach)
             {
-                Direction = CalculateDirection(Configuration, Origin, Goal, StoppingDistance);
-                if (math.lengthsq(Direction) > 0)
-                {
-                    return true;
-                }
+                Direction = math.normalizesafe(Goal - Origin);
+                return true;
             }
-            RouteField Field = GetRouteField(Configuration, Goal, StoppingDistance, false);
+            RouteField Field = GetRouteField(Configuration, Goal, StoppingDistance, false, Target);
             if (Field.Distances[Start] == int.MaxValue)
             {
                 return false;
@@ -394,7 +471,7 @@ namespace VaticanDefendor.Navigation
             {
                 return false;
             }
-            NavigationGridConfig Configuration = EntityManager.GetComponentData<NavigationGridConfig>(_configEntity);
+            NavigationGridConfig Configuration = GridConfiguration;
             int Index = ToIndex(Configuration, Position);
             return Index >= 0 && _staticBlocked[Index] == 0;
         }
@@ -402,7 +479,7 @@ namespace VaticanDefendor.Navigation
         public bool IsWalkable(float2 position)
         {
             if (!_blocked.IsCreated) return false;
-            NavigationGridConfig config = EntityManager.GetComponentData<NavigationGridConfig>(_configEntity);
+            NavigationGridConfig config = GridConfiguration;
             int index = ToIndex(config, position);
             return index >= 0 && _blocked[index] == 0;
         }
@@ -440,7 +517,7 @@ namespace VaticanDefendor.Navigation
             {
                 return false;
             }
-            NavigationGridConfig Configuration = EntityManager.GetComponentData<NavigationGridConfig>(_configEntity);
+            NavigationGridConfig Configuration = GridConfiguration;
             int Index = ToIndex(Configuration, End);
             if (Index < 0 || _blockedWithoutBuildings[Index] != 0)
             {
@@ -490,7 +567,7 @@ namespace VaticanDefendor.Navigation
 
         public bool IsWalkableIgnoring(float2 Position, Entity IgnoredTarget)
         {
-            NavigationGridConfig Configuration = EntityManager.GetComponentData<NavigationGridConfig>(_configEntity);
+            NavigationGridConfig Configuration = GridConfiguration;
             int Index = ToIndex(Configuration, Position);
             if (Index < 0 || _staticBlocked[Index] != 0)
             {
@@ -504,20 +581,12 @@ namespace VaticanDefendor.Navigation
             {
                 return false;
             }
-            float2 Center = CellCenter(Configuration, Index);
-            foreach (NavigationDynamicObstacle Obstacle in _dynamicObstacles)
-            {
-                if (Obstacle.Owner != IgnoredTarget && InsideObstacleCell(Center, Obstacle, Configuration.CellSizeMeters))
-                {
-                    return false;
-                }
-            }
-            return true;
+            return CellMultipleObstacleOwners[Index] == 0 && CellObstacleOwners[Index] == IgnoredTarget;
         }
 
         public float2 NearestWalkable(float2 position)
         {
-            NavigationGridConfig config = EntityManager.GetComponentData<NavigationGridConfig>(_configEntity);
+            NavigationGridConfig config = GridConfiguration;
             int index = NearestWalkableIndex(config, position);
             return index < 0 ? position : CellCenter(config, index);
         }
@@ -580,6 +649,12 @@ namespace VaticanDefendor.Navigation
         private void CopyBlocked(NavigationGridConfig config)
         {
             using var Scope = OccupancyMarker.Auto();
+            OccupancyVersion++;
+            for (int Index = 0; Index < CellObstacleOwners.Length; Index++)
+            {
+                CellObstacleOwners[Index] = Entity.Null;
+                CellMultipleObstacleOwners[Index] = 0;
+            }
             NativeArray<byte>.Copy(_staticBlocked, _blockedWithoutBuildings);
             foreach (NavigationDynamicObstacle Obstacle in _dynamicObstacles)
             {
@@ -629,7 +704,7 @@ namespace VaticanDefendor.Navigation
             return math.all(math.abs(Offset) <= WorldExtents) && math.all(math.abs(ToLocal(Offset, Sine, Cosine)) <= LocalExtents);
         }
 
-        private static void MarkBox(NativeArray<byte> Grid, NavigationGridConfig Configuration, NavigationDynamicObstacle Obstacle)
+        private void MarkBox(NativeArray<byte> Grid, NavigationGridConfig Configuration, NavigationDynamicObstacle Obstacle)
         {
             math.sincos(Obstacle.RotationRadians, out float Sine, out float Cosine);
             RasterExtents(Obstacle, Configuration.CellSizeMeters, Sine, Cosine, out float2 LocalExtents, out float2 WorldExtents);
@@ -644,7 +719,16 @@ namespace VaticanDefendor.Navigation
                     float2 Offset = new float2(Horizontal - GridCenter.x, Vertical - GridCenter.y) * Configuration.CellSizeMeters - Obstacle.Center;
                     if (math.all(math.abs(Offset) <= WorldExtents) && math.all(math.abs(ToLocal(Offset, Sine, Cosine)) <= LocalExtents))
                     {
-                        Grid[Horizontal + Vertical * Configuration.Width] = 1;
+                        int Index = Horizontal + Vertical * Configuration.Width;
+                        if (Grid[Index] == 0)
+                        {
+                            CellObstacleOwners[Index] = Obstacle.Owner;
+                        }
+                        else if (CellObstacleOwners[Index] != Obstacle.Owner)
+                        {
+                            CellMultipleObstacleOwners[Index] = 1;
+                        }
+                        Grid[Index] = 1;
                     }
                 }
             }
@@ -711,43 +795,6 @@ namespace VaticanDefendor.Navigation
             _queue[_tail++] = neighbor;
         }
 
-        private float2 CalculateDirection(NavigationGridConfig config, float2 position,
-            float2 goal, float stoppingDistance)
-        {
-            float2 toGoal = goal - position;
-            if (math.lengthsq(toGoal) <= stoppingDistance * stoppingDistance) return float2.zero;
-            if (math.lengthsq(toGoal) < 36f)
-            {
-                float2 Direction = math.normalizesafe(toGoal);
-                if (IsWalkable(position + Direction * config.CellSizeMeters * 0.5f))
-                {
-                    return Direction;
-                }
-            }
-            int cell = ToIndex(config, position);
-            if (cell < 0) return float2.zero;
-            if (cell == _activeGoal) return math.normalizesafe(toGoal);
-            int x = cell % config.Width;
-            int z = cell / config.Width;
-            int best = -1;
-            int distance = _activeDistances[cell];
-            if (x > 0) Choose(cell - 1, ref best, ref distance);
-            if (x + 1 < config.Width) Choose(cell + 1, ref best, ref distance);
-            if (z > 0) Choose(cell - config.Width, ref best, ref distance);
-            if (z + 1 < config.Height) Choose(cell + config.Width, ref best, ref distance);
-            if (best < 0) return float2.zero;
-            return math.normalizesafe(CellCenter(config, best) - position);
-        }
-
-        private void Choose(int candidate, ref int best, ref int distance)
-        {
-            if (_blocked[candidate] == 0 && _activeDistances[candidate] < distance)
-            {
-                best = candidate;
-                distance = _activeDistances[candidate];
-            }
-        }
-
         private int NearestWalkableIndex(NavigationGridConfig config, float2 position)
         {
             int nearest = -1;
@@ -780,6 +827,11 @@ namespace VaticanDefendor.Navigation
             if (_blockedWithoutBuildings.IsCreated)
             {
                 _blockedWithoutBuildings.Dispose();
+            }
+            if (CellObstacleOwners.IsCreated)
+            {
+                CellObstacleOwners.Dispose();
+                CellMultipleObstacleOwners.Dispose();
             }
             if (_activeDistances.IsCreated) _activeDistances.Dispose();
             if (_workingDistances.IsCreated) _workingDistances.Dispose();

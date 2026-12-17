@@ -1,0 +1,14 @@
+PBR medieval Weapons
+Publisher: Cody Dream Studios
+Asset Store product ID: 301230
+Version: 1.0
+Source: https://assetstore.unity.com/packages/3d/props/weapons/pbr-medieval-weapons-301230
+License: Standard Unity Asset Store EULA
+License URL: https://unity.com/legal/as-terms
+Added to the user's Asset Store library on 2026-12-17.
+
+Original package: Assets/Cody Dreams/PBR medieval Weapons
+Assigned source models: Models/Sword.fbx, Models/Spear.fbx, Models/Axe.fbx
+Prepared game meshes and URP materials: Assets/Art/CodyMedievalWeapons
+The prepared meshes preserve the original UVs and surface detail while adjusting orientation, scale and grip placement for the game.
+The materials retain the source PBR textures and enable GPU instancing.

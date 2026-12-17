@@ -1,0 +1,4 @@
+PBR medieval Weapons by Cody Dream Studios, version 1.0.
+https://assetstore.unity.com/packages/3d/props/weapons/pbr-medieval-weapons-301230
+Used under the Standard Unity Asset Store EULA: https://unity.com/legal/as-terms
+Sword, spear and axe models and their textures are used in this game.

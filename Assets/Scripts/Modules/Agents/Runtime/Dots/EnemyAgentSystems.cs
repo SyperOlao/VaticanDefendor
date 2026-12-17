@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.Collections;
 using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Transforms;
@@ -64,7 +65,7 @@ namespace VaticanDefendor.Agents
                     break;
                 }
             }
-            SystemAPI.SetSingleton(new NavigationGoalRequest { Active = (byte)(Church != Entity.Null ? 1 : 0), Position = ChurchPosition });
+            SystemAPI.SetSingleton(new NavigationGoalRequest { Active = (byte)(Church != Entity.Null ? 1 : 0), Target = Church, Position = ChurchPosition });
             // IsEmpty respects Simulate enable bits; RequireForUpdate would ignore them.
             if (World.IsClient() && _simulatedEnemies.IsEmpty) return;
             using var Candidates = new Unity.Collections.NativeList<EnemyTargetCandidate>(Unity.Collections.Allocator.Temp);
@@ -84,16 +85,30 @@ namespace VaticanDefendor.Agents
                 }
                 Candidates.Add(new EnemyTargetCandidate { Entity = Candidate, Position = Transform.ValueRO.Position.xz, Hero = bHero });
             }
-            foreach (var (Health, Transform, Goal, Tuning) in
+            ComponentLookup<CombatImpactState> Impacts = SystemAPI.GetComponentLookup<CombatImpactState>(true);
+            foreach (var (Health, Transform, Goal, Tuning, Enemy) in
                 SystemAPI.Query<RefRO<CombatHealth>, RefRO<LocalTransform>, RefRW<NavigationGoal>, RefRO<EnemyCombatTuning>>()
-                    .WithAll<EnemyAgentTag, Simulate>())
+                    .WithAll<EnemyAgentTag, Simulate>().WithEntityAccess())
             {
+                if (Impacts.TryGetComponent(Enemy, out CombatImpactState Impact) && Impact.SkeletalFlight != 0)
+                {
+                    Goal.ValueRW.Active = 0;
+                    continue;
+                }
                 Entity Target = Church;
                 float2 Position = Transform.ValueRO.Position.xz;
                 float2 TargetPosition = ChurchPosition;
                 float Best = math.distance(Position, ChurchPosition);
+                if (Church == Entity.Null)
+                {
+                    Best = float.MaxValue;
+                }
                 foreach (EnemyTargetCandidate Candidate in Candidates)
                 {
+                    if (!Candidate.Hero && Church != Entity.Null)
+                    {
+                        continue;
+                    }
                     float Distance = math.distance(Position, Candidate.Position);
                     if (Candidate.Hero && Distance > 6)
                     {
@@ -110,7 +125,7 @@ namespace VaticanDefendor.Agents
                 Goal.ValueRW.Target = Target;
                 Goal.ValueRW.Active = (byte)(bActive ? 1 : 0);
                 Goal.ValueRW.Position = TargetPosition;
-                Goal.ValueRW.StoppingDistanceMeters = Tuning.ValueRO.AttackRadiusMeters + 0.5f;
+                Goal.ValueRW.StoppingDistanceMeters = Tuning.ValueRO.AttackRadiusMeters + 0.45f;
             }
         }
     }
@@ -121,60 +136,102 @@ namespace VaticanDefendor.Agents
     [UpdateBefore(typeof(CombatSimulationGroup))]
     public partial class EnemyMovementSystem : SystemBase
     {
-        protected override void OnCreate() => RequireForUpdate<RunSimulationTime>();
+        private EntityQuery Bodies;
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<RunSimulationTime>();
+            Bodies = GetEntityQuery(typeof(EnemyAgentTag), typeof(CombatTargetTag), typeof(CombatHealth), typeof(LocalTransform));
+        }
 
         protected override void OnUpdate()
         {
             if (SystemAPI.GetSingleton<RunActivityState>().Paused != 0 ||
                 SystemAPI.GetSingleton<RunActivityState>().Terminal != 0) return;
-            float delta = SystemAPI.GetSingleton<RunSimulationTime>().DeltaSeconds;
-            NavigationFlowSystem navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
-            // Optional components remain optional (including simple local/test agents).
-            // Cache type access once per update instead of resolving it for every enemy.
-            ComponentLookup<CombatImpactState> impacts = SystemAPI.GetComponentLookup<CombatImpactState>(true);
-            ComponentLookup<EnemyCombatAttackState> attacks = SystemAPI.GetComponentLookup<EnemyCombatAttackState>(true);
-            ComponentLookup<EnemyCombatTuning> combatTuning = SystemAPI.GetComponentLookup<EnemyCombatTuning>(true);
-            foreach (var (health, transform, steering, tuning, Enemy) in
-                SystemAPI.Query<RefRO<CombatHealth>, RefRW<LocalTransform>,
+            float Delta = SystemAPI.GetSingleton<RunSimulationTime>().DeltaSeconds;
+            if (Delta <= 0)
+            {
+                return;
+            }
+            NavigationFlowSystem Navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
+            using NativeArray<Entity> Candidates = Bodies.ToEntityArray(Allocator.Temp);
+            using var Crowd = new EnemyCrowd(EntityManager, Candidates);
+            Crowd.Separate(Candidates, Navigation);
+            ComponentLookup<CombatImpactState> Impacts = SystemAPI.GetComponentLookup<CombatImpactState>(true);
+            ComponentLookup<EnemyCombatAttackState> Attacks = SystemAPI.GetComponentLookup<EnemyCombatAttackState>(true);
+            ComponentLookup<EnemyCombatTuning> CombatTuning = SystemAPI.GetComponentLookup<EnemyCombatTuning>(true);
+            foreach (var (Health, Transform, Steering, Tuning, Enemy) in
+                SystemAPI.Query<RefRO<CombatHealth>, RefRO<LocalTransform>,
                     RefRO<NavigationSteering>, RefRO<EnemyAgentTuning>>().WithAll<EnemyAgentTag, Simulate>().WithEntityAccess())
             {
-                if (health.ValueRO.Dead != 0)
+                if (Health.ValueRO.Dead != 0)
                 {
                     continue;
                 }
-                if (impacts.TryGetComponent(Enemy, out CombatImpactState impact) && impact.PushRemaining > 0)
+                if (Impacts.TryGetComponent(Enemy, out CombatImpactState Impact) &&
+                    (Impact.PushRemaining > 0 || Impact.SkeletalFlight != 0))
                 {
                     continue;
                 }
-                if (attacks.TryGetComponent(Enemy, out EnemyCombatAttackState attack) &&
-                    (attack.Phase == 1 || attack.Phase == 3))
+                if (Attacks.TryGetComponent(Enemy, out EnemyCombatAttackState Attack) &&
+                    (Attack.Phase == 1 || Attack.Phase == 3))
                 {
                     continue;
                 }
-                float2 direction = steering.ValueRO.Direction;
-                if (combatTuning.TryGetComponent(Enemy, out EnemyCombatTuning Combat))
+                float2 Position = Transform.ValueRO.Position.xz;
+                float2 Direction = Steering.ValueRO.Direction;
+                float Travel = Tuning.ValueRO.SpeedMetersPerSecond * Delta;
+                if (CombatTuning.TryGetComponent(Enemy, out EnemyCombatTuning Combat))
                 {
-                    Entity Target = steering.ValueRO.Target;
-                    if (Combat.MinimumRange > 0 && Target != Entity.Null && EntityManager.Exists(Target))
+                    Entity Target = Steering.ValueRO.Target;
+                    if (Target != Entity.Null && EntityManager.Exists(Target))
                     {
-                        float2 Away = transform.ValueRO.Position.xz - EntityManager.GetComponentData<LocalTransform>(Target).Position.xz;
-                        if (math.lengthsq(Away) < Combat.MinimumRange * Combat.MinimumRange)
+                        float2 Away = Position - EntityManager.GetComponentData<LocalTransform>(Target).Position.xz;
+                        float Distance = math.length(Away);
+                        bool bMinimumRange = EntityManager.HasComponent<HeroCombatStamina>(Target) || EntityManager.HasComponent<ChurchTag>(Target);
+                        if (bMinimumRange && Distance < Combat.MinimumRange)
                         {
-                            direction = math.normalizesafe(Away, new float2(0, 1));
+                            Direction = math.normalizesafe(Away, new float2(0, 1));
+                            Travel = math.min(Travel, Combat.MinimumRange - Distance);
+                        }
+                        else if (Distance > Combat.AttackRadiusMeters + 0.45f &&
+                            Navigation.HasClearApproach(Position, Position - Away, Target))
+                        {
+                            Travel = math.min(Travel, Distance - Combat.AttackRadiusMeters - 0.45f);
                         }
                     }
                 }
-                if (math.lengthsq(direction) < 0.01f) continue;
-                float3 position = transform.ValueRO.Position;
-                float2 next = new float2(position.x, position.z) +
-                    direction * tuning.ValueRO.SpeedMetersPerSecond * delta;
-                if (!navigation.IsWalkable(next)) continue;
-                float GroundHeight = position.y;
-                if (navigation.Map != null)
+                if (math.lengthsq(Direction) < 0.01f || Travel <= 0)
                 {
-                    GroundHeight = navigation.Map.Height(next.x, next.y);
+                    continue;
                 }
-                transform.ValueRW.Position = new float3(next.x, GroundHeight, next.y);
+                float2 Destination = Crowd.ConstrainMovement(Enemy, Position, Position + Direction * Travel, Navigation);
+                float BestScore = math.dot(Destination - Position, Direction);
+                if (math.distance(Position, Destination) < Travel * 0.95f)
+                {
+                    float2 Side = new float2(-Direction.y, Direction.x);
+                    for (int CandidateIndex = 0; CandidateIndex < 4; CandidateIndex++)
+                    {
+                        float SideSign = 1;
+                        if (CandidateIndex % 2 != 0)
+                        {
+                            SideSign = -1;
+                        }
+                        float2 CandidateDirection = Side * SideSign;
+                        if (CandidateIndex < 2)
+                        {
+                            CandidateDirection = math.normalizesafe(Direction + CandidateDirection);
+                        }
+                        float2 Candidate = Crowd.ConstrainMovement(Enemy, Position, Position + CandidateDirection * Travel, Navigation);
+                        float Score = math.dot(Candidate - Position, Direction) + math.distance(Position, Candidate) * 0.1f;
+                        if (Score > BestScore)
+                        {
+                            BestScore = Score;
+                            Destination = Candidate;
+                        }
+                    }
+                }
+                Crowd.SetPosition(Enemy, Destination, Navigation);
             }
         }
     }
@@ -196,12 +253,17 @@ namespace VaticanDefendor.Agents
             {
                 return;
             }
-            foreach (var (Health, Position, Steering, Tuning, Attack, Intents) in
+            ComponentLookup<CombatImpactState> Impacts = SystemAPI.GetComponentLookup<CombatImpactState>(true);
+            foreach (var (Health, Position, Steering, Tuning, Attack, Intents, Enemy) in
                 SystemAPI.Query<RefRO<CombatHealth>, RefRO<LocalTransform>, RefRO<NavigationSteering>,
                     RefRO<EnemyCombatTuning>, RefRO<EnemyCombatAttackState>, DynamicBuffer<EnemyAttackIntent>>()
-                    .WithAll<EnemyAgentTag, Simulate>())
+                    .WithAll<EnemyAgentTag, Simulate>().WithEntityAccess())
             {
                 Intents.Clear();
+                if (Impacts.TryGetComponent(Enemy, out CombatImpactState Impact) && Impact.SkeletalFlight != 0)
+                {
+                    continue;
+                }
                 Entity Target = Steering.ValueRO.Target;
                 if (Health.ValueRO.Dead != 0 || Attack.ValueRO.Phase != 0 || Target == Entity.Null || !EntityManager.Exists(Target))
                 {

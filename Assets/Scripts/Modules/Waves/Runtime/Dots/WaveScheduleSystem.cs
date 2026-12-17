@@ -19,7 +19,6 @@ namespace VaticanDefendor.Waves
         public int MaximumSimultaneousEnemies;
         public int MaximumWaves;
         public float SpawnRadiusMeters;
-        public int EntrancesPerWave;
         public int CampaignDifficulty;
     }
 
@@ -44,6 +43,26 @@ namespace VaticanDefendor.Waves
         public int WaveNumber;
     }
 
+    [Serializable]
+    public struct WaveSpawnPoint : IBufferElementData
+    {
+        public const int MaximumCount = 5;
+        public const float MinimumHeroDistance = 12f;
+        public const float MinimumSpacing = 10f;
+
+        public int WaveNumber;
+        public float2 Position;
+
+        public static int CountForWave(int WaveNumber)
+        {
+            if (WaveNumber <= 1)
+            {
+                return 1;
+            }
+            return math.min(MaximumCount, 2 + (WaveNumber - 2) / 3);
+        }
+    }
+
     public static class WaveSession
     {
         public static Entity Create(EntityManager entities, WaveScheduleConfig config)
@@ -62,6 +81,7 @@ namespace VaticanDefendor.Waves
                 NextEventSeconds = config.InitialDelaySeconds
             });
             entities.AddBuffer<WaveSpawnRequest>(entity);
+            entities.AddBuffer<WaveSpawnPoint>(entity);
             return entity;
         }
     }

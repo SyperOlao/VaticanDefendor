@@ -1,4 +1,4 @@
-#if UNITY_SERVER || UNITY_EDITOR
+#if UNITY_SERVER || UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using System;
 using System.Globalization;
 using Unity.Collections;
@@ -49,9 +49,16 @@ namespace VaticanDefendor.Server
                 throw new InvalidOperationException("Selected ContentRelease lacks compiled Combat and RunEconomy definitions.");
             }
 
+#if UNITY_SERVER || UNITY_EDITOR
+            BackendServerGateway backendGateway = null;
+#else
+            if (!launch.DevelopmentIdentity)
+            {
+                throw new InvalidOperationException("The Android test server requires a local development identity.");
+            }
+#endif
             World world = ClientServerBootstrap.CreateServerWorld(
                 $"Dedicated {(launch.DevelopmentIdentity ? launch.RunId : launch.ServerId)}");
-            BackendServerGateway backendGateway = null;
             ServerRunLifetime lifetime = null;
             try
             {
@@ -73,6 +80,9 @@ namespace VaticanDefendor.Server
                     }
                 }
 
+                int campaignStage = launch.CampaignStage;
+                int campaignSeed = launch.CampaignSeed;
+#if UNITY_SERVER || UNITY_EDITOR
                 ServerAssignment assignment = null;
                 RunCheckpointData checkpoint = null;
                 RunResultJournal resultJournal = null;
@@ -100,8 +110,9 @@ namespace VaticanDefendor.Server
                         assignment = backendGateway.WaitForAssignment(release.ReleaseId);
                     }
                 }
-                int campaignStage = assignment?.campaignStage ?? launch.CampaignStage;
-                int campaignSeed = assignment?.campaignSeed ?? launch.CampaignSeed;
+                campaignStage = assignment?.campaignStage ?? campaignStage;
+                campaignSeed = assignment?.campaignSeed ?? campaignSeed;
+#endif
                 if (campaignSeed > 0)
                 {
                     Configuration = SharedGameplayInitialization.ConfigureMap(release, campaignSeed);
@@ -156,6 +167,7 @@ namespace VaticanDefendor.Server
                 Entity churchEntity = entities.CreateEntity(typeof(ChurchTag),
                     typeof(ChurchRunState), typeof(CombatHealth), typeof(LocalTransform));
                 entities.AddBuffer<CombatProjectileState>(churchEntity);
+                entities.AddBuffer<EnemySpawnMark>(churchEntity);
                 entities.AddBuffer<ResourcePickup>(churchEntity);
                 entities.AddBuffer<IronChest>(churchEntity);
                 entities.SetComponentData(churchEntity, new ChurchRunState
@@ -250,7 +262,6 @@ namespace VaticanDefendor.Server
                         waveConfig.InitialEnemyCount += difficulty / 5;
                         waveConfig.SpawnIntervalSeconds /= 1 + difficulty * 0.006f;
                         waveConfig.WaveDelaySeconds /= 1 + difficulty * 0.005f;
-                        waveConfig.EntrancesPerWave = 1 + math.min((campaignStage - 1) / 25, 3);
                         waveConfig.CampaignDifficulty = difficulty;
                         if (circle == InfernalCircles.CirclesPerCycle)
                         {
@@ -279,10 +290,13 @@ namespace VaticanDefendor.Server
                         RunId = new FixedString64Bytes(launch.RunId),
                         AccountId = new FixedString64Bytes(launch.DevelopmentAccountId)
                     });
+#if UNITY_SERVER || UNITY_EDITOR
                     lifetime.CreateService<BackendRunRetention>("Run retention")
                         .Initialize(world, session, connectionState, null, 0);
+#endif
                     Debug.Log($"[Server] Listening on UDP {launch.Port}; run={launch.RunId}; content={release.ReleaseId}; development identity only.");
                 }
+#if UNITY_SERVER || UNITY_EDITOR
                 else
                 {
                     SharedGameplayInitialization.SetWeapons(entities, JsonUtility.FromJson<WeaponInventory>(assignment.weaponsJson));
@@ -331,12 +345,15 @@ namespace VaticanDefendor.Server
                     backendGateway = null;
                     Debug.Log($"[Server] Backend assigned run={assignment.runId}, account={assignment.accountId}, profile version={assignment.profileVersion}.");
                 }
+#endif
                 return world;
             }
             catch
             {
                 if (lifetime != null) UnityEngine.Object.DestroyImmediate(lifetime.gameObject);
+#if UNITY_SERVER || UNITY_EDITOR
                 backendGateway?.Dispose();
+#endif
                 ScriptBehaviourUpdateOrder.RemoveWorldFromCurrentPlayerLoop(world);
                 world.Dispose();
                 throw;

@@ -1,0 +1,19 @@
+Medieval Weapons
+
+Author: Kenten Fina (OpenGameArt user knittel).
+Source: https://opengameart.org/content/medieval-weapons
+License: Creative Commons Attribution 3.0 Unported (CC BY 3.0).
+License text: https://creativecommons.org/licenses/by/3.0/
+
+Included source models and textures:
+- SwordShort.obj / SwordShort_tex.png
+- SpearWooden.obj / SpeerWooden_tex.png
+- AxeEasy.obj / AxeEasy_tex.png
+
+Additional texture credits supplied by the author:
+- Wood texture: Luke.RUSTLTD (CC0).
+- Sword grip texture: a mix of yuhuges (CC0) and Kenten Fina's texture.
+
+Adaptations for VaticanDefendor: converted to Unity URP materials, merged submeshes, normalized model orientation, scale and grip origins, enabled texture mipmaps and compressed 512-pixel imports. The source OBJ files and diffuse images are retained. The source material files were recreated to connect the supplied diffuse textures.
+
+Prepared model lengths: sword 1.7 m; spear 2.95 m; axe approximately 1.45 m. The existing hand attachment orientation and catalog weapon indices are retained. Gameplay damage, range and attack timings are unchanged.

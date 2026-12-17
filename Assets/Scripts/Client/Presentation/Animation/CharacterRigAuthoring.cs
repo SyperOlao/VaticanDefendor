@@ -36,6 +36,8 @@ public sealed class CharacterRigAuthoring : MonoBehaviour
             Graph.BoneCount = File.BonePaths.Length;
             Graph.RightHand = File.RightHand;
             Graph.LeftHand = File.LeftHand;
+            Graph.Pelvis = Array.FindIndex(File.BonePaths, Path =>
+                Path == "pelvis" || Path.EndsWith("/pelvis", StringComparison.Ordinal));
             Graph.SpeedParameter = File.SpeedParameter;
             Graph.ModeParameter = File.ModeParameter;
             Graph.WeaponParameter = File.WeaponParameter;

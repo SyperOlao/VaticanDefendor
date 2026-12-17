@@ -233,12 +233,49 @@ namespace VaticanDefendor.Client.Shell
             {
                 return default;
             }
+            int Level = Selected.Level;
+            int UpgradeLevel = Level + 1;
+            float WallSectionLength = 0;
+            ResourceAmounts UpgradeCost = default;
+            if (Selected.Kind != StructureKind.Wall)
+            {
+                UpgradeCost = StructureActionRules.Cost(ConstructionOperation.Upgrade, Selected.Kind, Tuning);
+            }
+            if (Selected.Kind == StructureKind.Wall)
+            {
+                var Walls = new List<WallSectionSegment>();
+                foreach (ClientStructureSnapshot Structure in _structures)
+                {
+                    if (Structure.Kind != StructureKind.Wall || Structure.Health <= 0)
+                    {
+                        continue;
+                    }
+                    Walls.Add(new WallSectionSegment
+                    {
+                        StructureId = Structure.StructureId,
+                        Position = new float2(Structure.Position.x, Structure.Position.z),
+                        RotationRadians = Structure.RotationRadians,
+                        HalfExtent = Structure.HalfExtent,
+                        Level = Structure.Level
+                    });
+                }
+                List<WallSectionSegment> Section = WallSection.Find(Walls, Selected.StructureId);
+                Level = WallSection.MinimumLevel(Section);
+                UpgradeLevel = WallSection.UpgradeLevel(Section, Tuning.MaximumLevel);
+                float UpgradeLength = 0;
+                foreach (WallSectionSegment Segment in Section)
+                {
+                    WallSectionLength += Segment.Length;
+                    UpgradeLength += Segment.Length * math.max(0, UpgradeLevel - Segment.Level);
+                }
+                UpgradeCost = WallSection.Cost(Tuning.FortificationCost, UpgradeLength, Selected.HalfExtent * 2);
+            }
             bool bCanUpgrade = Selected.bSupportsUpgrades &&
-                Selected.Level < StructureActionRules.MaximumLevel(Selected.Kind, Tuning) && Selected.UpgradeSecondsRemaining == 0;
+                Level < StructureActionRules.MaximumLevel(Selected.Kind, Tuning) && Selected.UpgradeSecondsRemaining == 0;
             return new ClientStructureActions(Selected, bCanUpgrade,
-                StructureActionRules.Cost(ConstructionOperation.Upgrade, Selected.Kind, Tuning),
+                UpgradeCost,
                 StructureActionRules.Cost(ConstructionOperation.ForgeWeapon, Selected.Kind, Tuning),
-                StructureActionRules.Cost(ConstructionOperation.ForgeHealth, Selected.Kind, Tuning));
+                StructureActionRules.Cost(ConstructionOperation.ForgeHealth, Selected.Kind, Tuning), WallSectionLength, UpgradeLevel, Level);
         }
 
         public ClientGameplaySnapshot ReadGameplay()

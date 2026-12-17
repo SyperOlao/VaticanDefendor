@@ -27,6 +27,7 @@ MonoBehaviour:
     CombatRevision: 1
     EnemyDamageMultiplier: 2
     Combat:
+      HeroDamageMultiplier: 0.7
       AutoPush: 1.2
       AutoPushDuration: 0.2
       AutoRecoilDuration: 0.3

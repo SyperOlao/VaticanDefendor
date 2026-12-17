@@ -1,4 +1,4 @@
-#if UNITY_SERVER || UNITY_EDITOR
+#if UNITY_SERVER || UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using System;
 using System.IO;
 using System.Threading;

@@ -78,26 +78,47 @@ namespace VaticanDefendor.Combat
             if (Entities.HasComponent<CombatImpactState>(Victim))
             {
                 CombatImpactState Impact = Entities.GetComponentData<CombatImpactState>(Victim);
-                if (Push > 0 && PushDuration > 0)
+                bool bSkeletalEnemy = Entities.HasComponent<CombatTargetRole>(Victim) &&
+                    Entities.GetComponentData<CombatTargetRole>(Victim).AgentControlled != 0;
+                if (Amount >= Health.Current)
+                {
+                    Impact.StopMotion();
+                }
+                else if (Push > 0 && PushDuration > 0)
                 {
                     float Speed = Push * 2 / PushDuration;
                     float ExistingSpeed = 0;
-                    if (Impact.PushRemaining > 0)
+                    if (Impact.SkeletalFlight != 0)
+                    {
+                        ExistingSpeed = math.length(Impact.ChestVelocity.xz);
+                    }
+                    else if (Impact.PushRemaining > 0)
                     {
                         ExistingSpeed = math.length(Impact.Velocity) * Impact.PushRemaining / Impact.PushDuration;
                     }
                     if (!bKeepStronger || ExistingSpeed <= Speed)
                     {
-                        Impact.Velocity = math.normalizesafe(Direction) * Speed;
-                        Impact.PushDuration = PushDuration;
-                        Impact.PushRemaining = PushDuration;
-                        Impact.LaunchHeight = LaunchHeight;
+                        if (bSkeletalEnemy)
+                        {
+                            float3 Position = Entities.GetComponentData<LocalTransform>(Victim).Position;
+                            EnemySkeletalImpact.Launch(ref Impact, Position, Direction, Push, LaunchHeight);
+                        }
+                        else
+                        {
+                            Impact.Velocity = math.normalizesafe(Direction) * Speed;
+                            Impact.PushDuration = PushDuration;
+                            Impact.PushRemaining = PushDuration;
+                            Impact.LaunchHeight = LaunchHeight;
+                        }
                     }
                     if (Entities.HasComponent<EnemyCombatAttackState>(Victim))
                     {
                         EnemyCombatAttackState Attack = Entities.GetComponentData<EnemyCombatAttackState>(Victim);
                         Attack.Phase = 2;
-                        Attack.Remaining = math.max(Attack.Remaining, Configuration.InterruptRecovery);
+                        if (Configuration != null)
+                        {
+                            Attack.Remaining = math.max(Attack.Remaining, Configuration.InterruptRecovery);
+                        }
                         Entities.SetComponentData(Victim, Attack);
                     }
                 }
@@ -700,7 +721,7 @@ namespace VaticanDefendor.Combat
             {
                 Damage *= 1 + Action.DamageBonusPercent / 100;
             }
-            Damage = math.round(Damage);
+            Damage = math.round(Damage * Feel.HeroDamageMultiplier);
             float ActualDamage = math.min(Damage, EntityManager.GetComponentData<CombatHealth>(Target).Current);
             bool bHit = CombatDamage.Hit(EntityManager, Target, Damage, Direction, Push, Duration, Height, bKeepStronger, Feel, MatchDamageSource.Hero);
             if (bHit && ActualDamage > 0 && World.IsServer())

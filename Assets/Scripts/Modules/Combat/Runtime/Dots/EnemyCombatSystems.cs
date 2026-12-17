@@ -4,6 +4,7 @@ using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Transforms;
 using UnityEngine;
+using VaticanDefendor.Navigation;
 using VaticanDefendor.Session;
 
 namespace VaticanDefendor.Combat
@@ -48,6 +49,7 @@ namespace VaticanDefendor.Combat
             int ActiveWindups = 0;
             using NativeArray<Entity> Enemies = _enemies.ToEntityArray(Allocator.Temp);
             using NativeArray<Entity> Actors = _actors.ToEntityArray(Allocator.Temp);
+            using var Crowd = new EnemyCrowd(EntityManager, Actors);
             foreach (Entity Enemy in Enemies)
             {
                 byte Phase = EntityManager.GetComponentData<EnemyCombatAttackState>(Enemy).Phase;
@@ -74,6 +76,12 @@ namespace VaticanDefendor.Combat
                     EntityManager.SetComponentData(Enemy, Attack);
                     continue;
                 }
+                if (EntityManager.HasComponent<CombatImpactState>(Enemy) &&
+                    EntityManager.GetComponentData<CombatImpactState>(Enemy).SkeletalFlight != 0)
+                {
+                    Intents.Clear();
+                    continue;
+                }
                 float PreviousRemaining = Attack.Remaining;
                 Attack.Remaining = math.max(0, Attack.Remaining - Delta);
                 if (Attack.Phase == 2 && Attack.Remaining <= 0)
@@ -81,7 +89,7 @@ namespace VaticanDefendor.Combat
                     Attack.Phase = 0;
                 }
                 if (Attack.Phase == 0 && Intents.Length > 0 && ActiveWindups < MaximumWindups &&
-                    CanHit(Intents[0].Target, Transform.Position.xz, Tuning.AttackRadiusMeters, Tuning.MinimumRange))
+                    CanHit(Intents[0].Target, Transform.Position.xz, Tuning.AttackRadiusMeters, Tuning.MinimumRange, Navigation))
                 {
                     Attack.Target = Intents[0].Target;
                     Attack.Origin = Transform.Position.xz;
@@ -132,24 +140,8 @@ namespace VaticanDefendor.Combat
                     float Step = math.min(Delta, PreviousRemaining);
                     float2 Previous = Transform.Position.xz;
                     float2 Next = Previous + Attack.Direction * Tuning.DashDistance / Tuning.DashDuration * Step;
-                    int Steps = math.max(1, (int)math.ceil(math.distance(Previous, Next) / 0.2f));
-                    float2 Current = Previous;
-                    for (int Index = 0; Index < Steps; Index++)
-                    {
-                        float2 Candidate = math.lerp(Previous, Next, (Index + 1f) / Steps);
-                        if (Navigation != null && !Navigation.IsWalkable(Candidate))
-                        {
-                            break;
-                        }
-                        Current = Candidate;
-                    }
-                    float GroundHeight = Transform.Position.y;
-                    if (Navigation != null && Navigation.Map != null)
-                    {
-                        GroundHeight = Navigation.Map.Height(Current.x, Current.y);
-                    }
-                    Transform.Position = new float3(Current.x, GroundHeight, Current.y);
-                    EntityManager.SetComponentData(Enemy, Transform);
+                    float2 Current = Crowd.ConstrainMovement(Enemy, Previous, Next, Navigation);
+                    Crowd.SetPosition(Enemy, Current, Navigation);
                     ResolveArea(Enemy, Attack, Tuning, Previous, Current, Tuning.ThrustLength, Actors, Navigation, Feel);
                     if (Attack.Remaining <= 0)
                     {
@@ -228,14 +220,17 @@ namespace VaticanDefendor.Combat
             }
         }
 
-        private bool CanHit(Entity Target, float2 Origin, float Radius, float MinimumRange)
+        private bool CanHit(Entity Target, float2 Origin, float Radius, float MinimumRange, NavigationFlowSystem Navigation)
         {
             if (!IsVictim(Target))
             {
                 return false;
             }
-            float Distance = math.distance(Origin, EntityManager.GetComponentData<LocalTransform>(Target).Position.xz);
-            return Distance <= Radius + 0.6f && Distance >= MinimumRange;
+            float2 TargetPosition = EntityManager.GetComponentData<LocalTransform>(Target).Position.xz;
+            float Distance = math.distance(Origin, TargetPosition);
+            bool bMinimumRange = EntityManager.HasComponent<HeroCombatStamina>(Target) || EntityManager.HasComponent<ChurchTag>(Target);
+            return Distance <= Radius + 0.6f && (!bMinimumRange || Distance >= MinimumRange) &&
+                (Navigation == null || CombatDamage.HasLineOfSight(Navigation, Origin, TargetPosition, Target));
         }
 
         private bool IsVictim(Entity Target)

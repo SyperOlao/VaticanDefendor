@@ -33,6 +33,7 @@ public partial class EcsWorldPresentationSystem
 
     public void ConfigureOcclusionCameras(Camera Battle, Camera Map)
     {
+        _bloodCamera = Battle;
         _buildingMapLayer = LayerMask.NameToLayer("BuildingMapOnly");
         _buildingBattleLayer = LayerMask.NameToLayer("BuildingBattleOnly");
         if (_buildingMapLayer < 0 || _buildingBattleLayer < 0)

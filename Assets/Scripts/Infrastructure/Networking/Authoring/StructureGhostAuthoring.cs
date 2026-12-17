@@ -20,6 +20,7 @@ namespace VaticanDefendor.Network
                 AddComponent<CombatHealth>(entity);
                 AddComponent<CombatImpactState>(entity);
                 AddBuffer<CombatProjectileState>(entity);
+                AddBuffer<EnemySpawnMark>(entity);
                 AddBuffer<ResourcePickup>(entity);
                 AddBuffer<IronChest>(entity);
                 AddComponent<ResourceNode>(entity);

@@ -229,9 +229,20 @@ namespace VaticanDefendor.Server
                     MovementSequence = actor.MovementHitSequence,
                     FinishSequence = actor.FinishHitSequence
                 });
+                float DespawnDelay = -1;
+                if (actor.agent != 0)
+                {
+                    DespawnDelay = CombatFeelConfiguration.EnemyCorpseLifetime;
+                    if (actor.deathScheduled != 0)
+                    {
+                        CombatImpactState Impact = EntityManager.GetComponentData<CombatImpactState>(target);
+                        Impact.DeathElapsed = (float)math.clamp(DespawnDelay - (actor.despawnAtSeconds - data.simulationSeconds), 0.0, DespawnDelay);
+                        EntityManager.SetComponentData(target, Impact);
+                    }
+                }
                 EntityManager.SetComponentData(target, new CombatDeathLifecycle
                 {
-                    DespawnDelaySeconds = actor.agent != 0 ? agent.DespawnDelaySeconds : -1f,
+                    DespawnDelaySeconds = DespawnDelay,
                     Scheduled = actor.deathScheduled,
                     DespawnAtSeconds = actor.despawnAtSeconds
                 });
@@ -419,6 +430,14 @@ namespace VaticanDefendor.Server
                 Phase = data.wavePhase
             });
             DynamicBuffer<WaveSpawnRequest> pending = EntityManager.GetBuffer<WaveSpawnRequest>(waveEntity);
+            if (data.WaveSpawnPoints != null)
+            {
+                DynamicBuffer<WaveSpawnPoint> Points = EntityManager.GetBuffer<WaveSpawnPoint>(waveEntity);
+                foreach (WaveSpawnPoint Point in data.WaveSpawnPoints)
+                {
+                    Points.Add(Point);
+                }
+            }
             foreach (CheckpointSpawn spawn in data.pendingSpawns)
                 pending.Add(new WaveSpawnRequest
                 {

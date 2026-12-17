@@ -12,6 +12,7 @@ Shader "VaticanDefendor/Skinned Character"
         _Metallic ("Metallic", Range(0,1)) = 0
         _UsePacked ("Use packed map", Float) = 0
         [HideInInspector] _SkinMatrixIndex ("Skin matrix index", Float) = 0
+        [HideInInspector] _CorpseDissolve ("Corpse dissolve", Range(0,1)) = 0
     }
     SubShader
     {
@@ -31,6 +32,7 @@ Shader "VaticanDefendor/Skinned Character"
             float _Metallic;
             float _UsePacked;
             float _SkinMatrixIndex;
+            float _CorpseDissolve;
         CBUFFER_END
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
@@ -40,8 +42,10 @@ Shader "VaticanDefendor/Skinned Character"
             UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
                 UNITY_DOTS_INSTANCED_PROP(float4, _BaseColor)
                 UNITY_DOTS_INSTANCED_PROP(float, _SkinMatrixIndex)
+                UNITY_DOTS_INSTANCED_PROP(float, _CorpseDissolve)
             UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
             #define _BaseColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _BaseColor)
+            #define _CorpseDissolve UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _CorpseDissolve)
             ByteAddressBuffer _SkinMatrices;
             float3x4 LoadBone(uint Index)
             {
@@ -109,9 +113,29 @@ Shader "VaticanDefendor/Skinned Character"
             Output.Fog = ComputeFogFactor(Position.positionCS.z);
             return Output;
         }
+        float CorpseMaskCell(float2 Cell)
+        {
+            float3 Seed = frac(Cell.xyx * 0.1031);
+            Seed += dot(Seed, Seed.yzx + 33.33);
+            return frac((Seed.x + Seed.y) * Seed.z);
+        }
+        void ClipCorpse(float3 WorldPosition)
+        {
+            if (_CorpseDissolve > 0)
+            {
+                float2 Coordinates = (WorldPosition.xz + WorldPosition.y * float2(0.71, 0.93)) * 14;
+                float2 Cell = floor(Coordinates);
+                float2 Blend = smoothstep(0, 1, frac(Coordinates));
+                float Lower = lerp(CorpseMaskCell(Cell), CorpseMaskCell(Cell + float2(1, 0)), Blend.x);
+                float Upper = lerp(CorpseMaskCell(Cell + float2(0, 1)), CorpseMaskCell(Cell + 1), Blend.x);
+                float Mask = lerp(0.02, 0.98, lerp(Lower, Upper, Blend.y));
+                clip(Mask - _CorpseDissolve);
+            }
+        }
         half4 Fragment(Varyings Input) : SV_Target
         {
             UNITY_SETUP_INSTANCE_ID(Input);
+            ClipCorpse(Input.WorldPosition);
             half4 Base = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,Input.Coordinates) * _BaseColor;
             half3 Packed = SAMPLE_TEXTURE2D(_PackedMap,sampler_PackedMap,Input.Coordinates).rgb;
             half3 Normal = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap,sampler_NormalMap,Input.Coordinates));
@@ -139,6 +163,8 @@ Shader "VaticanDefendor/Skinned Character"
         }
         half4 DepthFragment(Varyings Input) : SV_Target
         {
+            UNITY_SETUP_INSTANCE_ID(Input);
+            ClipCorpse(Input.WorldPosition);
             return 0;
         }
         ENDHLSL

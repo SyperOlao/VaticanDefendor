@@ -18,6 +18,7 @@ namespace VaticanDefendor.Editor
         public static string Run()
         {
             VerifyStaticRaster();
+            VerifyObstacleOwners();
             foreach (WorldFlags Flags in new[] { WorldFlags.GameServer })
             {
                 Verify(Flags, "Open", false, false, false, false);
@@ -29,7 +30,16 @@ namespace VaticanDefendor.Editor
                 VerifySelectedTarget(Flags, true);
             }
             VerifyClientRouteAndConfirmation();
-            return "Enemy siege passed: server damage/breaching, target routing, client predicted navigation without authority, confirmed obstacle removal and rebuild invalidation.";
+            foreach (WorldFlags Flags in new[] { WorldFlags.GameServer, WorldFlags.GameClient })
+            {
+                VerifyCrowd(Flags);
+                VerifyForcedMovement(Flags, false);
+                VerifyForcedMovement(Flags, true);
+                VerifyCoveredTarget(Flags);
+                VerifyUnreachableHero(Flags);
+                VerifyArcherStructureRange(Flags);
+            }
+            return "Enemy AI passed: siege, target routing, crowd separation/avoidance, swept dash/knockback, cover, unreachable hero fallback and client prediction without authority.";
         }
 
         private static void VerifyStaticRaster()
@@ -59,6 +69,37 @@ namespace VaticanDefendor.Editor
                 }
                 Require(Blocked == ExpectedCounts[Case], "Static circle lost its occupied cells after a subcell offset.");
             }
+        }
+
+        private static void VerifyObstacleOwners()
+        {
+            using var World = new World("Navigation obstacle owners verification", WorldFlags.GameServer);
+            EntityManager Entities = World.EntityManager;
+            NavigationFlowSystem Navigation = Initialize(World);
+            Entity First = Entities.CreateEntity();
+            Entity Second = Entities.CreateEntity();
+            using EntityQuery Configuration = Entities.CreateEntityQuery(typeof(NavigationGridConfig));
+            Entity Settings = Configuration.GetSingletonEntity();
+            Entities.GetBuffer<NavigationObstacleRequest>(Settings).Add(new NavigationObstacleRequest
+            {
+                StableId = 1, Owner = First, RadiusMeters = 0.4f, BoxHalfWidthMeters = 0.4f
+            });
+            Entities.GetBuffer<NavigationObstacleRequest>(Settings).Add(new NavigationObstacleRequest
+            {
+                StableId = 2, Owner = Second, RadiusMeters = 0.4f, BoxHalfWidthMeters = 0.4f
+            });
+            Navigation.Update();
+            Require(!Navigation.IsWalkableIgnoring(float2.zero, First), "Ignoring one owner removed another obstacle in the same cell.");
+            Entities.GetBuffer<NavigationObstacleRequest>(Settings).Add(new NavigationObstacleRequest { StableId = 2, Remove = 1 });
+            Navigation.Update();
+            Require(Navigation.IsWalkableIgnoring(float2.zero, First), "Removing an overlapping obstacle left stale ownership.");
+            Require(!Navigation.IsWalkableIgnoring(float2.zero, Second), "The remaining obstacle was ignored with the wrong owner.");
+            Entities.GetBuffer<NavigationObstacleRequest>(Settings).Add(new NavigationObstacleRequest
+            {
+                StableId = 3, RadiusMeters = 0.4f
+            });
+            Navigation.Update();
+            Require(!Navigation.IsWalkableIgnoring(float2.zero, First), "An unowned natural obstacle disappeared behind an ignored building.");
         }
 
         private static Entity CreateStructure(EntityManager Entities, int Identifier, StructureKind Kind, float2 Position, float Health)
@@ -97,7 +138,7 @@ namespace VaticanDefendor.Editor
             return Enemy;
         }
 
-        private static NavigationFlowSystem Initialize(World World)
+        private static NavigationFlowSystem Initialize(World World, float3[] StaticObstacles = null)
         {
             EntityManager Entities = World.EntityManager;
             Entity Clock = Entities.CreateEntity(typeof(RunSimulationTime), typeof(RunActivityState));
@@ -112,7 +153,7 @@ namespace VaticanDefendor.Editor
             {
                 Width = 15, Height = 15, CellSizeMeters = 2.4f, FlowCellsPerTick = 64,
                 GoalRefreshSeconds = 0.5f, GoalMoveThresholdMeters = 1.2f, MaximumDynamicObstacles = 128
-            }, Array.Empty<float3>());
+            }, StaticObstacles ?? Array.Empty<float3>());
             return Navigation;
         }
 
@@ -200,7 +241,14 @@ namespace VaticanDefendor.Editor
             if (InitialWalls > 0)
             {
                 using EntityQuery Structures = Entities.CreateEntityQuery(typeof(StructureInstance));
-                Require(Structures.CalculateEntityCount() - 1 < InitialWalls, Name + ": no wall was destroyed.");
+                if (bOpening)
+                {
+                    Require(Structures.CalculateEntityCount() - 1 == InitialWalls, Name + ": enemy attacked walls instead of using the opening.");
+                }
+                else
+                {
+                    Require(Structures.CalculateEntityCount() - 1 < InitialWalls, Name + ": no wall was destroyed.");
+                }
             }
         }
 
@@ -273,6 +321,174 @@ namespace VaticanDefendor.Editor
             Navigation.Update();
             Require(Navigation.DynamicObstacleCount == 0,
                 "Confirmed structure removal left a client obstacle behind.");
+        }
+
+        private static void VerifyCrowd(WorldFlags Flags)
+        {
+            using var World = new World("Enemy crowd verification", Flags);
+            EntityManager Entities = World.EntityManager;
+            Initialize(World);
+            Entity Church = CreateStructure(Entities, 1000, StructureKind.Church, new float2(12, 0), 10000);
+            Entity[] Enemies = new Entity[12];
+            for (int EnemyIndex = 0; EnemyIndex < Enemies.Length; EnemyIndex++)
+            {
+                Enemies[EnemyIndex] = CreateEnemy(Entities, new float2(-12 + EnemyIndex % 3 * 1.3f, -2 + EnemyIndex / 3 * 1.3f));
+            }
+            for (int TickNumber = 0; TickNumber < 900; TickNumber++)
+            {
+                Tick(World, TickNumber, true);
+                for (int FirstIndex = 0; FirstIndex < Enemies.Length; FirstIndex++)
+                {
+                    float2 FirstPosition = Entities.GetComponentData<LocalTransform>(Enemies[FirstIndex]).Position.xz;
+                    for (int SecondIndex = FirstIndex + 1; SecondIndex < Enemies.Length; SecondIndex++)
+                    {
+                        Require(math.distance(FirstPosition, Entities.GetComponentData<LocalTransform>(Enemies[SecondIndex]).Position.xz) >=
+                            EnemyCrowd.BodyDiameterMeters - 0.001f, "Living enemies overlapped during approach or attack.");
+                    }
+                }
+            }
+            Require(math.distance(Entities.GetComponentData<LocalTransform>(Enemies[11]).Position.xz, new float2(12, 0)) < 7,
+                "The rear of the crowd failed to advance around the front line.");
+            if (Flags == WorldFlags.GameServer)
+            {
+                Require(Entities.GetComponentData<CombatHealth>(Church).Current < 10000, "The crowd reached the church but never attacked.");
+            }
+            else
+            {
+                Require(Entities.GetComponentData<CombatHealth>(Church).Current == 10000, "Client crowd prediction applied damage.");
+            }
+            Entity First = Enemies[0];
+            Entity Second = Enemies[1];
+            Entities.SetComponentData(First, LocalTransform.FromPosition(new float3(-12, 0, -12)));
+            Entities.SetComponentData(Second, LocalTransform.FromPosition(new float3(-12, 0, -12)));
+            Entities.SetComponentEnabled<Simulate>(Second, false);
+            World.GetOrCreateSystemManaged<EnemyMovementSystem>().Update();
+            Require(math.distance(Entities.GetComponentData<LocalTransform>(First).Position, Entities.GetComponentData<LocalTransform>(Second).Position) >=
+                EnemyCrowd.BodyDiameterMeters - 0.001f, "Coincident enemies were not separated.");
+            Require(math.all(Entities.GetComponentData<LocalTransform>(Second).Position == new float3(-12, 0, -12)),
+                "Crowd resolution moved a ghost outside the current prediction tick.");
+        }
+
+        private static void VerifyForcedMovement(WorldFlags Flags, bool bDash)
+        {
+            using var World = new World("Enemy forced movement verification", Flags);
+            EntityManager Entities = World.EntityManager;
+            Initialize(World);
+            Entity Enemy = CreateEnemy(Entities, new float2(-4, 0));
+            Entity Blocker = CreateEnemy(Entities, new float2(-2, 0));
+            Entities.SetComponentEnabled<Simulate>(Blocker, false);
+            if (bDash)
+            {
+                EnemyCombatTuning Tuning = Entities.GetComponentData<EnemyCombatTuning>(Enemy);
+                Tuning.Kind = 2;
+                Tuning.DashDistance = 6;
+                Tuning.DashDuration = 0.45f;
+                Entities.SetComponentData(Enemy, Tuning);
+                Entities.SetComponentData(Enemy, new EnemyCombatAttackState { Phase = 3, Remaining = 0.45f, Direction = new float2(1, 0) });
+            }
+            else
+            {
+                Entity Feel = Entities.CreateEntity();
+                Entities.AddComponentObject(Feel, new CombatFeelSettings { Configuration = new CombatFeelConfiguration() });
+                Entities.AddComponentData(Enemy, new CombatImpactState { Velocity = new float2(30, 0), PushRemaining = 0.45f, PushDuration = 0.45f });
+            }
+            for (int TickNumber = 0; TickNumber < 25; TickNumber++)
+            {
+                float Delta = 1f / 600;
+                if (TickNumber == 0)
+                {
+                    Delta = 0.4f;
+                }
+                World.SetTime(new TimeData(TickNumber / 60.0, Delta));
+                using EntityQuery Clock = Entities.CreateEntityQuery(typeof(RunSimulationTime));
+                Clock.SetSingleton(new RunSimulationTime { DeltaSeconds = Delta, ElapsedSeconds = TickNumber / 60.0 });
+                if (bDash)
+                {
+                    World.GetOrCreateSystemManaged<EnemyCombatResolutionSystem>().Update();
+                }
+                else
+                {
+                    World.GetOrCreateSystemManaged<CombatImpactSystem>().Update();
+                }
+                Require(Entities.GetComponentData<LocalTransform>(Enemy).Position.x <= -3 + 0.001f,
+                    "Dash or knockback crossed another living enemy.");
+            }
+            CombatHealth Health = Entities.GetComponentData<CombatHealth>(Blocker);
+            Health.Dead = 1;
+            Entities.SetComponentData(Blocker, Health);
+            using EntityQuery Bodies = Entities.CreateEntityQuery(typeof(CombatTargetTag), typeof(CombatHealth), typeof(LocalTransform));
+            using var Candidates = Bodies.ToEntityArray(Unity.Collections.Allocator.Temp);
+            using var Crowd = new EnemyCrowd(Entities, Candidates);
+            Require(Crowd.ConstrainMovement(Enemy, new float2(-4, 0), new float2(0, 0), World.GetExistingSystemManaged<NavigationFlowSystem>()).x == 0,
+                "A dead enemy still blocked movement.");
+        }
+
+        private static void VerifyCoveredTarget(WorldFlags Flags)
+        {
+            using var World = new World("Covered target verification", Flags);
+            EntityManager Entities = World.EntityManager;
+            Initialize(World, new[] { new float3(0, 0, 0.1f) });
+            Entity Hero = Entities.CreateEntity(typeof(CombatHealth), typeof(HeroCombatStamina), typeof(LocalTransform));
+            Entities.SetComponentData(Hero, new CombatHealth { Current = 1000, Maximum = 1000 });
+            Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(2.4f, 0, 0)));
+            Entity Enemy = CreateEnemy(Entities, new float2(-2.4f, 0));
+            Entities.SetComponentData(Enemy, new NavigationGoal { Active = 1, Target = Hero, Position = new float2(2.4f, 0), StoppingDistanceMeters = 3.65f });
+            for (int TickNumber = 0; TickNumber < 600; TickNumber++)
+            {
+                Tick(World, TickNumber, false);
+            }
+            NavigationFlowSystem Navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
+            Require(CombatDamage.HasLineOfSight(Navigation, Entities.GetComponentData<LocalTransform>(Enemy).Position.xz, new float2(2.4f, 0), Hero),
+                "An enemy stopped within attack distance on the wrong side of cover.");
+            if (Flags == WorldFlags.GameServer)
+            {
+                Require(Entities.GetComponentData<CombatHealth>(Hero).Current < 1000, "An enemy failed to attack after navigating around cover.");
+            }
+        }
+
+        private static void VerifyUnreachableHero(WorldFlags Flags)
+        {
+            using var World = new World("Unreachable hero verification", Flags);
+            EntityManager Entities = World.EntityManager;
+            float3[] Barrier = new float3[15];
+            for (int BarrierIndex = 0; BarrierIndex < Barrier.Length; BarrierIndex++)
+            {
+                Barrier[BarrierIndex] = new float3(0, (BarrierIndex - 7) * 2.4f, 0.1f);
+            }
+            Initialize(World, Barrier);
+            Entity Church = CreateStructure(Entities, 1000, StructureKind.Church, new float2(-7.2f, -7.2f), 600);
+            Entity Hero = Entities.CreateEntity(typeof(CombatHealth), typeof(HeroCombatStamina), typeof(LocalTransform));
+            Entities.SetComponentData(Hero, new CombatHealth { Current = 1000, Maximum = 1000 });
+            Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(2.4f, 0, 7.2f)));
+            Entity Enemy = CreateEnemy(Entities, new float2(-2.4f, 7.2f));
+            for (int TickNumber = 0; TickNumber < 900; TickNumber++)
+            {
+                Tick(World, TickNumber, true);
+            }
+            Require(math.distance(Entities.GetComponentData<LocalTransform>(Enemy).Position.xz, new float2(-7.2f, -7.2f)) < 4,
+                "An unreachable nearby hero prevented movement to the reachable church.");
+            if (Flags == WorldFlags.GameServer)
+            {
+                Require(Entities.GetComponentData<CombatHealth>(Church).Current < 600, "Fallback navigation did not resume attacks on the church.");
+            }
+        }
+
+        private static void VerifyArcherStructureRange(WorldFlags Flags)
+        {
+            using var World = new World("Archer structure range verification", Flags);
+            EntityManager Entities = World.EntityManager;
+            Initialize(World);
+            Entity Structure = CreateStructure(Entities, 1000, StructureKind.Sawmill, float2.zero, 600);
+            Entity Archer = CreateEnemy(Entities, new float2(2.4f, 0));
+            EnemyCombatTuning Tuning = Entities.GetComponentData<EnemyCombatTuning>(Archer);
+            Tuning.Kind = 3;
+            Tuning.MinimumRange = 4;
+            Tuning.AttackRadiusMeters = 13;
+            Entities.SetComponentData(Archer, Tuning);
+            Entities.SetComponentData(Archer, new NavigationGoal { Active = 1, Target = Structure, Position = float2.zero, StoppingDistanceMeters = 13.45f });
+            Tick(World, 1, false);
+            Require(math.all(Entities.GetComponentData<LocalTransform>(Archer).Position.xz == new float2(2.4f, 0)),
+                "An archer retreated from a structure despite having a valid attack at its current range.");
         }
 
         private static void Require(bool bCondition, string Message)

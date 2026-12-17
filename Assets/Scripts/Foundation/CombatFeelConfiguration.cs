@@ -5,6 +5,10 @@ namespace VaticanDefendor
     [Serializable]
     public sealed class CombatFeelConfiguration
     {
+        public const float EnemyCorpseLifetime = 10f;
+        public const float EnemyCorpseDissolveDuration = 1f;
+
+        public float HeroDamageMultiplier = 1f;
         public float AutoPush = 1.2f;
         public float AutoPushDuration = 0.2f;
         public float AutoRecoilDuration = 0.3f;
@@ -36,6 +40,10 @@ namespace VaticanDefendor
 
         public void Validate()
         {
+            if (!float.IsFinite(HeroDamageMultiplier) || HeroDamageMultiplier <= 0)
+            {
+                throw new ArgumentException("Hero damage multiplier must be finite and positive.");
+            }
             foreach (float Value in new[] { AutoPushDuration, AutoRecoilDuration, DashPushDuration,
                 PlayerHitDuration, InterruptRecovery, HitFlashDuration, CorpseDuration, SwingDuration,
                 SpecialFinishDuration, SpecialThrustHalfWidth, SpecialPushDuration, DefenseCastDuration,

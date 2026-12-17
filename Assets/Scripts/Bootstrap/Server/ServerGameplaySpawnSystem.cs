@@ -1,4 +1,4 @@
-#if UNITY_SERVER || UNITY_EDITOR
+#if UNITY_SERVER || UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using System.Collections.Generic;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -66,6 +66,7 @@ namespace VaticanDefendor.Server
             DynamicBuffer<CombatProjectileState> PreviousProjectiles = EntityManager.GetBuffer<CombatProjectileState>(OldChurch);
             DynamicBuffer<CombatProjectileState> Projectiles = EntityManager.GetBuffer<CombatProjectileState>(Church);
             Projectiles.CopyFrom(PreviousProjectiles);
+            EntityManager.GetBuffer<EnemySpawnMark>(Church).CopyFrom(EntityManager.GetBuffer<EnemySpawnMark>(OldChurch));
             EntityManager.GetBuffer<ResourcePickup>(Church).CopyFrom(EntityManager.GetBuffer<ResourcePickup>(OldChurch));
             EntityManager.GetBuffer<IronChest>(Church).CopyFrom(EntityManager.GetBuffer<IronChest>(OldChurch));
             foreach (DynamicBuffer<CombatAttackVictim> Contacts in SystemAPI.Query<DynamicBuffer<CombatAttackVictim>>())
@@ -82,12 +83,14 @@ namespace VaticanDefendor.Server
             EntityManager.DestroyEntity(OldChurch);
             Entity Construction = SystemAPI.GetSingletonEntity<ConstructionRunState>();
             ConstructionRunState State = EntityManager.GetComponentData<ConstructionRunState>(Construction);
+#if UNITY_SERVER || UNITY_EDITOR
             ServerCheckpointRestoreSystem Restore = World.GetExistingSystemManaged<ServerCheckpointRestoreSystem>();
             if (Restore != null && Restore.Restored)
             {
                 EntityManager.AddComponent<GameplayEntitiesSpawned>(Settings);
                 return;
             }
+#endif
             bool bHasDeposits = false;
             foreach (RefRO<ResourceNode> Existing in SystemAPI.Query<RefRO<ResourceNode>>())
             {

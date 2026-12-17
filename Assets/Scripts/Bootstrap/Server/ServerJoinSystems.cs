@@ -1,4 +1,4 @@
-#if UNITY_SERVER || UNITY_EDITOR
+#if UNITY_SERVER || UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -25,8 +25,10 @@ namespace VaticanDefendor.Server
 
         protected override void OnUpdate()
         {
+#if UNITY_SERVER || UNITY_EDITOR
             ServerCheckpointRestoreSystem restore = World.GetExistingSystemManaged<ServerCheckpointRestoreSystem>();
             if (restore != null && restore.RecoveryInstalled && !restore.Restored) return;
+#endif
             RunSession session = SystemAPI.GetSingleton<RunSession>();
             bool development = SystemAPI.TryGetSingleton(out DevelopmentIdentityGrant developmentGrant);
             bool backend = SystemAPI.TryGetSingleton(out BackendIdentityGrant backendGrant);
@@ -288,8 +290,10 @@ namespace VaticanDefendor.Server
 
         protected override void OnUpdate()
         {
+#if UNITY_SERVER || UNITY_EDITOR
             ServerCheckpointRestoreSystem restore = World.GetExistingSystemManaged<ServerCheckpointRestoreSystem>();
             if (restore != null && restore.RecoveryInstalled && !restore.Restored) return;
+#endif
             RunSession session = SystemAPI.GetSingleton<RunSession>();
             Entity connection = Entity.Null;
             int networkId = 0;

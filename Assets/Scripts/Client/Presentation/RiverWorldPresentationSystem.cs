@@ -41,6 +41,21 @@ public partial class RiverWorldPresentationSystem : SystemBase
     private Vector2[] _edgeCoordinates;
     private int _terrainRevision;
     private bool _initialized;
+
+    internal Mesh GroundMesh
+    {
+        get
+        {
+            if (_meshes.Count == 0)
+            {
+                return null;
+            }
+            return _meshes[0];
+        }
+    }
+
+    internal int TerrainRevision => _terrainRevision;
+
     protected override void OnCreate()
     {
         RequireForUpdate<RiverMapState>();

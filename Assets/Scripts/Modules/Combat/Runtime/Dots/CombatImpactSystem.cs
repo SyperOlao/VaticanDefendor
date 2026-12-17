@@ -1,4 +1,5 @@
 using Unity.Entities;
+using Unity.Collections;
 using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Transforms;
@@ -12,9 +13,12 @@ namespace VaticanDefendor.Combat
     [UpdateBefore(typeof(CombatResolutionSystem))]
     public partial class CombatImpactSystem : SystemBase
     {
+        private EntityQuery Bodies;
+
         protected override void OnCreate()
         {
             RequireForUpdate<CombatFeelSettings>();
+            Bodies = GetEntityQuery(typeof(CombatTargetTag), typeof(CombatHealth), typeof(LocalTransform));
         }
 
         protected override void OnUpdate()
@@ -26,17 +30,37 @@ namespace VaticanDefendor.Combat
             float Delta = SystemAPI.Time.DeltaTime;
             CombatFeelConfiguration Feel = SystemAPI.ManagedAPI.GetSingleton<CombatFeelSettings>().Configuration;
             NavigationFlowSystem Navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
-            foreach (var (Impact, Position, Health) in SystemAPI.Query<RefRW<CombatImpactState>,
-                RefRW<LocalTransform>, RefRO<CombatHealth>>().WithAll<Simulate>())
+            bool bServer = World.IsServer();
+            using NativeArray<Entity> Candidates = Bodies.ToEntityArray(Allocator.Temp);
+            using var Crowd = new EnemyCrowd(EntityManager, Candidates);
+            foreach (var (Impact, Position, Health, Entity) in SystemAPI.Query<RefRW<CombatImpactState>,
+                RefRW<LocalTransform>, RefRO<CombatHealth>>().WithAll<Simulate>().WithEntityAccess())
             {
                 Impact.ValueRW.FlashRemaining = math.max(0, Impact.ValueRO.FlashRemaining - Delta);
                 if (Health.ValueRO.Dead != 0)
                 {
-                    Impact.ValueRW.DeathElapsed = math.min(Feel.CorpseDuration, Impact.ValueRO.DeathElapsed + Delta);
+                    if (EntityManager.HasComponent<EnemyCombatTuning>(Entity))
+                    {
+                        Impact.ValueRW.DeathElapsed = math.min(CombatFeelConfiguration.EnemyCorpseLifetime, Impact.ValueRO.DeathElapsed + Delta);
+                    }
+                    else
+                    {
+                        Impact.ValueRW.DeathElapsed = math.min(Feel.CorpseDuration, Impact.ValueRO.DeathElapsed + Delta);
+                    }
+                    Impact.ValueRW.StopMotion();
+                    continue;
                 }
                 else
                 {
                     Impact.ValueRW.DeathElapsed = 0;
+                }
+                if (Impact.ValueRO.SkeletalFlight != 0)
+                {
+                    if (bServer && Delta > 0)
+                    {
+                        EnemySkeletalImpact.Simulate(ref Impact.ValueRW, ref Position.ValueRW, Navigation, Delta);
+                    }
+                    continue;
                 }
                 if (Impact.ValueRO.PushRemaining <= 0)
                 {
@@ -46,6 +70,7 @@ namespace VaticanDefendor.Combat
                 float2 Translation = Impact.ValueRO.Velocity * Step * (Impact.ValueRO.PushRemaining - Step * 0.5f) / Impact.ValueRO.PushDuration;
                 int Steps = math.max(1, (int)math.ceil(math.length(Translation) / 0.2f));
                 float2 Current = Position.ValueRO.Position.xz;
+                float2 Start = Current;
                 for (int Index = 0; Index < Steps; Index++)
                 {
                     float2 Next = Current + Translation / Steps;
@@ -54,6 +79,11 @@ namespace VaticanDefendor.Combat
                         break;
                     }
                     Current = Next;
+                }
+                if (EntityManager.HasComponent<CombatTargetTag>(Entity))
+                {
+                    Current = Crowd.ConstrainMovement(Entity, Start, Current, Navigation);
+                    Crowd.SetPosition(Entity, Current, Navigation);
                 }
                 float GroundHeight = Position.ValueRO.Position.y;
                 if (Navigation != null && Navigation.Map != null)

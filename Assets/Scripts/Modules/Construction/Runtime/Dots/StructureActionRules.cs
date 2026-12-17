@@ -1,4 +1,5 @@
 using Unity.Collections;
+using System.Collections.Generic;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Transforms;
@@ -74,6 +75,10 @@ namespace VaticanDefendor.Construction
             switch (Operation)
             {
                 case ConstructionOperation.Upgrade:
+                    if (Kind == StructureKind.Wall)
+                    {
+                        throw new System.InvalidOperationException("Wall upgrade costs require the connected section length.");
+                    }
                     if (Kind == StructureKind.Church && Tuning.ChurchMaximumLevel > 0)
                     {
                         return Tuning.ChurchUpgradeCost;
@@ -173,6 +178,10 @@ namespace VaticanDefendor.Construction
                 {
                     return ConstructionOutcome.InvalidDefinition;
                 }
+                if (Structure.Kind == StructureKind.Wall)
+                {
+                    return UpgradeWallSection(Entities, Structure, Tuning, ref Economy);
+                }
                 bool bTimedChurchUpgrade = Structure.Kind == StructureKind.Church && Tuning.ChurchUpgradeSeconds > 0;
                 ChurchRunState Church = default;
                 if (bTimedChurchUpgrade)
@@ -243,17 +252,81 @@ namespace VaticanDefendor.Construction
             return ConstructionOutcome.Built;
         }
 
+        private static ConstructionOutcome UpgradeWallSection(EntityManager Entities,
+            StructureInstance Selected, ConstructionEconomyTuning Tuning, ref RunEconomyState Economy)
+        {
+            var Walls = new List<WallSectionSegment>();
+            var Owners = new Dictionary<int, Entity>();
+            using (EntityQuery Query = Entities.CreateEntityQuery(typeof(StructureInstance), typeof(CombatHealth), typeof(LocalTransform)))
+            using (NativeArray<Entity> Candidates = Query.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity Candidate in Candidates)
+                {
+                    StructureInstance Structure = Entities.GetComponentData<StructureInstance>(Candidate);
+                    if (Structure.Kind != StructureKind.Wall || Entities.GetComponentData<CombatHealth>(Candidate).Dead != 0)
+                    {
+                        continue;
+                    }
+                    Walls.Add(new WallSectionSegment
+                    {
+                        StructureId = Structure.StructureId,
+                        Position = Entities.GetComponentData<LocalTransform>(Candidate).Position.xz,
+                        RotationRadians = Structure.RotationRadians,
+                        HalfExtent = Structure.HalfExtent,
+                        Level = Structure.Level
+                    });
+                    Owners.Add(Structure.StructureId, Candidate);
+                }
+            }
+            List<WallSectionSegment> Section = WallSection.Find(Walls, Selected.StructureId);
+            int Level = WallSection.MinimumLevel(Section);
+            if (Level >= Tuning.MaximumLevel)
+            {
+                return ConstructionOutcome.CapacityReached;
+            }
+            int UpgradeLevel = WallSection.UpgradeLevel(Section, Tuning.MaximumLevel);
+            float Length = 0;
+            ResourceAmounts Price = default;
+            var Upgrades = new List<(Entity Owner, StructureInstance Structure, CombatHealth Health)>();
+            foreach (WallSectionSegment Segment in Section)
+            {
+                if (Segment.Level >= UpgradeLevel)
+                {
+                    continue;
+                }
+                Length += Segment.Length * (UpgradeLevel - Segment.Level);
+                ResourceAmounts Total = WallSection.Cost(Tuning.FortificationCost, Length, Selected.HalfExtent * 2);
+                ResourceAmounts Share = Total - Price;
+                Price = Total;
+                Entity Owner = Owners[Segment.StructureId];
+                StructureInstance Structure = Entities.GetComponentData<StructureInstance>(Owner);
+                Structure.PaidWood = checked(Structure.PaidWood + (int)Share.Wood);
+                Structure.PaidStone = checked(Structure.PaidStone + (int)Share.Stone);
+                Structure.PaidIron = checked(Structure.PaidIron + (int)Share.Iron);
+                Upgrades.Add((Owner, Structure, Entities.GetComponentData<CombatHealth>(Owner)));
+            }
+            if (!RunEconomySession.TrySpend(ref Economy, Price))
+            {
+                return ConstructionOutcome.InsufficientResources;
+            }
+            foreach (var Upgrade in Upgrades)
+            {
+                CompleteUpgrade(Entities, Upgrade.Owner, Upgrade.Structure, Upgrade.Health, Tuning, UpgradeLevel - Upgrade.Structure.Level);
+            }
+            return ConstructionOutcome.Built;
+        }
+
         internal static void CompleteUpgrade(EntityManager Entities, Entity Target, StructureInstance Structure,
-            CombatHealth Health, ConstructionEconomyTuning Tuning)
+            CombatHealth Health, ConstructionEconomyTuning Tuning, int Levels = 1)
         {
             float PreviousMaximum = Health.Maximum;
-            Health.Maximum *= Tuning.HealthMultiplier;
+            Health.Maximum *= math.pow(Tuning.HealthMultiplier, Levels);
             Health.Current += Health.Maximum - PreviousMaximum;
-            Structure.Level++;
+            Structure.Level += Levels;
             Structure.UpgradeSecondsRemaining = 0;
-            RunMatchLedger.Find(Entities)?.Record(MatchMetric.Upgraded, 1, Structure.Kind.ToString().ToLowerInvariant());
+            RunMatchLedger.Find(Entities)?.Record(MatchMetric.Upgraded, Levels, Structure.Kind.ToString().ToLowerInvariant());
             StructureCombatState Combat = Entities.GetComponentData<StructureCombatState>(Target);
-            Combat.Damage *= Tuning.DamageMultiplier;
+            Combat.Damage *= math.pow(Tuning.DamageMultiplier, Levels);
             Combat.Level = Structure.Level;
             Entities.SetComponentData(Target, Combat);
             Entities.SetComponentData(Target, Structure);

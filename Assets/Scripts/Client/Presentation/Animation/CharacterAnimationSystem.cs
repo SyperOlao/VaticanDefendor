@@ -54,6 +54,7 @@ public partial class CharacterAnimationSystem : SystemBase
         Dependency = new CharacterColorJob
         {
             Roots = GetComponentLookup<CharacterVisualRoot>(true), Impacts = GetComponentLookup<CombatImpactState>(true),
+            Enemies = GetComponentLookup<EnemyCombatTuning>(true),
             Attacks = GetComponentLookup<EnemyCombatAttackState>(true), FlashDuration = Feel.HitFlashDuration,
             bLinear = UnityEngine.QualitySettings.activeColorSpace == UnityEngine.ColorSpace.Linear
         }.ScheduleParallel(Dependency);
@@ -92,6 +93,25 @@ public partial struct CharacterPoseJob : IJobEntity
         LocalTransform OwnerTransform = Positions[Root.Owner];
         float3 Position = OwnerTransform.Position;
         quaternion Rotation = OwnerTransform.Rotation;
+        bool bHadPose = Root.Initialized != 0;
+        bool bDead = Health.TryGetComponent(Root.Owner, out CombatHealth OwnerHealth) && OwnerHealth.Dead != 0;
+        if (bDead && EnemyTuning.HasComponent(Root.Owner))
+        {
+            return;
+        }
+        Impacts.TryGetComponent(Root.Owner, out CombatImpactState SkeletalImpact);
+        if (bDead)
+        {
+            Root.SkeletalBlend = 0;
+        }
+        else if (SkeletalImpact.SkeletalFlight != 0)
+        {
+            Root.SkeletalBlend = 1;
+        }
+        else
+        {
+            Root.SkeletalBlend = math.max(0, Root.SkeletalBlend - Delta * 8);
+        }
         if (Delta > 0 || Root.Initialized == 0)
         {
             float Speed = 0;
@@ -215,7 +235,7 @@ public partial struct CharacterPoseJob : IJobEntity
                     Root.Mode = 6;
                     Root.Progress = 1 - math.saturate(Impact.FlashRemaining / FlashDuration);
                 }
-                if (Health.HasComponent(Root.Owner) && Health[Root.Owner].Dead != 0)
+                if (bDead)
                 {
                     Root.Mode = 7;
                     Root.Progress = math.saturate(Impact.DeathElapsed / CorpseDuration);
@@ -284,6 +304,10 @@ public partial struct CharacterPoseJob : IJobEntity
             }
             Root.LastProgress = Root.Progress;
         }
+        if (SkeletalImpact.SkeletalFlight != 0 && bHadPose)
+        {
+            Rotation = quaternion.LookRotationSafe(Root.WorldMatrix.c2.xyz, math.up());
+        }
         Root.PreviousPosition = OwnerTransform.Position;
         Root.WorldMatrix = float4x4.TRS(Position, Rotation, new float3(OwnerTransform.Scale * Root.Scale));
         float Weight = 1;
@@ -304,6 +328,19 @@ public partial struct CharacterPoseJob : IJobEntity
             if (Parent >= 0)
             {
                 Matrix = math.mul(Poses[Parent].Value, Matrix);
+            }
+            if (Bone == Graph.Pelvis && Root.SkeletalBlend > 0)
+            {
+                float4x4 WorldToModel = math.inverse(Root.WorldMatrix);
+                float3 TargetPelvis = math.transform(WorldToModel, SkeletalImpact.PelvisPosition);
+                float3 TorsoUp = math.normalizesafe(math.rotate(math.inverse(Rotation),
+                    SkeletalImpact.ChestPosition - SkeletalImpact.PelvisPosition), math.up());
+                float3 TiltAxis = math.cross(math.up(), TorsoUp);
+                float Tilt = math.acos(math.clamp(TorsoUp.y, -1, 1));
+                quaternion Bend = quaternion.AxisAngle(math.normalizesafe(TiltAxis, math.right()), Tilt * Root.SkeletalBlend);
+                float3 Pelvis = math.lerp(Matrix.c3.xyz, TargetPelvis, Root.SkeletalBlend);
+                Matrix = math.mul(new float4x4(Bend, float3.zero), Matrix);
+                Matrix.c3 = new float4(Pelvis, 1);
             }
             Poses[Bone] = new CharacterPoseMatrix { Value = Matrix };
         }
@@ -439,21 +476,32 @@ public partial struct CharacterColorJob : IJobEntity
 {
     [ReadOnly] public ComponentLookup<CharacterVisualRoot> Roots;
     [ReadOnly] public ComponentLookup<CombatImpactState> Impacts;
+    [ReadOnly] public ComponentLookup<EnemyCombatTuning> Enemies;
     [ReadOnly] public ComponentLookup<EnemyCombatAttackState> Attacks;
     public float FlashDuration;
     public bool bLinear;
 
-    private void Execute(ref URPMaterialPropertyBaseColor Color, in CharacterRenderTransform Binding)
+    private void Execute(ref URPMaterialPropertyBaseColor Color, ref CharacterCorpseDissolve Dissolve,
+        in CharacterRenderTransform Binding)
     {
         CharacterVisualRoot Root = Roots[Binding.Root];
         float4 Tint = Root.Color;
+        Dissolve.Value = 0;
         if (Attacks.HasComponent(Root.Owner) && Attacks[Root.Owner].Phase == 1)
         {
             Tint = math.lerp(Tint, new float4(1, 0.2f, 0.1f, 1), 0.6f);
         }
         if (Impacts.HasComponent(Root.Owner))
         {
-            Tint.xyz = math.lerp(Tint.xyz, new float3(1.8f), math.saturate(Impacts[Root.Owner].FlashRemaining / FlashDuration));
+            CombatImpactState Impact = Impacts[Root.Owner];
+            Tint.xyz = math.lerp(Tint.xyz, new float3(1.8f), math.saturate(Impact.FlashRemaining / FlashDuration));
+            if (Impact.DeathElapsed > 0 && Enemies.HasComponent(Root.Owner))
+            {
+                Dissolve.Value = math.unlerp(
+                    CombatFeelConfiguration.EnemyCorpseLifetime - CombatFeelConfiguration.EnemyCorpseDissolveDuration,
+                    CombatFeelConfiguration.EnemyCorpseLifetime, Impact.DeathElapsed);
+                Dissolve.Value = math.saturate(Dissolve.Value);
+            }
         }
         if (bLinear)
         {

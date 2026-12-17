@@ -32,10 +32,26 @@ namespace VaticanDefendor.Combat
         [GhostField] public float PushRemaining;
         [GhostField] public float PushDuration;
         [GhostField] public float LaunchHeight;
+        [GhostField] public byte SkeletalFlight;
+        [GhostField(Quantization = 1000)] public float3 PelvisPosition;
+        [GhostField(Quantization = 1000)] public float3 ChestPosition;
+        [GhostField(SendData = false)] public float3 PelvisVelocity;
+        [GhostField(SendData = false)] public float3 ChestVelocity;
         [GhostField] public float FlashRemaining;
         [GhostField] public float DeathElapsed;
         [GhostField] public float LastDamage;
         [GhostField] public float2 Direction;
+
+        public void StopMotion()
+        {
+            Velocity = float2.zero;
+            PushRemaining = 0;
+            PushDuration = 0;
+            LaunchHeight = 0;
+            SkeletalFlight = 0;
+            PelvisVelocity = float3.zero;
+            ChestVelocity = float3.zero;
+        }
     }
 
     [System.Serializable]
@@ -94,6 +110,13 @@ namespace VaticanDefendor.Combat
         [GhostField] public float2 Origin;
         [GhostField] public float2 Direction;
         [GhostField] public uint Sequence;
+    }
+
+    public struct EnemySpawnMark : IBufferElementData
+    {
+        public const float Duration = 1.1f;
+        [GhostField(Quantization = 1000)] public float2 Position;
+        [GhostField(Quantization = 1000)] public float Remaining;
     }
 
     [System.Serializable]

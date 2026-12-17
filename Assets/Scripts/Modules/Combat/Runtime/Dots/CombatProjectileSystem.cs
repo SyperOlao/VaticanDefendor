@@ -83,13 +83,15 @@ namespace VaticanDefendor.Combat
                         {
                             continue;
                         }
-                        if (!bHero && !bEnemy && !EntityManager.HasComponent<ChurchTag>(Actor) &&
+                        bool bNaturalObstacle = Projectile.Friendly == 0 &&
+                            (EntityManager.HasComponent<DestructibleTree>(Actor) || EntityManager.HasComponent<DestructibleRock>(Actor));
+                        if (!bHero && !bEnemy && !bNaturalObstacle && !EntityManager.HasComponent<ChurchTag>(Actor) &&
                             (!EntityManager.HasComponent<StructureCombatState>(Actor) || EntityManager.GetComponentData<StructureCombatState>(Actor).Level <= 0))
                         {
                             continue;
                         }
                         float Radius = 0.55f;
-                        if (EntityManager.HasComponent<StructureCombatState>(Actor) && !bEnemy && !bHero)
+                        if (bNaturalObstacle || EntityManager.HasComponent<StructureCombatState>(Actor) && !bEnemy && !bHero)
                         {
                             Radius = 0.9f;
                         }

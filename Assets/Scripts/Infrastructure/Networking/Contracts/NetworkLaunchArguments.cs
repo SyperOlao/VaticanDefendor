@@ -289,8 +289,18 @@ namespace VaticanDefendor.Network
             return result;
         }
 
-#if UNITY_EDITOR
-        public static NetworkLaunchArguments CreateEditorLocal(string Role, string RunIdentifier,
+#if UNITY_ANDROID && DEVELOPMENT_BUILD
+        public static bool NeedsAndroidTestSession(string[] Arguments)
+        {
+            return !HasFlag(Arguments, "-vdDevelopmentIdentity") &&
+                GetValue(Arguments, "-vdBackendUrl") == null &&
+                string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(BackendUrlVariable)) &&
+                string.IsNullOrWhiteSpace(UnityEngine.Resources.Load<NetworkDeploymentSettings>("NetworkDeployment")?.BackendUrl);
+        }
+#endif
+
+#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
+        public static NetworkLaunchArguments CreateLocal(string Role, string RunIdentifier,
             ushort Port, string Ticket, int CampaignStage = 0, int CampaignSeed = 0)
         {
             return new NetworkLaunchArguments

@@ -6,6 +6,7 @@ using Unity.NetCode;
 using Unity.Transforms;
 using UnityEditor;
 using UnityEngine;
+using VaticanDefendor.Agents;
 using VaticanDefendor.Combat;
 using VaticanDefendor.Content;
 using VaticanDefendor.Movement;
@@ -19,6 +20,7 @@ namespace VaticanDefendor.Editor
         [MenuItem("VaticanDefendor/Gameplay/Verify Combat Feel")]
         public static string Run()
         {
+            VerifySkeletalImpact();
             foreach (WorldFlags Flags in new[] { WorldFlags.GameServer, WorldFlags.GameClient })
             {
                 VerifyAuto(Flags, 0);
@@ -65,6 +67,59 @@ namespace VaticanDefendor.Editor
                 Restored.hero.Impact.Velocity.x == 8 && Restored.hero.Action.MotionKind == 2 &&
                 Restored.targets[0].AttackVictims[1] == 42, "Combat checkpoint serialization lost live combat state.");
             return "Combat feel passed: 46 authority/prediction cases plus client partial replay, weapon areas, recoil, push integration and interruption, swept dash damage, special movement/finish, enemy archetypes, telegraph dodge, projectile travel/dodge, checkpoint serialization.";
+        }
+
+        private static void VerifySkeletalImpact()
+        {
+            using var Fixture = new CombatFixture(WorldFlags.GameServer, 0);
+            Entity Enemy = Fixture.CreateEnemy(new float2(2, 0), 0);
+            Fixture.Entities.AddComponentData(Enemy, new CombatTargetRole { AgentControlled = 1 });
+            Fixture.Entities.AddComponent<EnemyAgentTag>(Enemy);
+            Fixture.Entities.AddComponentData(Enemy, new EnemyAgentTuning { SpeedMetersPerSecond = 4 });
+            Fixture.Entities.AddComponentData(Enemy, new NavigationSteering { Direction = new float2(0, 1) });
+            float2 Start = Fixture.Position(Enemy);
+            Require(CombatDamage.Hit(Fixture.Entities, Enemy, 5, new float2(1, 0), 1.5f, 0.3f, 0.25f, true, Fixture.Feel),
+                "The hit did not reach the enemy.");
+            CombatImpactState Launch = Fixture.Entities.GetComponentData<CombatImpactState>(Enemy);
+            Require(Launch.SkeletalFlight != 0 && Launch.ChestVelocity.x > Launch.PelvisVelocity.x && Launch.PushRemaining == 0 &&
+                math.distancesq(Fixture.Position(Enemy), Start) < 0.00001f, "The hit did not apply its impulse to the skeletal bodies.");
+            var Movement = Fixture.World.GetOrCreateSystemManaged<EnemyMovementSystem>();
+            var Combat = Fixture.World.GetOrCreateSystemManaged<EnemyCombatResolutionSystem>();
+            var Impacts = Fixture.World.GetOrCreateSystemManaged<CombatImpactSystem>();
+            Fixture.TickClock();
+            Movement.Update();
+            Combat.Update();
+            Require(math.distancesq(Fixture.Position(Enemy), Start) < 0.00001f &&
+                Fixture.Entities.GetComponentData<EnemyCombatAttackState>(Enemy).Remaining == Fixture.Feel.InterruptRecovery,
+                "AI resumed before the skeleton touched the ground.");
+            Impacts.Update();
+            CombatImpactState Airborne = Fixture.Entities.GetComponentData<CombatImpactState>(Enemy);
+            Require(Airborne.SkeletalFlight != 0 && Airborne.PelvisPosition.y > Launch.PelvisPosition.y,
+                "The first physics step did not lift the skeleton.");
+            for (int Frame = 0; Frame < 180 && Fixture.Entities.GetComponentData<CombatImpactState>(Enemy).SkeletalFlight != 0; Frame++)
+            {
+                Fixture.TickClock();
+                Impacts.Update();
+            }
+            float2 Landed = Fixture.Position(Enemy);
+            Require(Fixture.Entities.GetComponentData<CombatImpactState>(Enemy).SkeletalFlight == 0 && Landed.x > Start.x,
+                "The skeleton did not land after travelling in the direction of the impulse.");
+            Movement.Update();
+            Require(Fixture.Position(Enemy).y > Landed.y, "AI movement did not return after landing.");
+            CombatDamage.Hit(Fixture.Entities, Enemy, 1, new float2(1, 0), 2f, 0.3f, 0.25f, true, Fixture.Feel);
+            Fixture.TickClock();
+            Impacts.Update();
+            Require(Fixture.Entities.GetComponentData<CombatImpactState>(Enemy).SkeletalFlight != 0,
+                "The second hit did not launch the enemy.");
+            CombatDamage.Hit(Fixture.Entities, Enemy, 1000, new float2(1, 0), 2f, 0.3f, 0.25f, true, Fixture.Feel);
+            CombatImpactState Death = Fixture.Entities.GetComponentData<CombatImpactState>(Enemy);
+            Require(Death.SkeletalFlight == 0 && Death.PushRemaining == 0 &&
+                math.lengthsq(Death.PelvisVelocity) == 0 && math.lengthsq(Death.ChestVelocity) == 0,
+                "The authoritative combat skeleton kept moving after death.");
+            float2 DeathPosition = Fixture.Position(Enemy);
+            Fixture.TickClock();
+            Impacts.Update();
+            Require(math.distancesq(Fixture.Position(Enemy), DeathPosition) == 0, "The dead combat target moved.");
         }
 
         private static void VerifyAuto(WorldFlags Flags, int Model)

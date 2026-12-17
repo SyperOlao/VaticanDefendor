@@ -5,10 +5,10 @@ using UnityEngine;
 using VaticanDefendor.Content;
 using VaticanDefendor.Backend;
 using VaticanDefendor.Network;
-#if UNITY_SERVER || UNITY_EDITOR
+#if UNITY_SERVER || UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using VaticanDefendor.Server;
 #endif
-#if UNITY_EDITOR
+#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using VaticanDefendor.RunRules;
 #endif
 #if !UNITY_SERVER || UNITY_EDITOR
@@ -23,12 +23,12 @@ namespace VaticanDefendor.Bootstrap
         private static World _ownedWorld;
         private static World _startupWorld;
         private static bool _simulatorInstalled;
-#if UNITY_EDITOR
-        private static World EditorServerWorld;
+#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
+        private static World _localServerWorld;
         private const string EditorCampaignStageKey = "VaticanDefendor.EditorCampaignStage";
         private const string EditorCampaignSeedKey = "VaticanDefendor.EditorCampaignSeed";
 
-        internal static int EditorCampaignStage => Mathf.Max(1, PlayerPrefs.GetInt(EditorCampaignStageKey, 1));
+        internal static int LocalCampaignStage => Mathf.Max(1, PlayerPrefs.GetInt(EditorCampaignStageKey, 1));
 #endif
 
         public override bool Initialize(string defaultWorldName)
@@ -52,12 +52,7 @@ namespace VaticanDefendor.Bootstrap
                 UnityEditor.EditorApplication.playModeStateChanged += CleanUpEditorSession;
                 if (UnityEditor.SessionState.GetBool("VaticanDefendor.LocalEditorPlay", false))
                 {
-                    _startupWorld = new World("Editor local startup", WorldFlags.None);
-                    World.DefaultGameObjectInjectionWorld = _startupWorld;
-                    var Startup = new GameObject("Editor local session").AddComponent<OnlineStartup>();
-                    UnityEngine.Object.DontDestroyOnLoad(Startup.gameObject);
-                    Startup.InitializeEditorLocal(() => CreateEditorLocalPair(selection.Release), DisposeOwnedWorld,
-                        UnityEditor.SessionState.GetBool("VaticanDefendor.LocalEditorMenu", false));
+                    StartLocalLobby(selection.Release, UnityEditor.SessionState.GetBool("VaticanDefendor.LocalEditorMenu", false));
                     return true;
                 }
                 if (UnityEditor.SessionState.GetBool("VaticanDefendor.LocalOnlinePlay", false))
@@ -68,6 +63,13 @@ namespace VaticanDefendor.Bootstrap
                 else
 #endif
                 {
+#if UNITY_ANDROID && DEVELOPMENT_BUILD && !UNITY_EDITOR
+                    if (Debug.isDebugBuild && NetworkLaunchArguments.NeedsAndroidTestSession(launchArgs))
+                    {
+                        StartLocalLobby(selection.Release, true);
+                        return true;
+                    }
+#endif
                     launch = NetworkLaunchArguments.Parse(launchArgs);
                 }
                 if (launch.Role == "client")
@@ -108,13 +110,22 @@ namespace VaticanDefendor.Bootstrap
             }
         }
 
-#if UNITY_EDITOR
-        private static void CreateEditorLocalPair(ContentRelease Release)
+#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
+        private static void StartLocalLobby(ContentRelease Release, bool StartWithMenu)
+        {
+            _startupWorld = new World("Local startup", WorldFlags.None);
+            World.DefaultGameObjectInjectionWorld = _startupWorld;
+            var Startup = new GameObject("Local session").AddComponent<OnlineStartup>();
+            UnityEngine.Object.DontDestroyOnLoad(Startup.gameObject);
+            Startup.InitializeLocal(() => CreateLocalPair(Release), DisposeOwnedWorld, StartWithMenu);
+        }
+
+        private static void CreateLocalPair(ContentRelease Release)
         {
             DisposeOwnedWorld();
             string RunIdentifier = Guid.NewGuid().ToString("D");
             string Ticket = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
-            int campaignStage = EditorCampaignStage;
+            int campaignStage = LocalCampaignStage;
             if (!Guid.TryParse(PlayerPrefs.GetString(EditorCampaignSeedKey), out Guid campaignIdentity))
             {
                 campaignIdentity = Guid.NewGuid();
@@ -127,19 +138,19 @@ namespace VaticanDefendor.Bootstrap
                 QualitySettings.vSyncCount = 0;
                 Application.targetFrameRate = 60;
                 Application.runInBackground = true;
-                EditorServerWorld = ServerCompositionRoot.Create(
-                    NetworkLaunchArguments.CreateEditorLocal("server", RunIdentifier, 0, Ticket, campaignStage, campaignSeed), Release,
+                _localServerWorld = ServerCompositionRoot.Create(
+                    NetworkLaunchArguments.CreateLocal("server", RunIdentifier, 0, Ticket, campaignStage, campaignSeed), Release,
                     OnFinished: outcome =>
                     {
-                        if (outcome == RunOutcome.Victory && EditorCampaignStage == campaignStage && campaignStage < int.MaxValue)
+                        if (outcome == RunOutcome.Victory && LocalCampaignStage == campaignStage && campaignStage < int.MaxValue)
                         {
                             PlayerPrefs.SetInt(EditorCampaignStageKey, campaignStage + 1);
                             PlayerPrefs.Save();
                         }
                     });
-                using EntityQuery Driver = EditorServerWorld.EntityManager.CreateEntityQuery(
+                using EntityQuery Driver = _localServerWorld.EntityManager.CreateEntityQuery(
                     ComponentType.ReadOnly<NetworkStreamDriver>());
-                using EntityQuery DebugSettings = EditorServerWorld.EntityManager.CreateEntityQuery(
+                using EntityQuery DebugSettings = _localServerWorld.EntityManager.CreateEntityQuery(
                     ComponentType.ReadOnly<NetDebug>());
                 TransportType Transport = TransportType.IPC;
                 if (DefaultDriverBuilder.ClientUseSocketDriver(DebugSettings.GetSingleton<NetDebug>()))
@@ -159,13 +170,13 @@ namespace VaticanDefendor.Bootstrap
                 }
                 if (Port == 0)
                 {
-                    throw new InvalidOperationException("The Editor server has no endpoint matching the client transport.");
+                    throw new InvalidOperationException("The local server has no endpoint matching the client transport.");
                 }
                 _ownedWorld = ClientCompositionRoot.Create(
-                    NetworkLaunchArguments.CreateEditorLocal("client", RunIdentifier, Port, Ticket, campaignStage, campaignSeed), Release);
+                    NetworkLaunchArguments.CreateLocal("client", RunIdentifier, Port, Ticket, campaignStage, campaignSeed), Release);
                 World.DefaultGameObjectInjectionWorld = _ownedWorld;
                 Application.quitting += DisposeOwnedWorld;
-                Debug.Log($"[EditorLocal] Client and server Worlds started in the Editor; port={Port}; run={RunIdentifier}.");
+                Debug.Log($"[LocalSession] Client and server worlds started; port={Port}; run={RunIdentifier}.");
             }
             catch
             {
@@ -174,6 +185,8 @@ namespace VaticanDefendor.Bootstrap
             }
         }
 
+#endif
+#if UNITY_EDITOR
         private static void CleanUpEditorSession(UnityEditor.PlayModeStateChange State)
         {
             if (State == UnityEditor.PlayModeStateChange.EnteredEditMode)
@@ -277,14 +290,14 @@ namespace VaticanDefendor.Bootstrap
             }
 
             _ownedWorld = null;
-#if UNITY_EDITOR
-            if (EditorServerWorld != null && EditorServerWorld.IsCreated)
+#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
+            if (_localServerWorld != null && _localServerWorld.IsCreated)
             {
-                ServerRunLifetime.StopForWorld(EditorServerWorld);
-                ScriptBehaviourUpdateOrder.RemoveWorldFromCurrentPlayerLoop(EditorServerWorld);
-                EditorServerWorld.Dispose();
+                ServerRunLifetime.StopForWorld(_localServerWorld);
+                ScriptBehaviourUpdateOrder.RemoveWorldFromCurrentPlayerLoop(_localServerWorld);
+                _localServerWorld.Dispose();
             }
-            EditorServerWorld = null;
+            _localServerWorld = null;
 #endif
             if (_simulatorInstalled)
             {

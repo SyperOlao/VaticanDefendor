@@ -167,6 +167,7 @@ namespace VaticanDefendor.Server
         public double nextWaveEventSeconds;
         public byte wavePhase;
         public CheckpointSpawn[] pendingSpawns;
+        public WaveSpawnPoint[] WaveSpawnPoints;
 
         public void Validate(string expectedRun, string expectedAccount, string expectedRelease)
         {
@@ -272,6 +273,20 @@ namespace VaticanDefendor.Server
                     !float.IsFinite(spawn.speedVariationUnit) ||
                     Math.Abs(spawn.speedVariationUnit) > 1f)
                     throw new InvalidOperationException("Checkpoint pending wave spawn is invalid.");
+            if (WaveSpawnPoints != null)
+            {
+                if (WaveSpawnPoints.Length > WaveSpawnPoint.MaximumCount)
+                {
+                    throw new InvalidOperationException("Checkpoint has too many wave spawn points.");
+                }
+                foreach (WaveSpawnPoint Point in WaveSpawnPoints)
+                {
+                    if (Point.WaveNumber < 1 || Point.WaveNumber > waveNumber || !math.all(math.isfinite(Point.Position)))
+                    {
+                        throw new InvalidOperationException("Checkpoint wave spawn point is invalid.");
+                    }
+                }
+            }
         }
     }
 
@@ -394,8 +409,12 @@ namespace VaticanDefendor.Server
                     structureId = occupied[i].StructureId, x = occupied[i].X,
                     z = occupied[i].Z, halfExtentMeters = occupied[i].HalfExtentMeters, RotationRadians = occupied[i].RotationRadians
                 };
-            DynamicBuffer<WaveSpawnRequest> pending =
-                entities.GetBuffer<WaveSpawnRequest>(SingletonEntity<WaveState>(entities));
+            Entity WaveEntity = SingletonEntity<WaveState>(entities);
+            DynamicBuffer<WaveSpawnRequest> pending = entities.GetBuffer<WaveSpawnRequest>(WaveEntity);
+            if (entities.HasBuffer<WaveSpawnPoint>(WaveEntity))
+            {
+                data.WaveSpawnPoints = entities.GetBuffer<WaveSpawnPoint>(WaveEntity).ToNativeArray(Allocator.Temp).ToArray();
+            }
             data.pendingSpawns = new CheckpointSpawn[pending.Length];
             for (int i = 0; i < pending.Length; i++)
                 data.pendingSpawns[i] = new CheckpointSpawn

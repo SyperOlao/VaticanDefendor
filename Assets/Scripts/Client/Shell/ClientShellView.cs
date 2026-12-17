@@ -990,9 +990,9 @@ namespace VaticanDefendor.Client.Shell
             _resultText.alignment = TextAlignmentOptions.Center;
             _returnButton = MakeButton(_result, "ReturnToLobby", "В профиль", new Vector2(0.5f, 0), new Vector2(0, 22), new Vector2(310, 66),
                 () => UnityEngine.Object.FindAnyObjectByType<VaticanDefendor.Bootstrap.OnlineStartup>().ReturnToLobby(), primary: true, combat: true);
-#if UNITY_EDITOR
+#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
             var Startup = UnityEngine.Object.FindAnyObjectByType<VaticanDefendor.Bootstrap.OnlineStartup>();
-            if (Startup != null && Startup.IsEditorLocal)
+            if (Startup != null && Startup.IsLocalSession)
             {
                 _returnButton.transform.Find("Label").GetComponent<TMP_Text>().text = "Новый матч";
             }
@@ -1183,7 +1183,20 @@ namespace VaticanDefendor.Client.Shell
             _structureLabel.text = BuildingName(Selected.Kind);
             if (Selected.bSupportsUpgrades)
             {
-                _structureLabel.text += " " + RomanLevel(Selected.Level);
+                int Level = Selected.Level;
+                if (Selected.Kind == StructureKind.Wall)
+                {
+                    Level = Actions.WallSectionLevel;
+                }
+                _structureLabel.text += " " + RomanLevel(Level);
+            }
+            if (Selected.Kind == StructureKind.Wall)
+            {
+                if (Actions.bCanUpgrade)
+                {
+                    _structureLabel.text += " → " + RomanLevel(Actions.UpgradeLevel);
+                }
+                _structureLabel.text += "\n" + Actions.WallSectionLength.ToString("0.#") + " м";
             }
             if (Selected.UpgradeSecondsRemaining > 0)
             {
