@@ -29,7 +29,7 @@ public struct WorldVisualFeedback : IComponentData
     public uint AttackSequence;
     public uint SpecialSequence;
     public byte Dead;
-    public byte MotionKind;
+    public float NextDefensePulse;
 }
 
 public struct WorldDamageNumber : IComponentData
@@ -511,7 +511,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 EntityManager.AddComponentData(Actor, new WorldVisualFeedback
                 {
                     HitSequence = Health.HitSequence, AttackSequence = Action.AttackSequence, SpecialSequence = Action.SpecialSequence,
-                    Dead = Health.Dead, MotionKind = Action.MotionKind
+                    Dead = Health.Dead, NextDefensePulse = Action.GuardRemaining - Action.DefensePulseRemaining
                 });
                 continue;
             }
@@ -590,17 +590,17 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     Color = WeaponColor(Weapon.ModelIndex), Direction = Action.Facing
                 });
             }
-            if (bHero)
+            if (bHero && Health.Dead == 0 && Delta > 0)
             {
-                AddSpecialAttackEffects(Position, Action, Previous, Map);
+                UpdateSpecialEffects(Actor, Position, Action, ref Previous, Map);
             }
             Previous.HitSequence = math.max(Previous.HitSequence, Health.HitSequence);
             Previous.AttackSequence = math.max(Previous.AttackSequence, Action.AttackSequence);
             Previous.SpecialSequence = math.max(Previous.SpecialSequence, Action.SpecialSequence);
             Previous.Dead = Health.Dead;
-            Previous.MotionKind = Action.MotionKind;
             EntityManager.SetComponentData(Actor, Previous);
         }
+        ReleaseInactiveSpecialEffects();
         DrawBattleEffects(Delta, Map);
     }
 

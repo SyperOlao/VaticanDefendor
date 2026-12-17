@@ -19,3 +19,10 @@ MonoBehaviour:
   AxeImpact: {fileID: 7510242319870912522, guid: 93858b5f363eb6a4c998d5fa550ae9f8, type: 3}
   Defense: {fileID: 3245570909673597605, guid: e0a9588b83d14d84f863ead974fb3bb5, type: 3}
   BloodSpatter: {fileID: 8086314461076744572, guid: d8a3bd14b7eb0b04894e617225311e7a, type: 3}
+  _charge: {fileID: 4811654565652114592, guid: 2f2d63fda46c6244a96b9fb5366f6260, type: 3}
+  _swordWhirl: {fileID: 3387175609958322326, guid: 212add7960015644bb3697804ae0779d, type: 3}
+  _swordWard: {fileID: 7047281399019991140, guid: c0659aeab42afd14284c87b84cae2f88, type: 3}
+  _spearWard: {fileID: 9094229618169532588, guid: ec288928e0575a14fb20acbbfbc7b473, type: 3}
+  _axeLeap: {fileID: 6404004785183035254, guid: c2c96ea673ccd294aaab20c97f1e6b95, type: 3}
+  _axeBlessing: {fileID: 9198506112454036798, guid: 38072fc3dae5c414b959349163fadcad, type: 3}
+  _pulse: {fileID: 2683289497371611679, guid: 91423c9d4d97adc4fac7490ee1c9ad9a, type: 3}

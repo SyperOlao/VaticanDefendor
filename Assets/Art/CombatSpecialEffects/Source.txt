@@ -13,4 +13,6 @@ AxeShockwave: Easy Shockwaves VFX - URP / VFX_Shockwave_03_Orange_Small_1s.
 https://assetstore.unity.com/packages/vfx/easy-shockwaves-vfx-urp-306143
 
 Original packs are retained in Assets. Use is governed by their Asset Store licenses.
-Prepared prefabs disable dynamic lights, looping, automatic destruction, and demo-only colliders. Playback and pooling belong to EcsWorldPresentationSystem.
+Prepared third-party prefabs disable dynamic lights, looping, automatic destruction, and demo-only colliders.
+
+Charge, SwordWhirl, SwordWard, SpearWard, AxeLeap, AxeBlessing and Pulse are project-authored Unity particle effects using SpecialLight.shader. Only sustained layers loop while their hero state is active. Playback and pooling belong to EcsWorldPresentationSystem.

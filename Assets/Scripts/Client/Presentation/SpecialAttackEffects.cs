@@ -1,5 +1,6 @@
 #if !UNITY_SERVER || UNITY_EDITOR
 using System.Collections.Generic;
+using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Pool;
@@ -9,6 +10,8 @@ using VaticanDefendor.Combat;
 public partial class EcsWorldPresentationSystem
 {
     private const int MaximumImportedEffects = 32;
+    private static readonly int WaveWeapon = Shader.PropertyToID("_Weapon");
+    private MaterialPropertyBlock _waveProperties;
     private readonly List<ImportedEffectPlayback> _importedEffectInstances = new();
     private readonly Dictionary<GameObject, ObjectPool<ImportedEffectPlayback>> _importedEffectPools = new();
     private ImportedCombatEffects _importedCombatEffects;
@@ -22,9 +25,11 @@ public partial class EcsWorldPresentationSystem
         public SquigglyFish.FX.FxPlayer Player;
         public ObjectPool<ImportedEffectPlayback> Pool;
         public float Remaining;
-        public float TravelRemaining;
-        public float TravelSpeed;
-        public Vector3 Direction;
+        public GameObject Prefab;
+        public Entity Owner;
+        public int Weapon;
+        public bool bUpdated;
+        public ParticleSystemRenderer WaveRenderer;
     }
 
     private ImportedCombatEffects CombatEffectAssets()
@@ -45,66 +50,137 @@ public partial class EcsWorldPresentationSystem
         }
     }
 
-    private void AddSpecialAttackEffects(float3 Position, HeroActionState Action, WorldVisualFeedback Previous, RiverMapConfiguration Map)
+    private void UpdateSpecialEffects(Entity Actor, float3 Position, HeroActionState Action,
+        ref WorldVisualFeedback Previous, RiverMapConfiguration Map)
     {
-        bool bSpearStart = Action.SpecialWeaponIndex == 1 && Action.MotionKind == 2 && Previous.MotionKind != 2;
-        if (!bSpearStart && Action.SpecialSequence <= Previous.SpecialSequence)
+        bool bNewSpecial = Action.SpecialSequence > Previous.SpecialSequence;
+        if (!bNewSpecial && Action.ChargeProgress <= 0 && Action.MotionKind != 2 &&
+            Action.GuardRemaining <= 0 && Action.DamageBonusRemaining <= 0)
         {
             return;
         }
+
         ImportedCombatEffects Effects = CombatEffectAssets();
         if (Effects == null)
         {
             return;
         }
-        if (bSpearStart)
+        float3 Ground = OnGround(Position, Map);
+        float3 Center = Ground + new float3(0, 0.9f, 0);
+        int Weapon = Action.SpecialWeaponIndex;
+        float Radius = Action.SpecialVisualRadius;
+        if (Action.ChargeProgress > 0)
         {
-            float3 Origin = Position;
-            if (Action.HasMotionOrigin != 0)
-            {
-                Origin.xz = Action.MotionOrigin;
-            }
-            PlayImportedEffect(Effects.SpearTrail, OnGround(Origin, Map) + new float3(0, 0.65f, 0),
-                Action.AttackDirection, math.clamp(Action.MotionDistance / 4f, 0.6f, 1.35f), 1.2f, Action.MotionDistance);
+            int ChargingWeapon = EntityManager.GetBuffer<EquippedWeapon>(Actor)[Action.ActiveSlot].ModelIndex;
+            float Charge = math.saturate(Action.ChargeProgress / SystemAPI.GetSingleton<HeroActionTuning>().ChargeSeconds);
+            FollowSpecialEffect(Actor, Effects.Charge, Ground, Action.Facing, math.lerp(1.45f, 0.84f, Charge), ChargingWeapon);
         }
-        if (Action.SpecialSequence <= Previous.SpecialSequence)
+        if (Action.MotionKind == 2)
+        {
+            float Progress = math.saturate(Action.MotionElapsed / Action.MotionDuration);
+            if (Weapon == 1)
+            {
+                float2 Heading = Action.AttackDirection;
+                FollowSpecialEffect(Actor, Effects.SpearTrail, Center + new float3(Heading.x, 0, Heading.y),
+                    Heading, 0.86f, Weapon);
+            }
+            else if (Weapon == 2)
+            {
+                float Height = EntityManager.GetBuffer<EquippedWeapon>(Actor)[Action.ActiveSlot].JumpHeight;
+                Center.y += math.sin(Progress * math.PI) * Height;
+                FollowSpecialEffect(Actor, Effects.AxeLeap, Center, Action.AttackDirection, 1, Weapon);
+            }
+            else
+            {
+                float2 Heading = math.mul(float2x2.Rotate(-Progress * math.PI * 6), Action.Facing);
+                FollowSpecialEffect(Actor, Effects.SwordWhirl, Center, Heading, Radius, Weapon);
+            }
+        }
+        if (Action.DamageBonusRemaining > 0)
+        {
+            FollowSpecialEffect(Actor, Effects.AxeBlessing, Ground, Action.Facing, 1, 2);
+        }
+        if (Action.GuardRemaining > 0 && Action.SpecialVisualRemaining <= 0)
+        {
+            bool bPulse = bNewSpecial;
+            if (bNewSpecial)
+            {
+                PlayImportedEffect(Effects.Defense, Center, Action.Facing, 1, 1.2f);
+            }
+            if (Weapon == 0 && Action.Shield > 0)
+            {
+                FollowSpecialEffect(Actor, Effects.SwordWard, Center, Action.Facing, 1, Weapon);
+            }
+            if (Weapon == 1)
+            {
+                FollowSpecialEffect(Actor, Effects.SpearWard, Ground, Action.Facing, 1, Weapon);
+                float NextPulse = Action.GuardRemaining - Action.DefensePulseRemaining;
+                if (bNewSpecial || NextPulse < Previous.NextDefensePulse - 0.001f)
+                {
+                    Previous.NextDefensePulse = NextPulse;
+                    bPulse = true;
+                }
+            }
+            if (bPulse)
+            {
+                PlayImportedEffect(Effects.Pulse, Ground, Action.Facing, Radius, 0.55f, Weapon);
+            }
+            return;
+        }
+        if (!bNewSpecial)
         {
             return;
         }
 
-        float Scale = math.clamp(Action.SpecialVisualRadius / 3f, 0.55f, 1.75f);
-        float3 Ground = OnGround(Position, Map);
-        if (Action.GuardRemaining > 0 && Action.SpecialVisualRemaining <= 0)
-        {
-            PlayImportedEffect(Effects.Defense, Ground + new float3(0, 0.8f, 0), Action.Facing, Scale, 1.2f);
-        }
-        else if (Action.SpecialWeaponIndex == 1)
+        float Scale = math.clamp(Radius / 3f, 0.55f, 1.75f);
+        PlayImportedEffect(Effects.Pulse, Ground, Action.Facing, Radius, 0.55f, Weapon);
+        if (Weapon == 1)
         {
             float2 Direction = math.normalizesafe(Action.Facing);
-            float3 Tip = Ground + new float3(Direction.x, 0, Direction.y) * 0.6f;
-            PlayImportedEffect(Effects.SpearFinish, Tip + new float3(0, 0.65f, 0), Direction, Scale, 1.2f);
+            PlayImportedEffect(Effects.SpearFinish, Center + new float3(Direction.x, 0, Direction.y) * 0.6f,
+                Direction, Scale, 1.2f);
         }
-        else if (Action.SpecialWeaponIndex == 2)
+        else if (Weapon == 2)
         {
             PlayImportedEffect(Effects.AxeShockwave, Ground, Action.Facing, Scale, 1.3f);
             PlayImportedEffect(Effects.AxeImpact, Ground, Action.Facing, Scale, 1.2f);
         }
         else
         {
-            PlayImportedEffect(Effects.SwordSweep, Ground + new float3(0, 0.65f, 0), Action.Facing, Scale, 1.1f);
+            PlayImportedEffect(Effects.SwordSweep, Center, Action.Facing, Scale, 1.1f);
         }
     }
 
+    private void FollowSpecialEffect(Entity Actor, GameObject Prefab, float3 Position, float2 Direction, float Scale, int Weapon)
+    {
+        foreach (ImportedEffectPlayback Playback in _importedEffectInstances)
+        {
+            if (Playback.Owner == Actor && Playback.Prefab == Prefab && Playback.Weapon == Weapon)
+            {
+                Playback.bUpdated = true;
+                PlaceEffect(Playback, Position, Direction, Scale);
+                return;
+            }
+        }
+        PlayImportedEffect(Prefab, Position, Direction, Scale, 0, Weapon, Actor);
+    }
+
+    private static void PlaceEffect(ImportedEffectPlayback Playback, float3 Position, float2 Direction, float Scale)
+    {
+        float2 Heading = math.normalizesafe(Direction, new float2(0, 1));
+        Quaternion Rotation = Quaternion.Euler(0, math.atan2(Heading.x, Heading.y) * Mathf.Rad2Deg, 0);
+        Transform Template = Playback.Prefab.transform;
+        Playback.Instance.transform.SetPositionAndRotation(Position, Rotation * Template.localRotation);
+        Playback.Instance.transform.localScale = Template.localScale * Scale;
+    }
+
     private void PlayImportedEffect(GameObject Prefab, float3 Position, float2 Direction, float Scale, float Lifetime,
-        float TravelDistance = 0)
+        int Weapon = -1, Entity Owner = default)
     {
         if (Prefab == null || _bloodCamera == null || _importedEffectsPaused || _importedEffectInstances.Count >= MaximumImportedEffects)
         {
             return;
         }
-
-        float2 Heading = math.normalizesafe(Direction, new float2(0, 1));
-        Quaternion Rotation = Quaternion.Euler(0, math.atan2(Heading.x, Heading.y) * Mathf.Rad2Deg, 0);
         if (!_importedEffectPools.TryGetValue(Prefab, out ObjectPool<ImportedEffectPlayback> Pool))
         {
             Pool = new ObjectPool<ImportedEffectPlayback>(() => CreateImportedEffect(Prefab),
@@ -114,12 +190,26 @@ public partial class EcsWorldPresentationSystem
         }
         ImportedEffectPlayback Playback = Pool.Get();
         Playback.Pool = Pool;
-        Playback.Instance.transform.SetPositionAndRotation(Position, Rotation * Prefab.transform.localRotation);
-        Playback.Instance.transform.localScale = Prefab.transform.localScale * Scale;
+        PlaceEffect(Playback, Position, Direction, Scale);
         Playback.Remaining = Lifetime;
-        Playback.TravelRemaining = TravelDistance;
-        Playback.TravelSpeed = TravelDistance / 0.3f;
-        Playback.Direction = Rotation * Vector3.forward;
+        Playback.Owner = Owner;
+        Playback.Weapon = Weapon;
+        Playback.bUpdated = true;
+        if (Playback.WaveRenderer != null)
+        {
+            _waveProperties ??= new MaterialPropertyBlock();
+            _waveProperties.SetFloat(WaveWeapon, Weapon);
+            Playback.WaveRenderer.SetPropertyBlock(_waveProperties);
+        }
+        if (Weapon >= 0 && (Prefab == _importedCombatEffects.Charge || Prefab == _importedCombatEffects.Pulse))
+        {
+            float4 Tint = WeaponColor(Weapon);
+            foreach (ParticleSystem Particle in Playback.Particles)
+            {
+                ParticleSystem.MainModule Main = Particle.main;
+                Main.startColor = new Color(Tint.x, Tint.y, Tint.z, 1);
+            }
+        }
         Playback.Instance.SetActive(true);
         if (Playback.Player != null)
         {
@@ -145,11 +235,16 @@ public partial class EcsWorldPresentationSystem
         }
         var Playback = new ImportedEffectPlayback
         {
+            Prefab = Prefab,
             Instance = Instance,
             Particles = Instance.GetComponentsInChildren<ParticleSystem>(true),
             Audio = Instance.GetComponentsInChildren<AudioSource>(true),
             Player = Instance.GetComponent<SquigglyFish.FX.FxPlayer>()
         };
+        if (Prefab == _importedCombatEffects.Pulse)
+        {
+            Playback.WaveRenderer = Instance.GetComponentInChildren<ParticleSystemRenderer>(true);
+        }
         if (Playback.Player != null)
         {
             Playback.Player.destroyWhenDone = false;
@@ -160,7 +255,7 @@ public partial class EcsWorldPresentationSystem
         {
             ParticleSystem.MainModule Main = Particle.main;
             Main.stopAction = ParticleSystemStopAction.None;
-            Main.loop = false;
+            Main.playOnAwake = false;
         }
         ReleaseImportedEffect(Playback);
         return Playback;
@@ -186,18 +281,13 @@ public partial class EcsWorldPresentationSystem
         {
             ImportedEffectPlayback Playback = _importedEffectInstances[Index];
             Playback.Remaining -= Delta;
-            if (Playback.Instance == null || Playback.Remaining <= 0)
+            if (Playback.Owner == Entity.Null && Playback.Remaining <= 0)
             {
                 Playback.Pool.Release(Playback);
                 _importedEffectInstances.RemoveAt(Index);
                 continue;
             }
-            if (Playback.TravelRemaining > 0 && Delta > 0)
-            {
-                float Distance = math.min(Playback.TravelRemaining, Playback.TravelSpeed * Delta);
-                Playback.Instance.transform.position += Playback.Direction * Distance;
-                Playback.TravelRemaining -= Distance;
-            }
+            Playback.bUpdated = false;
             if (_importedEffectsPaused != bPaused)
             {
                 foreach (ParticleSystem Particle in Playback.Particles)
@@ -235,11 +325,31 @@ public partial class EcsWorldPresentationSystem
         _importedEffectsPaused = bPaused;
     }
 
+    private void ReleaseInactiveSpecialEffects()
+    {
+        if (_importedEffectsPaused)
+        {
+            return;
+        }
+        for (int Index = _importedEffectInstances.Count - 1; Index >= 0; Index--)
+        {
+            ImportedEffectPlayback Playback = _importedEffectInstances[Index];
+            if (Playback.Owner != Entity.Null && !Playback.bUpdated)
+            {
+                Playback.Pool.Release(Playback);
+                _importedEffectInstances.RemoveAt(Index);
+            }
+        }
+    }
+
     private void DisposeImportedCombatEffects()
     {
         foreach (ImportedEffectPlayback Playback in _importedEffectInstances)
         {
-            Playback.Pool.Release(Playback);
+            if (Playback.Instance != null)
+            {
+                Playback.Pool.Release(Playback);
+            }
         }
         _importedEffectInstances.Clear();
         foreach (ObjectPool<ImportedEffectPlayback> Pool in _importedEffectPools.Values)
