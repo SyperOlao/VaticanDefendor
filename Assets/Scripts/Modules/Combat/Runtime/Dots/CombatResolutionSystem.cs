@@ -76,6 +76,11 @@ namespace VaticanDefendor.Combat
                 }
                 Entities.SetComponentData(Victim, Action);
             }
+            if (Entities.HasComponent<CombatHealthFloor>(Victim))
+            {
+                float Minimum = Entities.GetComponentData<CombatHealthFloor>(Victim).Minimum;
+                Amount = math.min(Amount, math.max(0, Health.Current - Minimum));
+            }
             if (Entities.HasComponent<CombatImpactState>(Victim))
             {
                 CombatImpactState Impact = Entities.GetComponentData<CombatImpactState>(Victim);

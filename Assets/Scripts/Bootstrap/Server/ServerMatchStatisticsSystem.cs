@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR
 using Unity.Entities;
 using Unity.NetCode;
 using VaticanDefendor.RunEconomy;
@@ -23,4 +22,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif

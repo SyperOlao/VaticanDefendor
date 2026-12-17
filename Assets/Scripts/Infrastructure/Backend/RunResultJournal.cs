@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR
 using System;
 using System.IO;
 using System.Threading;
@@ -115,4 +114,3 @@ namespace VaticanDefendor.Backend
         }
     }
 }
-#endif

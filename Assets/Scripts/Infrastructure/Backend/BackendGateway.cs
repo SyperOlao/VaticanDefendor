@@ -33,7 +33,6 @@ namespace VaticanDefendor.Backend
     }
 #endif
 
-#if UNITY_SERVER || UNITY_EDITOR
     [Serializable]
     public sealed class ServerAssignment
     {
@@ -63,7 +62,6 @@ namespace VaticanDefendor.Backend
         public string snapshotJson;
         public string sha256;
     }
-#endif
 
 #if !UNITY_SERVER || UNITY_EDITOR
     [Serializable]
@@ -90,7 +88,6 @@ namespace VaticanDefendor.Backend
         public string detail;
     }
 
-#if UNITY_SERVER || UNITY_EDITOR
     [Serializable]
     internal sealed class ServerReadyRequest
     {
@@ -99,9 +96,7 @@ namespace VaticanDefendor.Backend
         public string contentReleaseId;
         public int protocolVersion;
     }
-#endif
 
-#if UNITY_SERVER || UNITY_EDITOR
     [Serializable]
     internal sealed class AssignmentAckRequest
     {
@@ -134,7 +129,6 @@ namespace VaticanDefendor.Backend
         public bool replayed;
         public string rewardStatus;
     }
-#endif
 
 #if !UNITY_SERVER || UNITY_EDITOR
     [Serializable]
@@ -277,7 +271,6 @@ namespace VaticanDefendor.Backend
     }
 #endif
 
-#if UNITY_SERVER || UNITY_EDITOR
     public sealed class BackendServerGateway : IDisposable
     {
         private readonly HttpClient _client;
@@ -529,7 +522,6 @@ namespace VaticanDefendor.Backend
             StatusCode = statusCode;
         }
     }
-#endif
 
     internal static class BackendHttp
     {

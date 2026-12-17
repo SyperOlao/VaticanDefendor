@@ -72,6 +72,10 @@ namespace VaticanDefendor.Client
                         ServerId = new FixedString64Bytes(launch.ServerId)
                     });
                 }
+                if (launch.Tutorial)
+                {
+                    entities.CreateEntity(typeof(ClientTutorialStatus));
+                }
                 entities.AddBuffer<ClientConstructionOffer>(clientState);
                 entities.SetComponentData(clientState, new ClientConstructionState
                 {

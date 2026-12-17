@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -87,4 +86,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif

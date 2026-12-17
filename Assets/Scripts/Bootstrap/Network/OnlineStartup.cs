@@ -25,6 +25,8 @@ namespace VaticanDefendor.Bootstrap
         private BackendAccountClient _account;
         private Action<NetworkLaunchArguments, ContentRelease, BackendAccountClient> _createWorld;
         private Action _resetWorld;
+        private Action _createTutorial;
+        private bool _tutorialSession;
 #if !UNITY_SERVER || UNITY_EDITOR
         private OnlineAccountView _view;
 #endif
@@ -34,13 +36,13 @@ namespace VaticanDefendor.Bootstrap
         private ClientConstructionState? _resumeConstruction;
 #endif
 #if UNITY_EDITOR
-        private Action RestartEditorSession;
+        private Action<bool> RestartEditorSession;
         private Action StopEditorSession;
         private bool StartWithEditorMenu;
 
         public bool IsEditorLocal => RestartEditorSession != null;
 
-        public void InitializeEditorLocal(Action restart, Action stop, bool startWithMenu)
+        public void InitializeEditorLocal(Action<bool> restart, Action stop, bool startWithMenu)
         {
             RestartEditorSession = restart;
             StopEditorSession = stop;
@@ -52,7 +54,7 @@ namespace VaticanDefendor.Bootstrap
             if (_view == null)
             {
                 _view = gameObject.AddComponent<OnlineAccountView>();
-                _view.Initialize(null, StartEditorRun, null, localLobby: true);
+                _view.Initialize(null, StartEditorRun, null, localLobby: true, startTutorial: StartTutorial);
             }
             else
             {
@@ -62,26 +64,35 @@ namespace VaticanDefendor.Bootstrap
 
         private void StartEditorRun()
         {
+            StartEditorSession(false);
+        }
+
+        private void StartEditorSession(bool tutorial)
+        {
             try
             {
-                RestartEditorSession();
+                RestartEditorSession(tutorial);
+                _tutorialSession = tutorial;
             }
             catch (Exception error)
             {
                 Debug.LogException(error, this);
+                _tutorialSession = false;
                 ShowEditorLobby();
-                _view.ShowError("Не удалось запустить локальный забег.");
+                _view.ShowError(tutorial ? "Не удалось запустить обучение." : "Не удалось запустить локальный забег.");
             }
         }
 #endif
 
         public void Initialize(NetworkLaunchArguments launch, ContentRelease bundled,
-            Action<NetworkLaunchArguments, ContentRelease, BackendAccountClient> createWorld, Action resetWorld)
+            Action<NetworkLaunchArguments, ContentRelease, BackendAccountClient> createWorld, Action resetWorld,
+            Action createTutorial)
         {
             _launch = launch;
             _bundled = bundled;
             _createWorld = createWorld;
             _resetWorld = resetWorld;
+            _createTutorial = createTutorial;
             if (launch.Role == "server")
             {
                 _connecting = true;
@@ -132,8 +143,43 @@ namespace VaticanDefendor.Bootstrap
             // after input/rendering initialization; headless/server startup stays immediate.
             if (_launch.Role != "client" || Application.isBatchMode) return;
             _view = gameObject.AddComponent<OnlineAccountView>();
-            _view.Initialize(_account, Connect, RequestLogout);
+            _view.Initialize(_account, Connect, RequestLogout, startTutorial: StartTutorial);
 #endif
+        }
+
+        // The tutorial is a local server and client pair: no energy, rewards or backend run.
+        public void StartTutorial()
+        {
+            if (_connecting)
+            {
+                return;
+            }
+#if UNITY_EDITOR
+            if (IsEditorLocal)
+            {
+                StartEditorSession(true);
+                return;
+            }
+#endif
+            if (_createTutorial == null)
+            {
+                return;
+            }
+            try
+            {
+                _createTutorial();
+                _tutorialSession = true;
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+                _tutorialSession = false;
+                _resetWorld();
+#if !UNITY_SERVER || UNITY_EDITOR
+                _view.EndConnectionLoading();
+                _view.ShowError("Не удалось запустить обучение.");
+#endif
+            }
         }
 
         private async Task PrepareServerAsync()
@@ -165,7 +211,7 @@ namespace VaticanDefendor.Bootstrap
             if (_view == null)
             {
                 _view = gameObject.AddComponent<OnlineAccountView>();
-                _view.Initialize(_account, Connect, RequestLogout);
+                _view.Initialize(_account, Connect, RequestLogout, startTutorial: StartTutorial);
             }
             _view.OpenShop(null);
         }
@@ -187,10 +233,12 @@ namespace VaticanDefendor.Bootstrap
             {
                 yield return UnityEngine.SceneManagement.SceneManager.UnloadSceneAsync(Scene);
             }
+            bool leftTutorial = _tutorialSession;
+            _tutorialSession = false;
 #if UNITY_EDITOR
             if (IsEditorLocal)
             {
-                if (showLocalMenu)
+                if (showLocalMenu || leftTutorial)
                 {
                     StopEditorSession();
                     ShowEditorLobby();
@@ -263,7 +311,7 @@ namespace VaticanDefendor.Bootstrap
 
         public void ReconnectClientWorld()
         {
-            if (_connecting || _launch.Role != "client" || _launch.DevelopmentIdentity) return;
+            if (_connecting || _tutorialSession || _launch.Role != "client" || _launch.DevelopmentIdentity) return;
             _connecting = true;
             StartCoroutine(RecreateClient());
         }

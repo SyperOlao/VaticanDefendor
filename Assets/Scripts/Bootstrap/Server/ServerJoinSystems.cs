@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -363,4 +362,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif

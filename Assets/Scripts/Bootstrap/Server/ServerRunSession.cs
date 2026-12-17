@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR
 using Unity.Collections;
 using Unity.Entities;
 
@@ -65,4 +64,3 @@ namespace VaticanDefendor.Server
         public float DisconnectAfterSeconds;
     }
 }
-#endif

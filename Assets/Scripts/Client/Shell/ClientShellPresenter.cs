@@ -170,6 +170,14 @@ namespace VaticanDefendor.Client.Shell
             }
         }
 
+        public void SubmitTutorialAcknowledge(int Chapter, int Step)
+        {
+            if (!_disposed && ResolveScreen(_session.Read().Phase) == ClientShellScreen.Game)
+            {
+                _session.SubmitTutorialAcknowledge(Chapter, Step);
+            }
+        }
+
         public void SubmitDash()
         {
             if (!_disposed && ResolveScreen(_session.Read().Phase) == ClientShellScreen.Game)

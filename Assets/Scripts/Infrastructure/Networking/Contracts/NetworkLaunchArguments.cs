@@ -45,6 +45,7 @@ namespace VaticanDefendor.Network
         public bool HasScriptedPause { get; private set; }
         public float ScriptedPauseAfterSeconds { get; private set; }
         public byte ScriptedPauseValue { get; private set; }
+        public bool Tutorial { get; private set; }
 
         public static NetworkLaunchArguments Parse(string[] args)
         {
@@ -304,6 +305,14 @@ namespace VaticanDefendor.Network
         public static NetworkLaunchArguments CreateEditorLocal(string Role, string RunIdentifier,
             ushort Port, string Ticket)
         {
+            return CreateLocal(Role, RunIdentifier, Port, Ticket, false);
+        }
+#endif
+
+        // An in-process server and client pair on loopback; the ticket is random per session.
+        public static NetworkLaunchArguments CreateLocal(string Role, string RunIdentifier,
+            ushort Port, string Ticket, bool Tutorial)
+        {
             return new NetworkLaunchArguments
             {
                 Role = Role,
@@ -315,10 +324,10 @@ namespace VaticanDefendor.Network
                 DevelopmentTicket = Ticket,
                 DevelopmentAccountId = "editor-local-player",
                 ConnectionCredential = Ticket,
-                ProfileDisplayName = "Local Player"
+                ProfileDisplayName = "Local Player",
+                Tutorial = Tutorial
             };
         }
-#endif
 
         public void ApplyBackendAssignment(string runId, string serverId, string host, ushort port, string credential,
             string profileDisplayName, int profileVersion, string transport = "udp-loopback",

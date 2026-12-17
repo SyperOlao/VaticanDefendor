@@ -41,6 +41,7 @@ namespace VaticanDefendor.Client.Accounts
 
         private HubAccount _hubAccount;
         private Action _localStart;
+        private Action _tutorialStart;
         private HubPage _hubPage;
         private RectTransform _hubContent;
         private Text _hubEnergyBalance;
@@ -438,10 +439,19 @@ namespace VaticanDefendor.Client.Accounts
 
             Text brand = SiegeUiTheme.Wordmark(page);
             Place(brand.rectTransform, TopLeft, TopRight, 12, -138, -12, -34);
+            float modeBottom = 123;
+            if (_tutorialStart != null)
+            {
+                Button tutorial = ReliefButton(page, "Tutorial", StartHubTutorial);
+                Place((RectTransform)tutorial.transform, new Vector2(0.26f, 0), new Vector2(0.74f, 0), 0, 127, 0, 193);
+                Text tutorialLabel = HubLabel((RectTransform)tutorial.transform, "Обучение", 26, SiegeUiTheme.Ink);
+                Place(tutorialLabel.rectTransform, Vector2.zero, Vector2.one, 24, 4, -24, -4);
+                modeBottom = 201;
+            }
             if (_localStart != null)
             {
                 Text mode = HubLabel(page, "Локальная игра", 22, SiegeUiTheme.Muted);
-                Place(mode.rectTransform, Vector2.zero, BottomRight, 30, 123, -30, 165);
+                Place(mode.rectTransform, Vector2.zero, BottomRight, 30, modeBottom, -30, modeBottom + 42);
             }
 
             Button start = ReliefButton(page, "Start", StartHubRun, primary: true);
@@ -452,6 +462,12 @@ namespace VaticanDefendor.Client.Accounts
             RenderHubEnergy();
             Place(AddReliefIcon(start.transform, HubIcon.Play).rectTransform,
                 Vector2.right, Vector2.one, -72, 20, -22, -20);
+        }
+
+        private void StartHubTutorial()
+        {
+            ShowConnectionLoading();
+            _tutorialStart();
         }
 
         private void StartHubRun()

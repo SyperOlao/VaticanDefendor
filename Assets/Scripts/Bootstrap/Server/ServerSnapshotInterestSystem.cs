@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR
 using Unity.Entities;
 using Unity.NetCode;
 using Unity.Transforms;
@@ -28,4 +27,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif

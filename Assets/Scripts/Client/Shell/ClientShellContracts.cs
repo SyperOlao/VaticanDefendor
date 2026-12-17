@@ -33,14 +33,17 @@ namespace VaticanDefendor.Client.Shell
         public readonly ClientCombatSnapshot Combat;
         public readonly ClientConstructionSnapshot Construction;
         public readonly ClientRunStatus Run;
+        public readonly ClientTutorialSnapshot Tutorial;
 
         public ClientSessionSnapshot(ClientConnectionPhase phase, string message, string runId,
             string contentReleaseId, bool hasHero, Vector3 heroPosition, bool canConnect,
             string profileDisplayName = null, int profileVersion = 0,
             ClientCombatSnapshot combat = default,
             ClientConstructionSnapshot construction = default,
-            ClientRunStatus run = default)
+            ClientRunStatus run = default,
+            ClientTutorialSnapshot tutorial = default)
         {
+            Tutorial = tutorial;
             Phase = phase;
             Message = message;
             RunId = runId;
@@ -140,6 +143,52 @@ namespace VaticanDefendor.Client.Shell
         }
     }
 
+    public readonly struct ClientTutorialSnapshot
+    {
+        public readonly bool Active;
+        public readonly int Chapter;
+        public readonly int Step;
+        public readonly int Progress;
+        public readonly int Goal;
+        public readonly bool Completed;
+        public readonly bool Failed;
+        public readonly bool ShowMarker;
+        public readonly bool ShowGather;
+        public readonly byte PaletteKind;
+        public readonly bool ShowArtillery;
+        public readonly byte ActionMask;
+        public readonly bool ShowWheel;
+        public readonly byte TrainingPage;
+        public readonly bool AwaitAcknowledge;
+        public readonly int FocusFirstId;
+        public readonly int FocusCount;
+        public readonly Vector2 Marker;
+
+        public ClientTutorialSnapshot(int Chapter, int Step, int Progress, int Goal, bool Completed, bool Failed,
+            bool ShowMarker, bool ShowGather, byte PaletteKind, bool ShowArtillery, byte ActionMask, bool ShowWheel,
+            byte TrainingPage, bool AwaitAcknowledge, int FocusFirstId, int FocusCount, Vector2 Marker)
+        {
+            Active = true;
+            this.Chapter = Chapter;
+            this.Step = Step;
+            this.Progress = Progress;
+            this.Goal = Goal;
+            this.Completed = Completed;
+            this.Failed = Failed;
+            this.ShowMarker = ShowMarker;
+            this.ShowGather = ShowGather;
+            this.PaletteKind = PaletteKind;
+            this.ShowArtillery = ShowArtillery;
+            this.ActionMask = ActionMask;
+            this.ShowWheel = ShowWheel;
+            this.TrainingPage = TrainingPage;
+            this.AwaitAcknowledge = AwaitAcknowledge;
+            this.FocusFirstId = FocusFirstId;
+            this.FocusCount = FocusCount;
+            this.Marker = Marker;
+        }
+    }
+
     public readonly struct ClientCombatSnapshot
     {
         public readonly float HeroHealth;
@@ -175,11 +224,13 @@ namespace VaticanDefendor.Client.Shell
         public readonly ClientCombatSnapshot Combat;
         public readonly ClientConstructionSnapshot Construction;
         public readonly ClientRunStatus Run;
+        public readonly ClientTutorialSnapshot Tutorial;
         public readonly ClientGameplaySnapshot Gameplay;
 
         public ClientShellViewModel(ClientShellScreen screen, string title, string message,
             string actionLabel, ClientSessionSnapshot session, bool canAct, float mapFraction, ClientGameplaySnapshot Gameplay = default)
         {
+            Tutorial = session.Tutorial;
             Screen = screen;
             Title = title;
             Message = message;
@@ -222,6 +273,7 @@ namespace VaticanDefendor.Client.Shell
         void SubmitAttack(Vector2 aim);
         void SubmitPause(bool pause);
         void SubmitConstruction(string definitionId, float startX, float startZ, float endX, float endZ);
+        void SubmitTutorialAcknowledge(int Chapter, int Step);
         void Exit();
     }
 }

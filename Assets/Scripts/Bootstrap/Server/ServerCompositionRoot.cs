@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR
 using System;
 using System.Globalization;
 using Unity.Collections;
@@ -22,6 +21,7 @@ using VaticanDefendor.Construction;
 using VaticanDefendor.RunRules;
 using VaticanDefendor.Gameplay;
 using VaticanDefendor.MetaProgression;
+using VaticanDefendor.Tutorial;
 
 namespace VaticanDefendor.Server
 {
@@ -165,31 +165,21 @@ namespace VaticanDefendor.Server
                     HeroClearanceMeters = construction.HeroClearanceMeters
                 }, Array.Empty<ConstructionDefinitionRuntime>());
                 SharedGameplayInitialization.Initialize(world, release, true);
-                WaveScheduleSnapshot waves = release.WaveSchedule;
-                var waveConfig = new WaveScheduleConfig
+                if (launch.Tutorial && !launch.DevelopmentIdentity)
                 {
-                    InitialDelaySeconds = waves.InitialDelaySeconds,
-                    InitialEnemyCount = waves.InitialEnemyCount,
-                    EnemiesAddedPerWave = waves.EnemiesAddedPerWave,
-                    SpawnIntervalSeconds = waves.SpawnIntervalSeconds,
-                    MaximumSpawnsPerTick = waves.MaximumSpawnsPerTick,
-                    WaveDelaySeconds = waves.WaveDelaySeconds,
-                    MaximumSimultaneousEnemies = waves.MaximumSimultaneousEnemies,
-                    MaximumWaves = waves.MaximumWaves,
-                    SpawnRadiusMeters = waves.SpawnRadiusMeters
-                };
-                if (launch.LoadEnemyCount > 0)
-                {
-                    waveConfig.InitialDelaySeconds = 0f;
-                    waveConfig.InitialEnemyCount = launch.LoadEnemyCount;
-                    waveConfig.EnemiesAddedPerWave = 0;
-                    waveConfig.SpawnIntervalSeconds = 0.001f;
-                    waveConfig.MaximumSpawnsPerTick = 16;
-                    waveConfig.MaximumSimultaneousEnemies = launch.LoadEnemyCount;
-                    waveConfig.MaximumWaves = 1;
-                    Debug.Log($"[LoadStand] Measurement profile {launch.LoadEnemyCount} enemies; normal wave values overridden only for this development process.");
+                    throw new InvalidOperationException("The tutorial runs only in a local session.");
                 }
-                WaveSession.Create(entities, waveConfig);
+                TutorialMissionConfiguration tutorial = launch.Tutorial
+                    ? TutorialSession.Load(release.GetGameplay().Enemies.Length)
+                    : null;
+                if (tutorial != null)
+                {
+                    TutorialSession.Create(entities, tutorial, Map);
+                }
+                else
+                {
+                    CreateWaves(entities, release.WaveSchedule, launch);
+                }
                 Entity protocol = entities.CreateEntity(typeof(GameProtocolVersion));
                 entities.SetComponentData(protocol, new GameProtocolVersion { Version = JoinProtocol.Version });
                 using (EntityQuery driverQuery = entities.CreateEntityQuery(ComponentType.ReadWrite<NetworkStreamDriver>()))
@@ -205,7 +195,10 @@ namespace VaticanDefendor.Server
                 }
                 if (launch.DevelopmentIdentity)
                 {
-                    SharedGameplayInitialization.SetWeapons(entities, JsonUtility.FromJson<WeaponInventory>(Resources.Load<TextAsset>("DevelopmentWeapons").text));
+                    WeaponInventory bundledWeapons = JsonUtility.FromJson<WeaponInventory>(Resources.Load<TextAsset>("DevelopmentWeapons").text);
+                    SharedGameplayInitialization.SetWeapons(entities, tutorial != null
+                        ? TutorialSession.CreateLoadout(bundledWeapons, tutorial)
+                        : bundledWeapons);
                     Entity session = entities.CreateEntity(typeof(RunSession), typeof(DevelopmentIdentityGrant));
                     entities.SetComponentData(session, CreateSession(launch.RunId, launch.DevelopmentAccountId,
                         release.ReleaseId, movement, 0, string.Empty));
@@ -302,6 +295,34 @@ namespace VaticanDefendor.Server
             }
         }
 
+        private static void CreateWaves(EntityManager entities, WaveScheduleSnapshot waves, NetworkLaunchArguments launch)
+        {
+            var waveConfig = new WaveScheduleConfig
+            {
+                InitialDelaySeconds = waves.InitialDelaySeconds,
+                InitialEnemyCount = waves.InitialEnemyCount,
+                EnemiesAddedPerWave = waves.EnemiesAddedPerWave,
+                SpawnIntervalSeconds = waves.SpawnIntervalSeconds,
+                MaximumSpawnsPerTick = waves.MaximumSpawnsPerTick,
+                WaveDelaySeconds = waves.WaveDelaySeconds,
+                MaximumSimultaneousEnemies = waves.MaximumSimultaneousEnemies,
+                MaximumWaves = waves.MaximumWaves,
+                SpawnRadiusMeters = waves.SpawnRadiusMeters
+            };
+            if (launch.LoadEnemyCount > 0)
+            {
+                waveConfig.InitialDelaySeconds = 0f;
+                waveConfig.InitialEnemyCount = launch.LoadEnemyCount;
+                waveConfig.EnemiesAddedPerWave = 0;
+                waveConfig.SpawnIntervalSeconds = 0.001f;
+                waveConfig.MaximumSpawnsPerTick = 16;
+                waveConfig.MaximumSimultaneousEnemies = launch.LoadEnemyCount;
+                waveConfig.MaximumWaves = 1;
+                Debug.Log($"[LoadStand] Measurement profile {launch.LoadEnemyCount} enemies; normal wave values overridden only for this development process.");
+            }
+            WaveSession.Create(entities, waveConfig);
+        }
+
         private static RunSession CreateSession(string runId, string accountId, string releaseId,
             HeroMovementSnapshot movement, int profileVersion, string displayName)
         {
@@ -352,4 +373,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif

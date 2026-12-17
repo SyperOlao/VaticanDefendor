@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -45,7 +44,7 @@ namespace VaticanDefendor.Server
             {
                 WaveSpawnRequest request = pending[index];
                 float2 position = navigation.NearestWalkable(request.Position);
-                if (navigation.Map != null)
+                if (navigation.Map != null && request.ExactPosition == 0)
                 {
                     RiverMapPoint Entry = navigation.Map.Entries[(int)(request.StableId % navigation.Map.Entries.Length)];
                     position = new float2(Entry.Horizontal, Entry.Vertical);
@@ -72,6 +71,11 @@ namespace VaticanDefendor.Server
                         Selected = Profile;
                         break;
                     }
+                }
+                if (request.KindOverride != 0)
+                {
+                    Selected = System.Array.Find(Configuration.Enemies, Profile => Profile.Kind == request.KindOverride - 1) ??
+                        throw new System.InvalidOperationException($"Unknown enemy kind {request.KindOverride - 1} in spawn request.");
                 }
                 Health.Maximum = Selected.Health * (1 + (request.WaveNumber - 1) * Configuration.EnemyHealthGrowth);
                 Health.Current = Health.Maximum;
@@ -126,4 +130,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif

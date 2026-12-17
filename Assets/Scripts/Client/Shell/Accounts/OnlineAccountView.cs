@@ -42,9 +42,11 @@ namespace VaticanDefendor.Client.Accounts
         [SerializeField] private Color ShopBackgroundColor = SiegeUiTheme.Background;
         [SerializeField] private Color ShopAccentColor = SiegeUiTheme.Brass;
 
-        public void Initialize(BackendAccountClient account, Action startRun, Action logout, bool localLobby = false)
+        public void Initialize(BackendAccountClient account, Action startRun, Action logout, bool localLobby = false,
+            Action startTutorial = null)
         {
             _logout = logout;
+            _tutorialStart = startTutorial;
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var root = new GameObject("Account", typeof(RectTransform), typeof(Canvas),
                 typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));

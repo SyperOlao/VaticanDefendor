@@ -140,6 +140,8 @@ namespace VaticanDefendor.Client.Shell
             Button shop = MakeButton(_pauseWindow, "WeaponShop", "Магазин оружия", TopCenter, Vector2.zero,
                 Vector2.zero, OpenWeaponShop);
             shop.transform.SetSiblingIndex(mainMenu.transform.GetSiblingIndex());
+            _pauseShopButton = shop;
+            _pauseMainMenuButton = mainMenu;
             StylePauseButton(resume, PauseMenuRelief.Command.Resume, 179, 251);
             StylePauseButton(settings, PauseMenuRelief.Command.Settings, 263, 326);
             StylePauseButton(shop, PauseMenuRelief.Command.Shop, 337, 400);

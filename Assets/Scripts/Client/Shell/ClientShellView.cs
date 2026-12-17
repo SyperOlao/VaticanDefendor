@@ -14,6 +14,7 @@ using VaticanDefendor.Client.Presentation;
 using VaticanDefendor.Combat;
 using VaticanDefendor.Construction;
 using VaticanDefendor.Content;
+using VaticanDefendor.Tutorial;
 
 namespace VaticanDefendor.Client.Shell
 {
@@ -154,7 +155,7 @@ namespace VaticanDefendor.Client.Shell
                 _connectionStatus.text = Model.Message;
                 _connectButton.interactable = Model.CanAct;
             }
-            _returnButton.interactable = Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Completed;
+            _returnButton.interactable = Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Completed || Model.Tutorial.Active;
             _result.gameObject.SetActive(bFinished && bGame);
             if (_result.gameObject.activeSelf)
             {
@@ -182,10 +183,12 @@ namespace VaticanDefendor.Client.Shell
             _damageEdges.SetReady(ClientCombatDisplaySettings.DamageFlash && Model.Gameplay.Impact.FlashRemaining > 0,
                 Mathf.Clamp01(Model.Gameplay.Impact.FlashRemaining / 0.18f) * 0.6f);
             _combatHud.Render(Model);
+            RenderTutorial(Model, bFinished, bGame);
             bool bActive = Model.Screen == ClientShellScreen.Game && Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active && Model.Run.Paused == 0;
-            _combatPointer.enabled = bActive;
-            _joystick.enabled = bActive;
-            _gatherButton.gameObject.SetActive(bActive && (Model.Gameplay.GatheringKind != ResourceKind.None || Model.Gameplay.Action.Gathering != 0));
+            _combatPointer.enabled = bActive && (!_model.Tutorial.Active || _model.Tutorial.TrainingPage == 0);
+            _joystick.enabled = _combatPointer.enabled;
+            _gatherButton.gameObject.SetActive(bActive && (!_model.Tutorial.Active || _model.Tutorial.ShowGather) &&
+                (_model.Tutorial.ShowGather || Model.Gameplay.GatheringKind != ResourceKind.None || Model.Gameplay.Action.Gathering != 0));
             string Gathering = "Добывать";
             if (Model.Gameplay.Action.Gathering != 0)
             {
@@ -196,7 +199,8 @@ namespace VaticanDefendor.Client.Shell
                 Gathering += "\n" + Model.Gameplay.GatheringRemaining;
             }
             _gatherButton.transform.Find("Label").GetComponent<TMP_Text>().text = Gathering;
-            RenderWeaponWheel(Model.Gameplay.Weapons, Model.Gameplay.Action.ActiveSlot, bActive);
+            RenderWeaponWheel(Model.Gameplay.Weapons, Model.Gameplay.Action.ActiveSlot,
+                bActive && (!_model.Tutorial.Active || _model.Tutorial.ShowWheel));
             BuildPalette();
             if (Model.Construction.LastOperationId != _lastConstructionOperation)
             {
@@ -406,7 +410,8 @@ namespace VaticanDefendor.Client.Shell
 
         public void BeginBuildGesture(int PointerId, Vector2 ScreenPoint)
         {
-            if (_model.Screen != ClientShellScreen.Game)
+            if (_model.Screen != ClientShellScreen.Game ||
+                (_model.Tutorial.Active && _model.Tutorial.PaletteKind == 0 && !_model.Tutorial.ShowArtillery))
             {
                 return;
             }
@@ -616,10 +621,12 @@ namespace VaticanDefendor.Client.Shell
                 new Vector2(3, 4), new Vector2(-3, -4));
             RectTransform trebuchetIcon = CombatHudRelief.BuildingIcon(artillery.transform, StructureKind.Artillery);
             CombatUIFactory.Stretch(trebuchetIcon, new Vector2(5, 3), new Vector2(-5, -5));
+            _artilleryButton = artillery;
             GameObject Vitals = new GameObject("BattleVitals", typeof(RectTransform), typeof(ClientCombatHud));
             Vitals.transform.SetParent(_battleArea, false);
             _combatHud = Vitals.GetComponent<ClientCombatHud>();
             _combatHud.Initialize(_battleArea, _font);
+            CreateTutorialPanel();
             _buildStatus = CombatUIFactory.Text(_mapArea, "BuildStatus", "", new Vector2(0.5f, 0), new Vector2(0, BuildingPaletteTop + 2), new Vector2(620, 50), 20, _font);
             _buildStatus.color = SiegeUiTheme.Ink;
             _buildStatus.alignment = TextAlignmentOptions.Center;
@@ -630,6 +637,7 @@ namespace VaticanDefendor.Client.Shell
             _gatherButton = MakeButton(_battleArea, "Gather", "Добывать", new Vector2(1, 0), new Vector2(-18, 108), new Vector2(143, _presentation.ButtonSize), () => _presenter.SubmitGathering(), primary: true, combat: true);
             BuildWeaponWheel();
             Transform Palette = _mapArea.Find("BuildingPalette");
+            _paletteRoot = Palette.gameObject;
             UnityEngine.UI.ScrollRect Scroll = Palette.GetComponent<UnityEngine.UI.ScrollRect>();
             _palette = Scroll.content;
             BuildingScroll = Scroll;
@@ -843,6 +851,7 @@ namespace VaticanDefendor.Client.Shell
                 }
             }
             _structureActions.gameObject.SetActive(Selected.StructureId != 0 && Selected.Health > 0 &&
+                TutorialActionTarget(Selected.StructureId) &&
                 Selected.Kind != StructureKind.Tree && Selected.Kind != StructureKind.Rock && _model.Screen == ClientShellScreen.Game);
             if (!_structureActions.gameObject.activeSelf)
             {
@@ -858,6 +867,25 @@ namespace VaticanDefendor.Client.Shell
             _sellButton.gameObject.SetActive(Selected.Kind != StructureKind.Church);
             _forgeWeaponButton.gameObject.SetActive(Selected.Kind == StructureKind.Forge);
             _forgeHealthButton.gameObject.SetActive(Selected.Kind == StructureKind.Forge);
+            if (_model.Tutorial.Active)
+            {
+                byte Mask = _model.Tutorial.ActionMask;
+                _sellButton.gameObject.SetActive((Mask & TutorialMission.ActionSell) != 0);
+                _upgradeButton.gameObject.SetActive((Mask & TutorialMission.ActionUpgrade) != 0);
+                _forgeWeaponButton.gameObject.SetActive((Mask & TutorialMission.ActionForgeWeapon) != 0);
+                _forgeHealthButton.gameObject.SetActive((Mask & TutorialMission.ActionForgeHealth) != 0);
+            }
+        }
+
+        private bool TutorialActionTarget(int StructureId)
+        {
+            if (!_model.Tutorial.Active)
+            {
+                return true;
+            }
+            ClientTutorialSnapshot Tutorial = _model.Tutorial;
+            return Tutorial.ActionMask != 0 && Tutorial.FocusCount > 0 &&
+                StructureId >= Tutorial.FocusFirstId && StructureId < Tutorial.FocusFirstId + Tutorial.FocusCount;
         }
 
         public void DragDivider(Vector2 ScreenPoint)
@@ -1091,6 +1119,7 @@ namespace VaticanDefendor.Client.Shell
                     Destroy(Preview);
                 }
             }
+            DestroyTutorialMarker();
             _pointers.Clear();
         }
     }

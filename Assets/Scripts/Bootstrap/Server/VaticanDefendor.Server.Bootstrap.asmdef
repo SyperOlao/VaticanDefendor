@@ -19,6 +19,7 @@
     "VaticanDefendor.Production.Contracts",
     "VaticanDefendor.Production.Dots",
     "VaticanDefendor.RunRules.Dots",
+    "VaticanDefendor.Tutorial.Dots",
     "VaticanDefendor.Foundation",
     "Unity.Collections",
     "Unity.Entities",
