@@ -99,6 +99,7 @@ namespace VaticanDefendor.Client.Shell
         public readonly StructureKind Kind;
         public readonly Vector3 Position;
         public readonly float Health;
+        public readonly uint HitSequence;
         public readonly float MaximumHealth;
         public readonly float HalfExtent;
         public readonly float RotationRadians;
@@ -109,16 +110,18 @@ namespace VaticanDefendor.Client.Shell
         public readonly ResourceKind DepositKind;
         public readonly bool bCanInteract;
         public readonly bool bSupportsUpgrades;
+        public readonly Combat.TowerBranch Branch;
 
         public ClientStructureSnapshot(int StructureId, StructureKind Kind, Vector3 Position,
             float Health, float MaximumHealth, float HalfExtent, int Level, float RotationRadians,
             int UpgradeSecondsRemaining, bool InfiniteResource, ResourceKind DepositKind,
-            bool bCanInteract, bool bSupportsUpgrades, float UpgradeDurationSeconds)
+            bool bCanInteract, bool bSupportsUpgrades, float UpgradeDurationSeconds, uint HitSequence, Combat.TowerBranch Branch)
         {
             this.StructureId = StructureId;
             this.Kind = Kind;
             this.Position = Position;
             this.Health = Health;
+            this.HitSequence = HitSequence;
             this.MaximumHealth = MaximumHealth;
             this.HalfExtent = HalfExtent;
             this.RotationRadians = RotationRadians;
@@ -129,6 +132,7 @@ namespace VaticanDefendor.Client.Shell
             this.DepositKind = DepositKind;
             this.bCanInteract = bCanInteract;
             this.bSupportsUpgrades = bSupportsUpgrades;
+            this.Branch = Branch;
         }
     }
 
@@ -268,7 +272,6 @@ namespace VaticanDefendor.Client.Shell
         public readonly bool CanAct;
         public readonly bool HasHero;
         public readonly Vector3 HeroPosition;
-        public readonly float MapFraction;
         public readonly string ProfileDisplayName;
         public readonly int ProfileVersion;
         public readonly ClientCombatSnapshot Combat;
@@ -278,7 +281,7 @@ namespace VaticanDefendor.Client.Shell
         public readonly ClientGameplaySnapshot Gameplay;
 
         public ClientShellViewModel(ClientShellScreen screen, string title, string message,
-            string actionLabel, ClientSessionSnapshot session, bool canAct, float mapFraction, ClientGameplaySnapshot Gameplay = default)
+            string actionLabel, ClientSessionSnapshot session, bool canAct, ClientGameplaySnapshot Gameplay = default)
         {
             Tutorial = session.Tutorial;
             Screen = screen;
@@ -290,7 +293,6 @@ namespace VaticanDefendor.Client.Shell
             CanAct = canAct;
             HasHero = session.HasHero;
             HeroPosition = session.HeroPosition;
-            MapFraction = mapFraction;
             ProfileDisplayName = session.ProfileDisplayName;
             ProfileVersion = session.ProfileVersion;
             Combat = session.Combat;
@@ -319,10 +321,8 @@ namespace VaticanDefendor.Client.Shell
     public interface IClientWorldPresentation
     {
         RiverMapConfiguration Surface { get; }
-        void ReadEnemyPositions(List<Vector3> Positions);
         void ReadDamageNumbers(List<ClientDamageNumber> Numbers);
-        float BuildingTop(StructureKind Kind);
-        void ConfigureOcclusionCameras(Camera Battle, Camera Map);
+        void ConfigureOcclusionCamera(Camera Battle);
         void SetOcclusionTarget(Camera Battle, Vector3 Hero);
         void ClearOcclusionTarget();
     }
@@ -336,7 +336,6 @@ namespace VaticanDefendor.Client.Shell
         event Action BackRequested;
         event Action LeaveRequested;
         event Action ExitRequested;
-        event Action<float> MapRatioRequested;
 
         void Render(ClientShellViewModel model);
     }
@@ -349,7 +348,7 @@ namespace VaticanDefendor.Client.Shell
         void SubmitMovement(Vector2 direction, bool run);
         void SubmitAttack(Vector2 aim);
         void SubmitPause(bool pause);
-        void SubmitConstruction(string definitionId, float startX, float startZ, float endX, float endZ);
+        uint SubmitConstruction(string definitionId, float startX, float startZ, float endX, float endZ);
         void SubmitTutorialAcknowledge(int Chapter, int Step);
         void Exit();
     }

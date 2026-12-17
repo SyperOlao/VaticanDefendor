@@ -9,7 +9,7 @@ namespace VaticanDefendor.Client.Accounts
 {
     public sealed partial class OnlineAccountView
     {
-        public const float SettingsControlsHeight = 626;
+        public const float SettingsControlsHeight = 486;
 
         public static void StyleSettingsDialog(RectTransform window, Button close, Button done)
         {
@@ -47,11 +47,10 @@ namespace VaticanDefendor.Client.Accounts
             Place(rule, TopLeft, TopRight, 0, -102, 0, -100);
 
             RectTransform list = CreateAccountList(page, "Settings list", 115, 8);
-            AddSettingsControls(list, ClientMapSettings.InitialFraction, inRun: false);
+            AddSettingsControls(list);
         }
 
-        public static Action<float> AddSettingsControls(RectTransform parent, float initialMapFraction, bool inRun,
-            Action<float> applyMapFraction = null)
+        public static void AddSettingsControls(RectTransform parent)
         {
             var container = new GameObject("Settings controls", typeof(RectTransform), typeof(LayoutElement));
             container.transform.SetParent(parent, false);
@@ -59,45 +58,8 @@ namespace VaticanDefendor.Client.Accounts
             Place(content, TopLeft, TopRight, 0, -SettingsControlsHeight, 0, 0);
             container.GetComponent<LayoutElement>().preferredHeight = SettingsControlsHeight;
 
-            RectTransform map = ReliefPanel(content, "Map settings");
-            Place(map, TopLeft, TopRight, 0, -222, 0, 0);
-            AddSettingsSectionTitle(map, "Размер карты", SettingsIcon.Map);
-            Text hint = SettingsLabel(map, "Map setting", inRun
-                    ? "Границу карты можно перетаскивать."
-                    : "Доля экрана для карты в следующем забеге",
-                23, SiegeUiTheme.Muted);
-            Place(hint.rectTransform, TopLeft, TopRight, 18, -126, -18, -80);
-
-            int count = ClientMapSettings.Presets.Count;
-            var choices = new AccountReliefGraphic[count];
-            void HighlightMapPreset(float selected)
-            {
-                for (int index = 0; index < count; index++)
-                {
-                    choices[index].ConfigurePlate(active: Mathf.Abs(ClientMapSettings.Presets[index] - selected) < 0.005f);
-                }
-            }
-            for (int index = 0; index < count; index++)
-            {
-                float fraction = ClientMapSettings.Presets[index];
-                string percent = $"{Mathf.RoundToInt(fraction * 100)}%";
-                Button choice = ReliefButton(map, "Map " + percent, () =>
-                {
-                    ClientMapSettings.InitialFraction = fraction;
-                    applyMapFraction?.Invoke(fraction);
-                    HighlightMapPreset(fraction);
-                });
-                RectTransform rect = (RectTransform)choice.transform;
-                Place(rect, new Vector2((float)index / count, 0), new Vector2((float)(index + 1) / count, 0),
-                    index == 0 ? 18 : 6, 17, index == count - 1 ? -18 : -6, 89);
-                Text label = SettingsButtonCaption(rect, percent);
-                label.fontSize = 29;
-                choices[index] = (AccountReliefGraphic)choice.targetGraphic;
-            }
-            HighlightMapPreset(initialMapFraction);
-
             RectTransform effects = ReliefPanel(content, "Combat effects settings");
-            Place(effects, TopLeft, TopRight, 0, -622, 0, -236);
+            Place(effects, TopLeft, TopRight, 0, -482, 0, 0);
             AddSettingsSectionTitle(effects, "Боевые эффекты", SettingsIcon.Energy);
             AddSettingsToggle(effects, 89, "Цифры урона", "Числа над бойцами",
                 () => ClientCombatDisplaySettings.DamageNumbers, enabled => ClientCombatDisplaySettings.DamageNumbers = enabled);
@@ -105,7 +67,8 @@ namespace VaticanDefendor.Client.Accounts
                 () => ClientCombatDisplaySettings.DamageFlash, enabled => ClientCombatDisplaySettings.DamageFlash = enabled);
             AddSettingsToggle(effects, 281, "Тряска камеры", "Движение камеры при ударах",
                 () => ClientCombatDisplaySettings.CameraShake, enabled => ClientCombatDisplaySettings.CameraShake = enabled);
-            return HighlightMapPreset;
+            AddSettingsToggle(effects, 377, "Поле удара героя", string.Empty,
+                () => ClientCombatDisplaySettings.HeroAttackArea, enabled => ClientCombatDisplaySettings.HeroAttackArea = enabled);
         }
 
         private static void AddSettingsSectionTitle(RectTransform panel, string caption, SettingsIcon symbol)
@@ -122,8 +85,15 @@ namespace VaticanDefendor.Client.Accounts
             Place(line.rectTransform, TopLeft, TopRight, 18, -top - 2, -18, -top);
             Text label = SettingsLabel(panel, "Setting name", title, 27, SiegeUiTheme.Ink, FontStyle.Bold);
             Place(label.rectTransform, TopLeft, TopRight, 20, -top - 49, -162, -top - 11);
-            Text detail = SettingsLabel(panel, "Setting detail", hint, 21, SiegeUiTheme.Muted);
-            Place(detail.rectTransform, TopLeft, TopRight, 20, -top - 85, -162, -top - 49);
+            if (string.IsNullOrEmpty(hint))
+            {
+                Place(label.rectTransform, TopLeft, TopRight, 20, -top - 85, -162, -top - 11);
+            }
+            else
+            {
+                Text detail = SettingsLabel(panel, "Setting detail", hint, 21, SiegeUiTheme.Muted);
+                Place(detail.rectTransform, TopLeft, TopRight, 20, -top - 85, -162, -top - 49);
+            }
 
             Button toggle = ReliefButton(panel, title, () => setValue(!readValue()));
             RectTransform button = (RectTransform)toggle.transform;

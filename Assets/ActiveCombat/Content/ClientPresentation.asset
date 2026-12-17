@@ -12,15 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1404354b08ff6c24cbc8d67dde6949b2, type: 3}
   m_Name: ClientPresentation
   m_EditorClassIdentifier: VaticanDefendor.Content.Authoring::VaticanDefendor.Content.ClientPresentationDefinition
-  _battleCameraOffset: {x: 0, y: 10.01, z: -13.09}
+  _battleCameraOffset: {x: 0, y: 12.012, z: -15.708}
   _battleBackdropShader: {fileID: 4800000, guid: 32d0afa6f1a03c140a12f2a57aee9f59, type: 3}
   _battleBackdrops:
   - {fileID: 2800000, guid: b0bfb3efac8608345885f81af3448da8, type: 3}
   - {fileID: 2800000, guid: 6a2ce8c42a965334b9bafee6d4f8e3bf, type: 3}
   - {fileID: 2800000, guid: 845fc4c5de1cb6c488d2b7f6cf86026b, type: 3}
-  _mapHeight: 45
-  _mapSize: 22
-  _mapExplorationRadius: 12
   _joystickRadius: 52
   _runRadius: 64
   _centerRadius: 18
@@ -41,6 +38,11 @@ MonoBehaviour:
   _churchHeightMeters: 6.3
   _obstructingBuildingMaterial: {fileID: 2100000, guid: 8dcf7d7a3d4bb6247a2198b0c174b9de, type: 2}
   _obstructingBuildingOpacity: 0.14
+  _buildingSmoke: {fileID: 8594137832583839042, guid: 22568eac8160d304fa39117b4abad0c1, type: 3}
+  _buildingFire: {fileID: 4309816233736062131, guid: 69a5dd803bbf5dd46b6fb8db7dcba754, type: 3}
+  _collapseSeconds: 1.25
+  _smokeHealthFraction: 0.65
+  _fireHealthFraction: 0.3
   _buildingFadeInSeconds: 0.11
   _buildingFadeOutSeconds: 0.22
   _cameraImpactScale: 0.5

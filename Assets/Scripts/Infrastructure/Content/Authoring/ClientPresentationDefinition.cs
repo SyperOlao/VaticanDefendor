@@ -6,12 +6,9 @@ namespace VaticanDefendor.Content
     [CreateAssetMenu(menuName = "VaticanDefendor/Content/Client Presentation")]
     public sealed class ClientPresentationDefinition : ScriptableObject
     {
-        [SerializeField] private Vector3 _battleCameraOffset = new Vector3(0, 10.01f, -13.09f);
+        [SerializeField] private Vector3 _battleCameraOffset = new Vector3(0, 12.012f, -15.708f);
         [SerializeField] private Shader _battleBackdropShader;
         [SerializeField] private Texture2D[] _battleBackdrops = System.Array.Empty<Texture2D>();
-        [SerializeField] private float _mapHeight = 45;
-        [SerializeField] private float _mapSize = 22;
-        [SerializeField, Min(0.1f)] private float _mapExplorationRadius = 12;
         [SerializeField] private float _joystickRadius = 52;
         [SerializeField] private float _runRadius = 64;
         [SerializeField] private float _centerRadius = 18;
@@ -32,6 +29,11 @@ namespace VaticanDefendor.Content
         [SerializeField, Min(0.1f)] private float _churchHeightMeters = 6.3f;
         [SerializeField] private Material _obstructingBuildingMaterial;
         [SerializeField, Range(0.05f, 0.5f)] private float _obstructingBuildingOpacity = 0.14f;
+        [SerializeField] private GameObject _buildingSmoke;
+        [SerializeField] private GameObject _buildingFire;
+        [SerializeField, Min(0.1f)] private float _collapseSeconds = 1.25f;
+        [SerializeField, Range(0, 1)] private float _smokeHealthFraction = 0.65f;
+        [SerializeField, Range(0, 1)] private float _fireHealthFraction = 0.3f;
         [SerializeField, Min(0.01f)] private float _buildingFadeInSeconds = 0.11f;
         [SerializeField, Min(0.01f)] private float _buildingFadeOutSeconds = 0.22f;
 
@@ -65,9 +67,6 @@ namespace VaticanDefendor.Content
         public float CameraImpactScale => _cameraImpactScale;
         public Vector3 BattleCameraOffset => _battleCameraOffset;
         public Shader BattleBackdropShader => _battleBackdropShader;
-        public float MapHeight => _mapHeight;
-        public float MapSize => _mapSize;
-        public float MapExplorationRadius => _mapExplorationRadius;
         public float JoystickRadius => _joystickRadius;
         public float RunRadius => _runRadius;
         public float CenterRadius => _centerRadius;
@@ -80,6 +79,11 @@ namespace VaticanDefendor.Content
         public float MaximumViewportAspect => _maximumViewportAspect;
         public Material ObstructingBuildingMaterial => _obstructingBuildingMaterial;
         public float ObstructingBuildingOpacity => _obstructingBuildingOpacity;
+        public GameObject BuildingSmoke => _buildingSmoke;
+        public GameObject BuildingFire => _buildingFire;
+        public float CollapseSeconds => _collapseSeconds;
+        public float SmokeHealthFraction => _smokeHealthFraction;
+        public float FireHealthFraction => _fireHealthFraction;
         public float BuildingFadeInSeconds => _buildingFadeInSeconds;
         public float BuildingFadeOutSeconds => _buildingFadeOutSeconds;
 

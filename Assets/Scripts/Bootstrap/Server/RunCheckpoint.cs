@@ -48,6 +48,7 @@ namespace VaticanDefendor.Server
         public float AttackRemaining;
         public float speed;
         public float FormationDistance;
+        public float AimDistance;
         public float2 AttackOrigin;
         public float2 AttackDirection;
         public uint EnemyAttackSequence;
@@ -112,7 +113,7 @@ namespace VaticanDefendor.Server
         public ResourcePickup[] ResourcePickups;
         public IronChest[] IronChests;
         public uint NextPickupIdentifier = 1;
-        public int schemaVersion = 7;
+        public int schemaVersion = 8;
         public long checkpointSequence;
         public byte connectionHadDisconnected;
         public byte connectionExpired;
@@ -174,7 +175,7 @@ namespace VaticanDefendor.Server
 
         public void Validate(string expectedRun, string expectedAccount, string expectedRelease)
         {
-            if ((schemaVersion != 4 && schemaVersion != 5 && schemaVersion != 6 && schemaVersion != 7) || schemaVersion >= 5 && matchStatistics == null || runId != expectedRun || accountId != expectedAccount ||
+            if ((schemaVersion != 4 && schemaVersion != 5 && schemaVersion != 6 && schemaVersion != 7 && schemaVersion != 8) || schemaVersion >= 5 && matchStatistics == null || runId != expectedRun || accountId != expectedAccount ||
                 contentReleaseId != expectedRelease || simulationTick < 0 ||
                 !double.IsFinite(simulationSeconds) || simulationSeconds < 0 ||
                 !ulong.TryParse(randomState, NumberStyles.None, CultureInfo.InvariantCulture,
@@ -488,6 +489,7 @@ namespace VaticanDefendor.Server
                 {
                     actor.AttackStructureId = entities.GetComponentData<StructureInstance>(attack.Target).StructureId;
                 }
+                actor.AimDistance = attack.AimDistance;
                 actor.AttackOrigin = attack.Origin;
                 actor.AttackDirection = attack.Direction;
                 actor.EnemyAttackSequence = attack.Sequence;

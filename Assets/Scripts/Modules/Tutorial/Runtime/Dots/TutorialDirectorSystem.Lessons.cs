@@ -14,7 +14,6 @@ namespace VaticanDefendor.Tutorial
 {
     public partial class TutorialDirectorSystem
     {
-        private const float FordWallLength = 3f;
         private const float ArtilleryReach = 3f;
 
         // Building steps: 0 dry wall, 1 practice wall, 2 sell it, 3 sawmill, 4 one wood pickup,
@@ -92,13 +91,8 @@ namespace VaticanDefendor.Tutorial
             switch (State.Step)
             {
                 case 0:
-                    if (TryNewBuild(ref State, StructureKind.Wall, out int WallId, out int WallCount, out float2 WallStart, out float2 WallEnd, out _))
+                    if (TryNewBuild(ref State, StructureKind.Wall, out int WallId, out int WallCount, out _, out _, out _))
                     {
-                        if (math.distance(WallStart, WallEnd) < FordWallLength)
-                        {
-                            Ensure(LessonCost(0));
-                            break;
-                        }
                         State.CombatFirstId = WallId;
                         State.CombatCount = WallCount;
                         AdvanceStep(ref State, Time);

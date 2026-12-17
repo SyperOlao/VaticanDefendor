@@ -46,6 +46,7 @@ namespace VaticanDefendor.Client.Shell
     {
         public readonly ClientStructureSnapshot Selected;
         public readonly bool bCanUpgrade;
+        public readonly bool bChooseBranch;
         public readonly ResourceAmounts UpgradeCost;
         public readonly ResourceAmounts ForgeWeaponCost;
         public readonly ResourceAmounts ForgeHealthCost;
@@ -55,10 +56,11 @@ namespace VaticanDefendor.Client.Shell
 
         public ClientStructureActions(ClientStructureSnapshot Selected, bool bCanUpgrade, ResourceAmounts UpgradeCost,
             ResourceAmounts ForgeWeaponCost, ResourceAmounts ForgeHealthCost, float WallSectionLength,
-            int UpgradeLevel, int WallSectionLevel)
+            int UpgradeLevel, int WallSectionLevel, bool bChooseBranch)
         {
             this.Selected = Selected;
             this.bCanUpgrade = bCanUpgrade;
+            this.bChooseBranch = bChooseBranch;
             this.UpgradeCost = UpgradeCost;
             this.ForgeWeaponCost = ForgeWeaponCost;
             this.ForgeHealthCost = ForgeHealthCost;

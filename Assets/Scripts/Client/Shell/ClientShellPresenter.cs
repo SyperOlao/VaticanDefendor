@@ -17,13 +17,11 @@ namespace VaticanDefendor.Client.Shell
         private bool _disposed;
         private bool _suspended;
         private bool _resumeConnection;
-        private float _mapFraction;
 
-        public ClientShellPresenter(IClientShellView view, IClientSessionPort session, float initialMapFraction)
+        public ClientShellPresenter(IClientShellView view, IClientSessionPort session)
         {
             _view = view ?? throw new ArgumentNullException(nameof(view));
             _session = session ?? throw new ArgumentNullException(nameof(session));
-            _mapFraction = Mathf.Clamp(initialMapFraction, 0.2f, 0.5f);
             _view.StartRequested += Start;
             _view.MenuRequested += OpenMenu;
             _view.ResumeRequested += Resume;
@@ -31,7 +29,6 @@ namespace VaticanDefendor.Client.Shell
             _view.BackRequested += Back;
             _view.LeaveRequested += Leave;
             _view.ExitRequested += Exit;
-            _view.MapRatioRequested += SetMapRatio;
             Tick();
         }
 
@@ -105,7 +102,7 @@ namespace VaticanDefendor.Client.Shell
             }
 
             _view.Render(new ClientShellViewModel(screen, title, message, action,
-                snapshot, snapshot.CanConnect && screen != ClientShellScreen.Connecting, _mapFraction,
+                snapshot, snapshot.CanConnect && screen != ClientShellScreen.Connecting,
                 (_session as IClientGameplayPort)?.ReadGameplay() ?? default));
         }
 
@@ -195,11 +192,19 @@ namespace VaticanDefendor.Client.Shell
             }
         }
 
-        public void SubmitConstruction(string definitionId, float startX, float startZ, float endX, float endZ)
+        public uint SubmitConstruction(ClientConstructionOfferModel Offer, Unity.Mathematics.float2 Start, Unity.Mathematics.float2 End)
         {
-            if (!_disposed && ResolveScreen(_session.Read().Phase) == ClientShellScreen.Game &&
-                _session.Read().Run.Phase == RunPhase.Active && _session.Read().Run.Paused == 0)
-                _session.SubmitConstruction(definitionId, startX, startZ, endX, endZ);
+            if (_disposed)
+            {
+                return 0;
+            }
+            ClientSessionSnapshot Snapshot = _session.Read();
+            if (ResolveScreen(Snapshot.Phase) != ClientShellScreen.Game ||
+                Snapshot.Run.Phase != RunPhase.Active || Snapshot.Run.Paused != 0)
+            {
+                return 0;
+            }
+            return _session.SubmitConstruction(Offer.DefinitionId, Start.x, Start.y, End.x, End.y);
         }
 
         public void Dispose()
@@ -217,7 +222,6 @@ namespace VaticanDefendor.Client.Shell
             _view.BackRequested -= Back;
             _view.LeaveRequested -= Leave;
             _view.ExitRequested -= Exit;
-            _view.MapRatioRequested -= SetMapRatio;
             _session.SubmitMovement(Vector2.zero, false);
             _session.Dispose();
         }
@@ -319,12 +323,6 @@ namespace VaticanDefendor.Client.Shell
         private void Exit()
         {
             _session.Exit();
-        }
-
-        private void SetMapRatio(float fraction)
-        {
-            _mapFraction = Mathf.Clamp(fraction, 0.2f, 0.5f);
-            Tick();
         }
     }
 }

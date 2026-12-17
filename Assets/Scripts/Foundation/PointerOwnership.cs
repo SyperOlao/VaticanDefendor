@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 public enum PointerRegion
 {
-    Interface, Map, Combat, Wheel, Divider
+    Interface, Combat, Wheel
 }
 
 public sealed class PointerOwnership

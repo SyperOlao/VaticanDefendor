@@ -9,6 +9,13 @@ namespace VaticanDefendor
         public const float EnemyCorpseDissolveDuration = 1f;
 
         public float HeroDamageMultiplier = 1f;
+        public float CannonSpeed = 14;
+        public float CannonBlastRadius = 2.3f;
+        public float CannonPush = 3.2f;
+        public float CannonDamageMultiplier = 2;
+        public float CannonIntervalMultiplier = 2.6f;
+        public float ArcherIntervalMultiplier = 0.65f;
+        public float ShieldHalfAngleDegrees = 65;
         public float AutoPush = 1.2f;
         public float AutoPushDuration = 0.2f;
         public float AutoRecoilDuration = 0.3f;
@@ -55,7 +62,7 @@ namespace VaticanDefendor
                 }
             }
             if (!float.IsFinite(EnemyTargetTokenPenalty) || EnemyTargetTokenPenalty < 0 ||
-                !float.IsFinite(EnemyTargetSwitchRatio) || EnemyTargetSwitchRatio < 1)
+                ShieldHalfAngleDegrees > 90 || !float.IsFinite(EnemyTargetSwitchRatio) || EnemyTargetSwitchRatio < 1)
             {
                 throw new ArgumentException("Invalid enemy target token penalty or switch ratio.");
             }
@@ -63,7 +70,8 @@ namespace VaticanDefendor
             {
                 throw new ArgumentException("Hero damage multiplier must be finite and positive.");
             }
-            foreach (float Value in new[] { AutoPushDuration, AutoRecoilDuration, DashPushDuration,
+            foreach (float Value in new[] { CannonSpeed, CannonBlastRadius, CannonPush, CannonDamageMultiplier,
+                CannonIntervalMultiplier, ArcherIntervalMultiplier, ShieldHalfAngleDegrees, AutoPushDuration, AutoRecoilDuration, DashPushDuration,
                 PlayerHitDuration, InterruptRecovery, HitFlashDuration, CorpseDuration, SwingDuration,
                 SpecialFinishDuration, SpecialThrustHalfWidth, SpecialPushDuration, DefenseCastDuration,
                 ComboDamagePerPoint, FirstSpecialCost, SubsequentSpecialCost })

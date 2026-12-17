@@ -16,6 +16,7 @@ namespace VaticanDefendor.Waves
         public float SpawnIntervalSeconds;
         public int MaximumSpawnsPerTick;
         public float WaveDelaySeconds;
+        public int RemainingEnemiesBeforeNextWave;
         public int MaximumSimultaneousEnemies;
         public int MaximumWaves;
         public float SpawnRadiusMeters;
@@ -73,7 +74,7 @@ namespace VaticanDefendor.Waves
         {
             if (config.InitialDelaySeconds < 0f || config.InitialEnemyCount < 1 ||
                 config.EnemiesAddedPerWave < 0 || config.SpawnIntervalSeconds <= 0f ||
-                config.MaximumSpawnsPerTick < 1 || config.WaveDelaySeconds < 0f ||
+                config.MaximumSpawnsPerTick < 1 || config.WaveDelaySeconds < 0f || config.RemainingEnemiesBeforeNextWave < 0 ||
                 config.MaximumSimultaneousEnemies < 1 || config.MaximumWaves < 1 ||
                 config.SpawnRadiusMeters <= 0f)
                 throw new ArgumentException("Wave schedule is invalid.", nameof(config));
@@ -187,12 +188,15 @@ namespace VaticanDefendor.Waves
             {
                 state.Phase = WaveState.Completed;
             }
-            if (state.Phase == 2 && living == 0 && pending.Length == 0)
+            if (state.Phase == 2 && living <= config.RemainingEnemiesBeforeNextWave && pending.Length == 0)
             {
                 if (state.WaveNumber >= config.MaximumWaves && !SystemAPI.HasSingleton<ChurchRunGoal>())
                 {
-                    state.Phase = 4;
-                    Debug.Log($"[Waves] Completed {state.WaveNumber} waves.");
+                    if (living == 0)
+                    {
+                        state.Phase = WaveState.Completed;
+                        Debug.Log($"[Waves] Completed {state.WaveNumber} waves.");
+                    }
                 }
                 else
                 {

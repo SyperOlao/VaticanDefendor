@@ -9,6 +9,7 @@ using Unity.Mathematics;
 using Unity.NetCode;
 using Unity.Networking.Transport;
 using Unity.Transforms;
+using Unity.Scenes;
 using UnityEngine;
 using VaticanDefendor.Client;
 using VaticanDefendor.Network;
@@ -36,6 +37,7 @@ namespace VaticanDefendor.Client.Shell
         private readonly EntityQuery _runStatusQuery;
         private readonly EntityQuery _reconnectQuery;
         private readonly EntityQuery _tutorialQuery;
+        private readonly EntityQuery _requiredScenesQuery;
         private readonly float _comboIdleSeconds;
         private readonly float _initialWaveDelaySeconds;
         private bool _disposed;
@@ -50,6 +52,7 @@ namespace VaticanDefendor.Client.Shell
         private bool _restorationCompleted;
         private bool _backendResult;
         private float _nextResultPoll;
+        private bool _waitingForScenes;
 
         public NetcodeClientSessionPort(World world)
         {
@@ -60,6 +63,7 @@ namespace VaticanDefendor.Client.Shell
 
             _world = world;
             EntityManager entities = world.EntityManager;
+            _requiredScenesQuery = entities.CreateEntityQuery(typeof(ClientRequiredScene));
             using (EntityQuery settings = entities.CreateEntityQuery(typeof(RunGameplayConfiguration)))
             {
                 var configuration = entities.GetComponentObject<RunGameplayConfiguration>(settings.GetSingletonEntity());
@@ -115,6 +119,11 @@ namespace VaticanDefendor.Client.Shell
             }
 
             ClientJoinConfiguration config = _stateQuery.GetSingleton<ClientJoinConfiguration>();
+            if (_waitingForScenes && !StartTransportConnect(out string ConnectionError))
+            {
+                _waitingForScenes = false;
+                SetConnectionStatus(ClientConnectionPhase.Error, ConnectionError);
+            }
             ClientConnectionStatus status = _stateQuery.GetSingleton<ClientConnectionStatus>();
             bool hasHero = !_heroQuery.IsEmpty;
             Vector3 position = Vector3.zero;
@@ -174,7 +183,8 @@ namespace VaticanDefendor.Client.Shell
                         structure.Kind, place, StructureHealth.Current, StructureHealth.Maximum, structure.HalfExtent,
                         structure.Level, structure.RotationRadians, structure.UpgradeSecondsRemaining, Deposit.Infinite != 0, Deposit.Kind,
                         StructureActionRules.CanInteract(structure.Kind), StructureActionRules.CanUpgrade(structure.Kind),
-                        structure.UpgradeDurationSeconds);
+                        structure.UpgradeDurationSeconds, StructureHealth.HitSequence,
+                        _world.EntityManager.GetComponentData<StructureCombatState>(entity).Branch);
                     if (structure.Kind == StructureKind.Church)
                     {
                         runStatus.ChurchHealth = StructureHealth.Current;
@@ -298,7 +308,8 @@ namespace VaticanDefendor.Client.Shell
             return new ClientStructureActions(Selected, bCanUpgrade,
                 UpgradeCost,
                 StructureActionRules.Cost(ConstructionOperation.ForgeWeapon, Selected.Kind, Tuning),
-                StructureActionRules.Cost(ConstructionOperation.ForgeHealth, Selected.Kind, Tuning), WallSectionLength, UpgradeLevel, Level);
+                StructureActionRules.Cost(ConstructionOperation.ForgeHealth, Selected.Kind, Tuning), WallSectionLength, UpgradeLevel, Level,
+                StructureActionRules.ChooseTowerBranch(Selected.Kind, Level, Tuning));
         }
 
         public ClientGameplaySnapshot ReadGameplay()
@@ -473,6 +484,26 @@ namespace VaticanDefendor.Client.Shell
         private bool StartTransportConnect(out string error)
         {
             error = null;
+            _waitingForScenes = _requiredScenesQuery.IsEmptyIgnoreFilter;
+            if (!_waitingForScenes)
+            {
+                DynamicBuffer<ClientRequiredScene> Scenes = _world.EntityManager.GetBuffer<ClientRequiredScene>(
+                    _requiredScenesQuery.GetSingletonEntity());
+                _waitingForScenes = Scenes.Length == 0;
+                foreach (ClientRequiredScene Scene in Scenes)
+                {
+                    if (!SceneSystem.IsSceneLoaded(_world.Unmanaged, Scene.Value))
+                    {
+                        _waitingForScenes = true;
+                        break;
+                    }
+                }
+            }
+            if (_waitingForScenes)
+            {
+                SetConnectionStatus(ClientConnectionPhase.Connecting, "Connecting");
+                return true;
+            }
             _restorationCompleted = false;
             _offers = Array.Empty<ClientConstructionOfferModel>();
             ClientConnectionTarget target = _stateQuery.GetSingleton<ClientConnectionTarget>();
@@ -514,6 +545,7 @@ namespace VaticanDefendor.Client.Shell
 
         public void Disconnect()
         {
+            _waitingForScenes = false;
             if (_disposed || !_world.IsCreated)
             {
                 return;
@@ -646,14 +678,14 @@ namespace VaticanDefendor.Client.Shell
             entities.SetComponentData(rpc, new SendRpcCommandRequest { TargetConnection = connection });
         }
 
-        public void SubmitConstruction(string definitionId, float startX, float startZ,
+        public uint SubmitConstruction(string definitionId, float startX, float startZ,
             float endX, float endZ)
         {
             if (_disposed || !_world.IsCreated || string.IsNullOrEmpty(definitionId) ||
                 _stateQuery.GetSingleton<ClientConnectionStatus>().Phase != ClientConnectionPhase.InGame)
-                return;
+                return 0;
             ClientConstructionState state = _constructionQuery.GetSingleton<ClientConstructionState>();
-            if (state.HasPending != 0 || state.NextOperationId == 0) return;
+            if (state.HasPending != 0 || state.NextOperationId == 0) return 0;
             state.Pending = new ConstructionRequest
             {
                 OperationId = state.NextOperationId++,
@@ -665,6 +697,7 @@ namespace VaticanDefendor.Client.Shell
             };
             state.HasPending = 1;
             _constructionQuery.SetSingleton(state);
+            return state.Pending.OperationId;
         }
 
         public void SubmitStructureAction(ConstructionOperation Operation, int StructureId, float Horizontal = 0, float Vertical = 0)
@@ -730,6 +763,7 @@ namespace VaticanDefendor.Client.Shell
                 _runStatusQuery.Dispose();
                 _reconnectQuery.Dispose();
                 _tutorialQuery.Dispose();
+                _requiredScenesQuery.Dispose();
             }
         }
     }

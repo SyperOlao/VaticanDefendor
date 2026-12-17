@@ -100,9 +100,7 @@ namespace VaticanDefendor.Client
                 if (predict) selected++;
                 if (predict == (candidate.Predicted != 0) ||
                     EntityManager.HasComponent<SwitchPredictionSmoothing>(candidate.Entity)) continue;
-                // Existing actor presentation reads LocalTransform. Do not pretend LocalToWorld-only
-                // transition smoothing affects that presentation; corrections use prediction smoothing.
-                var entry = new ConvertPredictionEntry { TargetEntity = candidate.Entity, TransitionDurationSeconds = 0f };
+                var entry = new ConvertPredictionEntry { TargetEntity = candidate.Entity, TransitionDurationSeconds = 0.15f };
                 if (predict) queues.ConvertToPredictedQueue.Enqueue(entry);
                 else queues.ConvertToInterpolatedQueue.Enqueue(entry);
             }

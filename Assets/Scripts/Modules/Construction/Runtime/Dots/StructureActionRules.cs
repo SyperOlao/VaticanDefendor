@@ -17,7 +17,9 @@ namespace VaticanDefendor.Construction
         Upgrade,
         ForgeWeapon,
         ForgeHealth,
-        Artillery
+        Artillery,
+        UpgradeArchers,
+        UpgradeCannon
     }
 
     public struct ConstructionEconomyTuning : IComponentData
@@ -47,6 +49,11 @@ namespace VaticanDefendor.Construction
 
     public static class StructureActionRules
     {
+        public static bool ChooseTowerBranch(StructureKind Kind, int Level, ConstructionEconomyTuning Tuning)
+        {
+            return Kind == StructureKind.Tower && Level == Tuning.MaximumLevel - 1;
+        }
+
         public static bool CanUpgrade(StructureKind Kind)
         {
             return Kind == StructureKind.Wall || Kind == StructureKind.Tower ||
@@ -76,6 +83,9 @@ namespace VaticanDefendor.Construction
         {
             switch (Operation)
             {
+                case ConstructionOperation.UpgradeArchers:
+                case ConstructionOperation.UpgradeCannon:
+                    return Tuning.ArmamentCost;
                 case ConstructionOperation.Upgrade:
                     if (Kind == StructureKind.Wall)
                     {
@@ -174,9 +184,10 @@ namespace VaticanDefendor.Construction
                 Entities.SetComponentData(Target, Health);
                 return ConstructionOutcome.Built;
             }
-            if (Request.Operation == ConstructionOperation.Upgrade)
+            bool bBranch = Request.Operation == ConstructionOperation.UpgradeArchers || Request.Operation == ConstructionOperation.UpgradeCannon;
+            if (Request.Operation == ConstructionOperation.Upgrade || bBranch)
             {
-                if (!CanUpgrade(Structure.Kind))
+                if (!CanUpgrade(Structure.Kind) || bBranch != ChooseTowerBranch(Structure.Kind, Structure.Level, Tuning))
                 {
                     return ConstructionOutcome.InvalidDefinition;
                 }
@@ -215,6 +226,16 @@ namespace VaticanDefendor.Construction
                 Structure.PaidWood += checked((int)Price.Wood);
                 Structure.PaidStone += checked((int)Price.Stone);
                 Structure.PaidIron += checked((int)Price.Iron);
+                if (bBranch)
+                {
+                    StructureCombatState Weapon = Entities.GetComponentData<StructureCombatState>(Target);
+                    Weapon.Branch = TowerBranch.Archers;
+                    if (Request.Operation == ConstructionOperation.UpgradeCannon)
+                    {
+                        Weapon.Branch = TowerBranch.Cannon;
+                    }
+                    Entities.SetComponentData(Target, Weapon);
+                }
                 CompleteUpgrade(Entities, Target, Structure, Health, Tuning);
                 return ConstructionOutcome.Built;
             }

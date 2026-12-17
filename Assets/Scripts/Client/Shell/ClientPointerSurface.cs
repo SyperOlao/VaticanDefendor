@@ -16,11 +16,19 @@ namespace VaticanDefendor.Client.Shell
         private Vector2 _offset;
         private bool _attackSelected;
         private bool _dashArmed;
+        private const float ConstructionTapSeconds = 0.22f;
+        private int _zoomPointer = int.MinValue;
+        private bool _gestureSuppressed;
+        private bool _primaryTouch;
+        private Vector2 _primaryTouchPosition;
+        private Vector2 _zoomTouchPosition;
+        private bool _constructionTap;
+        private float _pressedAt;
         private float _radius;
         private ClientShellView _view;
         private readonly HashSet<int> _ownedPointers = new();
 
-        public bool IsGestureActive => _activePointer != int.MinValue;
+        public bool IsGestureActive => _activePointer != int.MinValue && !_gestureSuppressed;
         public Vector2 GestureOrigin => _origin;
         public Vector2 GestureOffset => _offset;
 
@@ -42,13 +50,36 @@ namespace VaticanDefendor.Client.Shell
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            if (_region == PointerRegion.Combat && (_activePointer != int.MinValue || !_view.CanStartCombatGesture ||
-                eventData.button != PointerEventData.InputButton.Left))
+            if ((_region == PointerRegion.Combat || _region == PointerRegion.Wheel) &&
+                eventData.button != PointerEventData.InputButton.Left)
             {
                 return;
             }
-            if (_region == PointerRegion.Wheel && (_activePointer != int.MinValue ||
-                eventData.button != PointerEventData.InputButton.Left))
+
+            bool bTouch = eventData is ExtendedPointerEventData Touch && Touch.device is Touchscreen;
+            if (_region == PointerRegion.Combat)
+            {
+                if (!_view.CanStartCombatGesture || _gestureSuppressed)
+                {
+                    return;
+                }
+                if (_activePointer != int.MinValue)
+                {
+                    if (_primaryTouch && bTouch && _ownership.TryAcquire(eventData.pointerId, _region))
+                    {
+                        _zoomPointer = eventData.pointerId;
+                        _zoomTouchPosition = eventData.position;
+                        _gestureSuppressed = true;
+                        _ownedPointers.Add(eventData.pointerId);
+                        _offset = Vector2.zero;
+                        _view.SetCharging(false);
+                        _view.SetTouchMovement(Vector2.zero, false);
+                        _view.CloseConstructionMenu();
+                    }
+                    return;
+                }
+            }
+            else if (_region == PointerRegion.Wheel && _activePointer != int.MinValue)
             {
                 return;
             }
@@ -61,15 +92,15 @@ namespace VaticanDefendor.Client.Shell
             {
                 _activePointer = eventData.pointerId;
                 _origin = eventData.position;
+                _primaryTouch = bTouch;
+                _primaryTouchPosition = eventData.position;
                 _offset = Vector2.zero;
+                _constructionTap = true;
+                _pressedAt = Time.unscaledTime;
                 _attackSelected = false;
                 _dashArmed = true;
                 _view.SetCharging(true);
                 _view.SetTouchMovement(Vector2.zero, false);
-            }
-            else if (_region == PointerRegion.Map)
-            {
-                _view.BeginBuildGesture(eventData.pointerId, eventData.position);
             }
             else if (_region == PointerRegion.Wheel)
             {
@@ -90,26 +121,46 @@ namespace VaticanDefendor.Client.Shell
                 _view.UpdateWeaponSelection(eventData.position);
                 return;
             }
-            if (_region == PointerRegion.Divider && _ownership.IsOwnedBy(eventData.pointerId, _region))
-            {
-                _view.DragDivider(eventData.position);
-                return;
-            }
-            if (_region == PointerRegion.Map &&
-                _ownership.IsOwnedBy(eventData.pointerId, PointerRegion.Map))
-            {
-                _view.UpdateBuildGesture(eventData.pointerId, eventData.position);
-                return;
-            }
-            if (_region != PointerRegion.Combat || _activePointer != eventData.pointerId ||
+            if (_region != PointerRegion.Combat ||
                 !_ownership.IsOwnedBy(eventData.pointerId, PointerRegion.Combat))
             {
                 return;
             }
 
+            if (_gestureSuppressed)
+            {
+                if (_activePointer != int.MinValue && _zoomPointer != int.MinValue)
+                {
+                    float PreviousDistance = Vector2.Distance(_primaryTouchPosition, _zoomTouchPosition);
+                    if (eventData.pointerId == _activePointer)
+                    {
+                        _primaryTouchPosition = eventData.position;
+                    }
+                    else if (eventData.pointerId == _zoomPointer)
+                    {
+                        _zoomTouchPosition = eventData.position;
+                    }
+                    float DistanceNow = Vector2.Distance(_primaryTouchPosition, _zoomTouchPosition);
+                    if (PreviousDistance > 1 && DistanceNow > 1)
+                    {
+                        _view.AdjustCameraZoom(PreviousDistance / DistanceNow);
+                    }
+                }
+                return;
+            }
+            if (_activePointer != eventData.pointerId)
+            {
+                return;
+            }
+            _primaryTouchPosition = eventData.position;
             _offset = eventData.position - _origin;
             float Distance = _offset.magnitude;
             float CenterRadius = _view.CenterRadius;
+            if (_constructionTap && Distance > CenterRadius)
+            {
+                _constructionTap = false;
+                _view.CloseConstructionMenu();
+            }
             bool bReady = !_attackSelected && _view.IsSpecialCharged;
             bool bOuter = Distance >= _radius;
             if (bReady && bOuter)
@@ -153,11 +204,21 @@ namespace VaticanDefendor.Client.Shell
                 }
             }
 
-            if (_region == PointerRegion.Map)
-                _view.EndBuildGesture(eventData.pointerId, eventData.position);
-
             _ownership.Release(eventData.pointerId);
             _ownedPointers.Remove(eventData.pointerId);
+            if (_gestureSuppressed)
+            {
+                if (_activePointer == eventData.pointerId)
+                {
+                    _activePointer = int.MinValue;
+                }
+                if (_zoomPointer == eventData.pointerId)
+                {
+                    _zoomPointer = int.MinValue;
+                }
+                _gestureSuppressed = _activePointer != int.MinValue || _zoomPointer != int.MinValue;
+                return;
+            }
             if (_region == PointerRegion.Wheel && _activePointer == eventData.pointerId)
             {
                 _activePointer = int.MinValue;
@@ -167,9 +228,15 @@ namespace VaticanDefendor.Client.Shell
             if (_activePointer == eventData.pointerId)
             {
                 _view.SetCharging(false);
-                if (!_attackSelected && _view.IsSpecialCharged)
+                Vector2 Offset = eventData.position - _origin;
+                bool bPlaceConstruction = _constructionTap && Time.unscaledTime - _pressedAt <= ConstructionTapSeconds &&
+                    Offset.magnitude <= _view.CenterRadius;
+                if (bPlaceConstruction)
                 {
-                    Vector2 Offset = eventData.position - _origin;
+                    _view.SelectConstructionPoint(eventData.position);
+                }
+                else if (!_attackSelected && _view.IsSpecialCharged)
+                {
                     if (Offset.magnitude <= _view.CenterRadius)
                     {
                         _view.ReleaseChargedDefense();
@@ -207,7 +274,8 @@ namespace VaticanDefendor.Client.Shell
                 foreach (int pointerId in _ownedPointers) _ownership.Release(pointerId);
             }
             _ownedPointers.Clear();
-            if (_region == PointerRegion.Map && _view != null) _view.CancelBuildGesture();
+            _zoomPointer = int.MinValue;
+            _gestureSuppressed = false;
             if (_activePointer != int.MinValue)
             {
                 _activePointer = int.MinValue;

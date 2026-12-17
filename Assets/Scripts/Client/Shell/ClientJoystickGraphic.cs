@@ -38,7 +38,8 @@ namespace VaticanDefendor.Client.Shell
             float movementRadius = _presentation.JoystickRadius;
             float outerRadius = _presentation.RunRadius;
             float centerRadius = _presentation.CenterRadius;
-            Vector2 center = rectTransform.rect.min + new Vector2(outerRadius + 46, outerRadius + 122);
+            Rect Bounds = rectTransform.rect;
+            Vector2 center = new Vector2(Bounds.xMax - outerRadius - 46, Bounds.yMin + outerRadius + 122);
             Vector2 offset = Vector2.zero;
             bool active = _surface.IsGestureActive;
             float opacity = active ? 1 : 0.84f;

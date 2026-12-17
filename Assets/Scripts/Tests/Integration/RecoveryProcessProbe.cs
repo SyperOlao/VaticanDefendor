@@ -138,7 +138,7 @@ namespace VaticanDefendor.Tests.Integration
                         _client = world;
                         _port = new NetcodeClientSessionPort(world);
                         _view = new ProbeView();
-                        _presenter = new ClientShellPresenter(_view, _port, 0.3f);
+                        _presenter = new ClientShellPresenter(_view, _port);
                     }
                     if (execute) { _nonce = command.nonce; ExecuteClient(command); }
                     // RecreateClientWorld may already have disposed this World.
@@ -338,7 +338,6 @@ namespace VaticanDefendor.Tests.Integration
             public event Action BackRequested;
             public event Action LeaveRequested;
             public event Action ExitRequested;
-            public event Action<float> MapRatioRequested;
             public ClientShellViewModel Model;
             public void Render(ClientShellViewModel model) => Model = model;
             public void Retry() => StartRequested?.Invoke();

@@ -49,6 +49,21 @@ namespace VaticanDefendor.Combat
                     float Travel = math.min(Projectile.Remaining, Projectile.Speed * SystemAPI.Time.DeltaTime);
                     float2 Previous = Projectile.Position;
                     float2 Next = Previous + Projectile.Direction * Travel;
+                    if (Projectile.BlastRadius > 0)
+                    {
+                        Projectile.Position = Next;
+                        Projectile.Remaining -= Travel;
+                        if (Projectile.Remaining > 0)
+                        {
+                            Projectiles[Index] = Projectile;
+                        }
+                        else
+                        {
+                            ResolveBlast(Projectile, Actors, Feel);
+                            Projectiles.RemoveAt(Index);
+                        }
+                        continue;
+                    }
                     bool bDestroyed = false;
                     bool bWardImpact = false;
                     float FirstImpact = 1;
@@ -141,6 +156,69 @@ namespace VaticanDefendor.Combat
                         Projectiles[Index] = Projectile;
                     }
                 }
+            }
+        }
+
+        private void ResolveBlast(CombatProjectileState Projectile, NativeArray<Entity> Actors, CombatFeelConfiguration Feel)
+        {
+            bool bFriendly = Projectile.Friendly != 0;
+            MatchDamageSource Source = MatchDamageSource.Unattributed;
+            if (bFriendly)
+            {
+                Source = MatchDamageSource.Tower;
+            }
+            else
+            {
+                foreach (Entity Hero in Actors)
+                {
+                    if (!EntityManager.HasComponent<HeroActionState>(Hero) || EntityManager.GetComponentData<CombatHealth>(Hero).Dead != 0)
+                    {
+                        continue;
+                    }
+                    HeroActionState Action = EntityManager.GetComponentData<HeroActionState>(Hero);
+                    if (Action.GuardRemaining <= 0 || !EntityManager.HasBuffer<EquippedWeapon>(Hero))
+                    {
+                        continue;
+                    }
+                    DynamicBuffer<EquippedWeapon> Weapons = EntityManager.GetBuffer<EquippedWeapon>(Hero, true);
+                    if (Action.DefenseSlot < Weapons.Length)
+                    {
+                        EquippedWeapon Defense = Weapons[Action.DefenseSlot];
+                        if (Defense.DefenseAbility == SpecialAbilityKind.Guard && Defense.DefensePulse > 0 &&
+                            math.distance(EntityManager.GetComponentData<LocalTransform>(Hero).Position.xz, Projectile.Position) <= Defense.DefenseRadius)
+                        {
+                            return;
+                        }
+                    }
+                }
+            }
+            foreach (Entity Actor in Actors)
+            {
+                if (EntityManager.HasComponent<CombatTargetTag>(Actor) != bFriendly ||
+                    EntityManager.GetComponentData<CombatHealth>(Actor).Dead != 0)
+                {
+                    continue;
+                }
+                float2 Offset = EntityManager.GetComponentData<LocalTransform>(Actor).Position.xz - Projectile.Position;
+                if (math.lengthsq(Offset) > math.square(Projectile.BlastRadius))
+                {
+                    continue;
+                }
+                bool bHero = EntityManager.HasComponent<HeroActionState>(Actor);
+                if (!bFriendly && !bHero && !EntityManager.HasComponent<ChurchTag>(Actor) &&
+                    !EntityManager.HasComponent<DestructibleTree>(Actor) && !EntityManager.HasComponent<DestructibleRock>(Actor) &&
+                    (!EntityManager.HasComponent<StructureCombatState>(Actor) || EntityManager.GetComponentData<StructureCombatState>(Actor).Level <= 0))
+                {
+                    continue;
+                }
+                float2 Direction = Projectile.Direction;
+                if (math.lengthsq(Offset) > 0.25f)
+                {
+                    Direction = math.normalize(Offset);
+                }
+                CombatDamage.Hit(EntityManager, Actor, Projectile.Damage, Direction,
+                    math.select(Projectile.Push, Feel.PlayerHitPush, bHero), math.select(Feel.DashPushDuration, Feel.PlayerHitDuration, bHero),
+                    0, true, Feel, Source);
             }
         }
 

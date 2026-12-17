@@ -93,10 +93,12 @@ namespace VaticanDefendor.Combat
     {
         private EntityQuery _enemies;
         private EntityQuery _heroes;
+        private EntityQuery _church;
 
         protected override void OnCreate()
         {
             _enemies = GetEntityQuery(typeof(CombatTargetTag), typeof(CombatHealth), typeof(LocalTransform));
+            _church = GetEntityQuery(typeof(ChurchTag), typeof(CombatProjectileState));
             _heroes = GetEntityQuery(typeof(HeroActionState), typeof(CombatHealth), typeof(LocalTransform));
             RequireForUpdate<HeroActionTuning>();
         }
@@ -129,7 +131,8 @@ namespace VaticanDefendor.Combat
                     {
                         if (math.distancesq(Position.ValueRO.Position, EntityManager.GetComponentData<LocalTransform>(Enemy).Position) <= Weapon.ValueRO.Range * Weapon.ValueRO.Range)
                         {
-                            CombatDamage.Apply(EntityManager, Enemy, Weapon.ValueRO.Damage, MatchDamageSource.Tower);
+                            float2 Direction = math.normalizesafe(EntityManager.GetComponentData<LocalTransform>(Enemy).Position.xz - Position.ValueRO.Position.xz);
+                            CombatDamage.Hit(EntityManager, Enemy, Weapon.ValueRO.Damage, Direction, 0, 0, 0, false, null, MatchDamageSource.Tower);
                         }
                     }
                     continue;
@@ -166,20 +169,44 @@ namespace VaticanDefendor.Combat
                 }
                 if (Target != Entity.Null)
                 {
-                    using EntityQuery ChurchQuery = EntityManager.CreateEntityQuery(typeof(ChurchTag), typeof(CombatProjectileState));
-                    if (!ChurchQuery.IsEmptyIgnoreFilter)
+                    if (!_church.IsEmptyIgnoreFilter)
                     {
+                        float2 Offset = EntityManager.GetComponentData<LocalTransform>(Target).Position.xz - Position.ValueRO.Position.xz;
+                        Weapon.ValueRW.Aim = math.normalizesafe(Offset);
                         Weapon.ValueRW.AttackSequence++;
-                        EntityManager.GetBuffer<CombatProjectileState>(ChurchQuery.GetSingletonEntity()).Add(new CombatProjectileState
+                        float Speed = 16;
+                        float Damage = Weapon.ValueRO.Damage;
+                        float Range = Weapon.ValueRO.Range + 2;
+                        float Push = 0.5f;
+                        float Radius = 0;
+                        float Interval = Weapon.ValueRO.Interval;
+                        if (Weapon.ValueRO.Branch != TowerBranch.None)
+                        {
+                            CombatFeelConfiguration Feel = SystemAPI.ManagedAPI.GetSingleton<CombatFeelSettings>().Configuration;
+                            if (Weapon.ValueRO.Branch == TowerBranch.Cannon)
+                            {
+                                Speed = Feel.CannonSpeed;
+                                Damage *= Feel.CannonDamageMultiplier;
+                                Range = math.length(Offset);
+                                Radius = Feel.CannonBlastRadius;
+                                Push = Feel.CannonPush;
+                                Interval *= Feel.CannonIntervalMultiplier;
+                            }
+                            else
+                            {
+                                Interval *= Feel.ArcherIntervalMultiplier;
+                            }
+                        }
+                        Weapon.ValueRW.Remaining = Interval;
+                        EntityManager.GetBuffer<CombatProjectileState>(_church.GetSingletonEntity()).Add(new CombatProjectileState
                         {
                             Position = Position.ValueRO.Position.xz,
-                            Direction = math.normalizesafe(EntityManager.GetComponentData<LocalTransform>(Target).Position.xz - Position.ValueRO.Position.xz),
-                            Speed = 16, Damage = Weapon.ValueRO.Damage, Remaining = Weapon.ValueRO.Range + 2,
-                            Friendly = 1, Push = 0.5f, Sequence = Weapon.ValueRO.AttackSequence,
+                            Direction = Weapon.ValueRO.Aim,
+                            Speed = Speed, Damage = Damage, Remaining = Range, FlightDistance = Range, BlastRadius = Radius,
+                            Friendly = 1, Push = Push, Sequence = Weapon.ValueRO.AttackSequence,
                             SourceId = (int)math.hash(Position.ValueRO.Position.xz)
                         });
                     }
-                    Weapon.ValueRW.Remaining = Weapon.ValueRO.Interval;
                 }
             }
         }

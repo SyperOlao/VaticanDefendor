@@ -13,10 +13,9 @@ namespace VaticanDefendor.Client.Shell
     {
         private static readonly Vector2 TopCenter = new Vector2(0.5f, 1);
         private const float StockBarBottom = 77;
-        private const float BuildingPaletteBottom = 8;
+        private const float BuildingPaletteBottom = 250;
         private static readonly Vector2 PauseWindowSize = new Vector2(538, 509);
         private RectTransform _pauseWindow;
-        private Action<float> _highlightMapPreset;
         private RectTransform _settingsWindow;
 
         private float BuildingPaletteTop => BuildingPaletteBottom + _presentation.BuildingPaletteHeight;
@@ -61,16 +60,6 @@ namespace VaticanDefendor.Client.Shell
             SiegeUiTheme.Place((RectTransform)pauseButton.transform, Vector2.right, Vector2.right,
                 new Vector2(-143, 18), new Vector2(-18, 82));
 
-            _divider.GetComponent<Image>().color = SiegeUiTheme.Inset;
-            _divider.anchoredPosition = Vector2.zero;
-            _divider.SetAsLastSibling();
-            _divider.Find("Grip").GetComponent<Image>().color = SiegeUiTheme.Brass;
-            _divider.Find("CycleSwipeZone").gameObject.SetActive(false);
-            var mapReadout = _divider.Find("RatioReadout").GetComponent<TMP_Text>();
-            mapReadout.text = "Карта";
-            mapReadout.color = SiegeUiTheme.Muted;
-            mapReadout.fontSize = 15;
-            mapReadout.raycastTarget = false;
         }
 
         private void CreateConnectionRecovery()
@@ -119,7 +108,7 @@ namespace VaticanDefendor.Client.Shell
 
         private RectTransform CreateStockBar()
         {
-            RectTransform bar = CombatHudRelief.Plate(_mapArea, "Resource stock");
+            RectTransform bar = CombatHudRelief.Plate(_battleArea, "Resource stock");
             TopBand(bar, 12, 7, StockBarBottom);
             return bar;
         }
@@ -171,8 +160,7 @@ namespace VaticanDefendor.Client.Shell
         {
             RectTransform content = _settingsWindow.Find("ScrollView").GetComponent<ScrollRect>().content;
             content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, OnlineAccountView.SettingsControlsHeight);
-            _highlightMapPreset = OnlineAccountView.AddSettingsControls(content, ClientMapSettings.InitialFraction,
-                inRun: true, applyMapFraction: ratio => MapRatioRequested?.Invoke(ratio));
+            OnlineAccountView.AddSettingsControls(content);
         }
 
         private void FitSettingsWindow(Rect available)
@@ -180,11 +168,6 @@ namespace VaticanDefendor.Client.Shell
             _settingsWindow.sizeDelta = new Vector2(
                 Mathf.Clamp(available.width - 32, 0, 640),
                 Mathf.Clamp(available.height - 44, 0, OnlineAccountView.SettingsControlsHeight + 211));
-        }
-
-        private void UpdateMapSizeStyle()
-        {
-            _highlightMapPreset(_mapFraction);
         }
 
         private static void StyleButton(Button button, bool primary = false, int fontSize = 23)

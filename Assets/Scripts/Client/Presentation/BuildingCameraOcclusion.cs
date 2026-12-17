@@ -31,7 +31,7 @@ public partial class EcsWorldPresentationSystem
     private float3 _occlusionHero;
     private float3 _occlusionSide;
 
-    public void ConfigureOcclusionCameras(Camera Battle, Camera Map)
+    public void ConfigureOcclusionCamera(Camera Battle)
     {
         _bloodCamera = Battle;
         _buildingMapLayer = LayerMask.NameToLayer("BuildingMapOnly");
@@ -41,7 +41,6 @@ public partial class EcsWorldPresentationSystem
             throw new System.InvalidOperationException("The occlusion camera layers are required.");
         }
         Battle.cullingMask = (Battle.cullingMask | (1 << _buildingBattleLayer)) & ~(1 << _buildingMapLayer);
-        Map.cullingMask = (Battle.cullingMask | (1 << _buildingMapLayer)) & ~(1 << _buildingBattleLayer);
     }
 
     public void SetOcclusionTarget(Camera Battle, Vector3 Hero)

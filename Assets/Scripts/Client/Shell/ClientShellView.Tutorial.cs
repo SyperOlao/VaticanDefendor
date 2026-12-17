@@ -146,7 +146,6 @@ namespace VaticanDefendor.Client.Shell
         private void ApplyTutorialControls(ClientTutorialSnapshot Tutorial)
         {
             bool bLesson = Tutorial.Active;
-            _paletteRoot.SetActive(!bLesson || Tutorial.PaletteKind != 0);
             _artilleryButton.gameObject.SetActive(!bLesson || Tutorial.ShowArtillery);
             _pauseShopButton.gameObject.SetActive(!bLesson);
             foreach (var Pair in _buildingButtons)
@@ -178,17 +177,11 @@ namespace VaticanDefendor.Client.Shell
                 _tutorialPaletteKind = Kind;
                 _palette.anchoredPosition = Vector2.zero;
                 UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(_palette);
-                if (Kind == 0 && _selectedKind != 0)
-                {
-                    _selectedKind = 0;
-                    CancelBuildGesture();
-                }
-                RefreshBuildingSelection();
+                CloseConstructionMenu();
             }
-            if (Kind != 0 && _selectedKind != (StructureKind)Kind)
+            if (Kind == 0)
             {
-                _selectedKind = (StructureKind)Kind;
-                RefreshBuildingSelection();
+                CloseConstructionMenu();
             }
             PreviousBuildings.gameObject.SetActive(false);
             NextBuildings.gameObject.SetActive(false);
@@ -292,7 +285,7 @@ namespace VaticanDefendor.Client.Shell
                 AddTutorialMarkerPart(TutorialMarkerDiscScale, TutorialMarkerDiscScale.y);
                 AddTutorialMarkerPart(TutorialMarkerColumnScale, TutorialMarkerColumnScale.y);
             }
-            RiverMapConfiguration Surface = _mapSurface.Surface;
+            RiverMapConfiguration Surface = _battleSurface.Surface;
             // A ford lies in shallow water; below the water plane the disc would be hidden.
             float Height = Surface != null
                 ? Mathf.Max(Surface.Height(Tutorial.Marker.x, Tutorial.Marker.y), Surface.WaterLevel)

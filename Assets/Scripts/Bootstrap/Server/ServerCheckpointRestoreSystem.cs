@@ -266,6 +266,7 @@ namespace VaticanDefendor.Server
                 });
                 EntityManager.SetComponentData(target, new EnemyCombatAttackState
                 {
+                    AimDistance = actor.AimDistance,
                     Origin = actor.AttackOrigin,
                     Direction = actor.AttackDirection,
                     Sequence = actor.EnemyAttackSequence,

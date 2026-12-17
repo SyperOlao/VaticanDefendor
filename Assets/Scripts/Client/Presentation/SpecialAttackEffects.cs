@@ -245,7 +245,7 @@ public partial class EcsWorldPresentationSystem
             Audio = Instance.GetComponentsInChildren<AudioSource>(true),
             Player = Instance.GetComponent<SquigglyFish.FX.FxPlayer>()
         };
-        if (Prefab == _importedCombatEffects.Pulse)
+        if (Prefab == CombatEffectAssets().Pulse)
         {
             Playback.WaveRenderer = Instance.GetComponentInChildren<ParticleSystemRenderer>(true);
         }

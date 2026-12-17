@@ -82,7 +82,7 @@ public static class ClientPresentationMigration
                     UnityEngine.Object.DestroyImmediate(Child.gameObject);
                 }
             }
-            Transform Palette = View.transform.Find("PhoneSafeArea/SplitContainer/TacticalMap/BuildingPalette");
+            Transform Palette = View.transform.Find("PhoneSafeArea/SplitContainer/BattleViewport/BuildingPalette");
             UnityEngine.UI.ScrollRect Scroll = Palette.GetComponent<UnityEngine.UI.ScrollRect>();
             for (int Index = Scroll.content.childCount - 1; Index >= 0; Index--)
             {
