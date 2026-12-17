@@ -130,8 +130,13 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
     {
         DisposeAttackSurfaces();
         DisposeBloodEffects();
+        DisposeBattleLighting();
         DisposeImportedCombatEffects();
         _meshes.Release();
+        foreach (Material Fade in _translucentBuildings)
+        {
+            UnityEngine.Object.Destroy(Fade);
+        }
         EntitiesGraphicsSystem Graphics = _characterGraphics;
         if (Graphics != null)
         {
@@ -209,22 +214,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             throw new System.InvalidOperationException("The obstructing building material is required.");
         }
         var Materials = new List<Material>(Catalog.Materials);
-        _obstructingBuildingMaterialIndex = MaterialMeshInfo.ArrayIndexToStaticIndex(Materials.Count);
-        Materials.Add(Presentation.ObstructingBuildingMaterial);
-        RiverWorldMaterials RiverMaterials = Resources.Load<RiverWorldMaterials>("RiverWorldMaterials");
-        if (RiverMaterials != null)
-        {
-            foreach (RiverTreeOcclusionMaterial Pair in RiverMaterials.OcclusionMaterials)
-            {
-                int OpaqueIndex = System.Array.IndexOf(Catalog.Materials, Pair.Opaque);
-                if (OpaqueIndex >= 0)
-                {
-                    _buildingFadeMaterials.Add(MaterialMeshInfo.ArrayIndexToStaticIndex(OpaqueIndex),
-                        MaterialMeshInfo.ArrayIndexToStaticIndex(Materials.Count));
-                    Materials.Add(Pair.Translucent);
-                }
-            }
-        }
+        PrepareBuildingTransparency(Materials);
         _meshes = new RenderMeshArray(Materials.ToArray(), Catalog.Meshes);
         _meshes.Retain();
         foreach (CombatStaticDefinition Static in Catalog.StaticObjects)
@@ -421,6 +411,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         UpdateEffects();
         UpdateProjectiles();
         UpdateBuildingOcclusion();
+        UpdateBattleLighting();
     }
 
     private void UpdateProjectiles()

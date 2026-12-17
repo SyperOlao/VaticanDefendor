@@ -23,13 +23,40 @@ public partial class EcsWorldPresentationSystem
 {
     private EntityQuery _buildingOccluders;
     private readonly Dictionary<int, int> _buildingFadeMaterials = new();
-    private int _obstructingBuildingMaterialIndex;
+    private readonly List<Material> _translucentBuildings = new();
     private int _buildingMapLayer;
     private int _buildingBattleLayer;
     private bool _hasBuildingOcclusionTarget;
     private float3 _occlusionCamera;
     private float3 _occlusionHero;
     private float3 _occlusionSide;
+
+    private void PrepareBuildingTransparency(List<Material> Materials)
+    {
+        int OriginalCount = Materials.Count;
+        for (int Index = 0; Index < OriginalCount; Index++)
+        {
+            Material Original = Materials[Index];
+            if (Original.shader.name != "VaticanDefendor/Sanctuary")
+            {
+                continue;
+            }
+            var Fade = new Material(Original)
+            {
+                name = Original.name + " transparent", renderQueue = (int)RenderQueue.Transparent
+            };
+            Fade.SetOverrideTag("RenderType", "Transparent");
+            Fade.SetFloat("_SourceBlend", (int)BlendMode.SrcAlpha);
+            Fade.SetFloat("_DestinationBlend", (int)BlendMode.OneMinusSrcAlpha);
+            Fade.SetFloat("_DepthWrite", 0);
+            Fade.SetShaderPassEnabled("DepthOnly", false);
+            Fade.SetFloat("_Cull", (int)CullMode.Back);
+            _buildingFadeMaterials.Add(MaterialMeshInfo.ArrayIndexToStaticIndex(Index),
+                MaterialMeshInfo.ArrayIndexToStaticIndex(Materials.Count));
+            _translucentBuildings.Add(Fade);
+            Materials.Add(Fade);
+        }
+    }
 
     public void ConfigureOcclusionCamera(Camera Battle)
     {
@@ -93,10 +120,6 @@ public partial class EcsWorldPresentationSystem
                     WorldVisualPart Part = EntityManager.GetComponentData<WorldVisualPart>(Fade);
                     Part.Color.w = Opacity;
                     EntityManager.SetComponentData(Fade, Part);
-                    Entity Original = Children[(Index - State.FadedPartStart) / 2].Value;
-                    int Material = EntityManager.GetComponentData<MaterialMeshInfo>(Original).Material;
-                    float Cutoff = _catalog.Materials[MaterialMeshInfo.StaticIndexToArrayIndex(Material)].GetFloat("_Cutoff");
-                    EntityManager.SetComponentData(Fade, new URPMaterialPropertyCutoff { Value = Cutoff * Opacity });
                 }
             }
             State.Opacity = Opacity;
@@ -153,12 +176,7 @@ public partial class EcsWorldPresentationSystem
         foreach (WorldVisualChild Original in Originals)
         {
             int OpaqueMaterial = EntityManager.GetComponentData<MaterialMeshInfo>(Original.Value).Material;
-            if (!_buildingFadeMaterials.TryGetValue(OpaqueMaterial, out int FadeMaterial))
-            {
-                FadeMaterial = _obstructingBuildingMaterialIndex;
-            }
-            Entity Fade = CreateTranslucentPart(Original.Value, FadeMaterial);
-            EntityManager.AddComponent<URPMaterialPropertyCutoff>(Fade);
+            Entity Fade = CreateTranslucentPart(Original.Value, _buildingFadeMaterials[OpaqueMaterial]);
             Entity Shadow = EntityManager.Instantiate(Original.Value);
             RenderFilterSettings Filter = EntityManager.GetSharedComponent<RenderFilterSettings>(Shadow);
             Filter.Layer = _buildingBattleLayer;

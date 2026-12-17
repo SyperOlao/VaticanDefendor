@@ -656,6 +656,7 @@ public partial struct CharacterColorJob : IJobEntity
         if (Actions.TryGetComponent(Root.Owner, out HeroActionState Action))
         {
             Upgrade.Value = CombatRenderColor.UpgradeColor(Action.HealthUpgrades);
+            Upgrade.Value.w = 1;
             if (bLinear)
             {
                 Upgrade.Value = CombatRenderColor.ToLinear(Upgrade.Value);

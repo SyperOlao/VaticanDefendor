@@ -32,6 +32,7 @@ public partial class RiverVegetationPresentationSystem : SystemBase
 {
     private static readonly ProfilerMarker GrassOcclusionMarker = new ProfilerMarker("VaticanDefendor.Vegetation.GrassOcclusion");
     private static readonly ProfilerMarker TreeRemovalMarker = new ProfilerMarker("VaticanDefendor.Vegetation.TreeRemoval");
+    private const int ExtraBladeWeight = 4;
     private RiverWorldMaterials _settings;
     private EcsWorldPresentationSystem _occlusion;
     private RenderMeshArray[] _treeModels;
@@ -84,7 +85,7 @@ public partial class RiverVegetationPresentationSystem : SystemBase
                 for (int Submesh = 0; Submesh < Model.Materials.Length; Submesh++)
                 {
                     Material Material = Model.Materials[Submesh];
-                    Color Color = Material.color;
+                    Color Color = Material.color * new Color(0.65f, 0.81f, 1.24f, 1);
                     if (QualitySettings.activeColorSpace == ColorSpace.Linear)
                     {
                         Color = Color.linear;
@@ -328,10 +329,7 @@ public partial class RiverVegetationPresentationSystem : SystemBase
             else
             {
                 EntityManager.AddComponentData(Visual, new RiverVisualPart { Owner = Owner, Offset = Matrix });
-                if (bDepositVisual)
-                {
-                    EntityManager.AddComponentData(Visual, new URPMaterialPropertyBaseColor { Value = _treeParts[ModelIndex][Submesh].Tint });
-                }
+                EntityManager.AddComponentData(Visual, new URPMaterialPropertyBaseColor { Value = _treeParts[ModelIndex][Submesh].Tint });
                 EntityManager.GetBuffer<RiverTreeVisual>(Owner).Add(new RiverTreeVisual { Value = Visual });
             }
         }
@@ -350,17 +348,18 @@ public partial class RiverVegetationPresentationSystem : SystemBase
                 continue;
             }
             float3 Ground = RiverMapAccess.Position(Map, Position) - new float3(0, 0.025f, 0);
-            RenderMeshArray Model = _grassModels[Random.NextInt(_grassModels.Length)];
+            int ModelIndex = math.max(0, Random.NextInt(-ExtraBladeWeight, _grassModels.Length));
+            RenderMeshArray Model = _grassModels[ModelIndex];
             AddModel(Model,
                 float4x4.TRS(Ground, quaternion.RotateY(Random.NextFloat(0, math.PI * 2)),
-                    new float3(Random.NextFloat(0.78f, 1.22f))), Entity.Null);
+                    new float3(Random.NextFloat(0.68f, 1.08f))), Entity.Null);
             Planted++;
         }
     }
 
     private static bool CanPlant(RiverMapConfiguration Map, float2 Position)
     {
-        if (!Map.Contains(Position.x, Position.y, 0.5f) || Map.Height(Position.x, Position.y) < Map.WaterLevel + 0.4f ||
+        if (!Map.Contains(Position.x, Position.y, 0.5f) || Map.Height(Position.x, Position.y) < Map.WaterLevel + 0.86f ||
             Map.Slope(Position.x, Position.y) > 22 || math.distance(Position, new float2(Map.ChurchHorizontal, Map.ChurchVertical)) < 3.8f)
         {
             return false;

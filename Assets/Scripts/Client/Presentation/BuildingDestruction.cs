@@ -49,6 +49,14 @@ public partial class EcsWorldPresentationSystem
         float BodyHeight = Height;
         string Addition = null;
         Vector3 ReferenceSize = Vector3.one;
+        if (Kind == StructureKind.Church)
+        {
+            ReferenceSize = new Vector3(5.2f, 6.3f, 5.2f);
+        }
+        else if (Kind == StructureKind.Tower)
+        {
+            ReferenceSize = new Vector3(3.4f, 5.3f, 3.4f);
+        }
         if (Structure.Level == 1 && (Kind == StructureKind.Wall || Kind == StructureKind.Tower))
         {
             BodyHeight *= 0.79f;
@@ -69,7 +77,6 @@ public partial class EcsWorldPresentationSystem
                     break;
                 case StructureKind.Church:
                     Addition = "Church" + math.min(5, Structure.Level);
-                    ReferenceSize = new Vector3(5.2f, 6.3f, 5.2f);
                     break;
                 case StructureKind.Tower:
                     Addition = "Tower2";
@@ -81,7 +88,6 @@ public partial class EcsWorldPresentationSystem
                     {
                         Addition = "TowerArchers";
                     }
-                    ReferenceSize = new Vector3(3.4f, 5.3f, 3.4f);
                     BodyHeight *= 0.76f;
                     break;
             }
@@ -114,6 +120,7 @@ public partial class EcsWorldPresentationSystem
             CenterHeight = Height * 0.5f, Rotation = Structure.RotationRadians, Opacity = 1
         });
         AddModel(Owner, Building.Index, Placement, Shadows: ShadowCastingMode.On);
+        AddOrnaments(Owner, Kind, UpgradePlacement);
         if (Upgrade >= 0)
         {
             AddModel(Owner, Upgrade, UpgradePlacement, Shadows: ShadowCastingMode.On);
@@ -122,6 +129,18 @@ public partial class EcsWorldPresentationSystem
                 AddModel(Owner, _siegeModels["Bombard"], Matrix4x4.TRS(Vector3.up * Height * 0.89f,
                     Quaternion.Euler(-8, 0, 0), Fit), Shadows: ShadowCastingMode.On);
             }
+        }
+    }
+
+    private void AddOrnaments(Entity Owner, StructureKind Kind, Matrix4x4 Placement)
+    {
+        if (Kind == StructureKind.Church)
+        {
+            AddModel(Owner, _siegeModels["Basilica"], Placement, Shadows: ShadowCastingMode.On);
+        }
+        else if (Kind == StructureKind.Tower)
+        {
+            AddModel(Owner, _siegeModels["WatchLights"], Placement, Shadows: ShadowCastingMode.On);
         }
     }
 
@@ -204,6 +223,7 @@ public partial class EcsWorldPresentationSystem
         });
         EntityManager.AddBuffer<WorldVisualChild>(Rubble);
         AddModel(Rubble, _ruins[State.Kind], State.Placement, Shadows: ShadowCastingMode.On);
+        AddOrnaments(Rubble, State.Kind, State.AdditionPlacement);
         if (State.Addition >= 0)
         {
             AddModel(Rubble, State.Addition, State.AdditionPlacement, Shadows: ShadowCastingMode.On);

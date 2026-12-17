@@ -56,6 +56,8 @@ Shader "VaticanDefendor/RiverGround"
             TEXTURE2D(_BankMap); SAMPLER(sampler_BankMap);
             TEXTURE2D(_BankNormal); SAMPLER(sampler_BankNormal);
 
+            #include "BattleLighting.hlsl"
+
             struct Attributes
             {
                 float3 Position : POSITION;
@@ -141,6 +143,31 @@ Shader "VaticanDefendor/RiverGround"
                 Lighting.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(Input.Position);
                 Lighting.shadowMask = half4(1, 1, 1, 1);
                 half4 Color = UniversalFragmentPBR(Lighting, Surface);
+                half Warmth;
+                half4 Influence = SampleBattleInfluence(Input.WorldPosition.xz, Warmth);
+                half Blight = smoothstep(0.08h, 0.77h, Influence.g + Influence.g * (BankDetail - 1) * 0.68h - Warmth * 0.32h);
+                half Grain = clamp(0.35h * MeadowDetail + 0.65h * BankDetail, 0.5h, 1.6h);
+                half3 Night = Color.rgb * half3(0.38h, 0.39h, 0.63h) + half3(0.006h, 0.009h, 0.026h) * Grain;
+                half3 Ash = half3(0.043h, 0.018h, 0.054h) * Grain * (0.65h + 0.35h * Lighting.normalWS.y);
+                Night = lerp(Night, Ash, Blight * 0.85h);
+                half Ember = 1 - smoothstep(0.013h, 0.07h, abs(BankDetail - 0.75h));
+                Night += half3(0.48h, 0.018h, 0.004h) * Ember * Blight * saturate(MeadowDetail - 0.86h);
+                float2 Paving = Input.WorldPosition.xz * float2(1.55, 2.3) + (BankDetail - 1) * 0.075;
+                Paving.x += frac(floor(Paving.y) * 0.5);
+                float2 Joint = abs(frac(Paving) - 0.5);
+                half Slab = 1 - smoothstep(0.417h, 0.5h, max(Joint.x, Joint.y) + Joint.x * Joint.y * 0.115h);
+                half Ashlar = frac(dot(floor(Paving), float2(0.37, 0.73)));
+                half Terrace = smoothstep(0.14h, 0.8h, Influence.b + 0.24h * (MeadowDetail - 1));
+                half3 Lit = lerp(Surface.albedo, half3(0.34h, 0.205h, 0.115h) * Grain *
+                    (0.38h + Slab * (0.43h + Ashlar * 0.26h)), Terrace);
+                half Visibility = MainLightRealtimeShadow(Lighting.shadowCoord);
+                half Stone = saturate(Influence.b * 1.25h);
+                half3 Glow = (Lit * half3(1.7h, 0.85h, 0.30h) + half3(0.068h, 0.024h, 0.003h) * Grain) *
+                    (0.47h + 0.53h * Visibility) * (0.77h + 0.23h * Lighting.normalWS.y);
+                Color.rgb = Night + Glow * Warmth * (0.3h + 0.70h * Warmth) * (1 - 0.2h * Stone);
+                float2 Footprint = (Input.WorldPosition.xz - _HeroLight.xz) * float2(1.0, 1.46);
+                half Contact = _HeroLight.w * exp2(-dot(Footprint, Footprint) * 4.65);
+                Color.rgb *= 1 - 0.78h * max(Influence.a, Contact);
                 Color.rgb = MixFog(Color.rgb, Input.Lighting.w);
                 half EdgeNoise = Input.Surface.y * 0.13 + saturate(MeadowDetail - 1) * 0.07;
                 half Opacity = 1 - smoothstep(0.60 + EdgeNoise, 0.98, Input.EdgeProgress);
