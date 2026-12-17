@@ -47,6 +47,7 @@ namespace VaticanDefendor.Network
         public bool HasScriptedPause { get; private set; }
         public float ScriptedPauseAfterSeconds { get; private set; }
         public byte ScriptedPauseValue { get; private set; }
+        public bool Tutorial { get; private set; }
 
         public static NetworkLaunchArguments Parse(string[] args)
         {
@@ -56,7 +57,14 @@ namespace VaticanDefendor.Network
 #if UNITY_EDITOR
         public static NetworkLaunchArguments ParseEditorOnline(string[] args)
         {
-            string path = System.IO.Path.Combine(UnityEngine.Application.dataPath, "..", ".env");
+            string environment = Environment.GetEnvironmentVariable("VD_BACKEND_ENV");
+            string fileName = environment switch
+            {
+                null or "" or "local" => ".env",
+                "sacura" => ".env.sacura",
+                _ => throw new ArgumentException("VD_BACKEND_ENV must be 'local' or 'sacura'.")
+            };
+            string path = System.IO.Path.Combine(UnityEngine.Application.dataPath, "..", fileName);
             string fileUrl = null;
             string fileAllowHttp = null;
             if (System.IO.File.Exists(path))
@@ -90,6 +98,12 @@ namespace VaticanDefendor.Network
                         fileAllowHttp = value;
                     }
                 }
+            }
+
+            if (environment == "sacura" && string.IsNullOrWhiteSpace(fileUrl) &&
+                GetValue(args, "-vdBackendUrl") == null && Environment.GetEnvironmentVariable(BackendUrlVariable) == null)
+            {
+                throw new InvalidOperationException("Set VD_BACKEND_URL in the project's .env.sacura.");
             }
 
             return Parse(args, true, fileUrl, fileAllowHttp);
@@ -299,9 +313,8 @@ namespace VaticanDefendor.Network
         }
 #endif
 
-#if UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
         public static NetworkLaunchArguments CreateLocal(string Role, string RunIdentifier,
-            ushort Port, string Ticket, int CampaignStage = 0, int CampaignSeed = 0)
+            ushort Port, string Ticket, int CampaignStage = 0, int CampaignSeed = 0, bool Tutorial = false)
         {
             return new NetworkLaunchArguments
             {
@@ -316,10 +329,10 @@ namespace VaticanDefendor.Network
                 DevelopmentTicket = Ticket,
                 DevelopmentAccountId = "editor-local-player",
                 ConnectionCredential = Ticket,
-                ProfileDisplayName = "Local Player"
+                ProfileDisplayName = "Local Player",
+                Tutorial = Tutorial
             };
         }
-#endif
 
         public void ApplyBackendAssignment(string runId, string serverId, string host, ushort port, string credential,
             string profileDisplayName, int profileVersion, string transport = "udp-loopback",

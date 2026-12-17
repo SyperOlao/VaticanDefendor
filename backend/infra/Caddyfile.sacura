@@ -1,0 +1,25 @@
+# Import inside the existing sacura-test.duckdns.org site block.
+handle / {
+    rewrite * /health/ready
+    reverse_proxy vatican-prod-gateway:8080
+}
+
+@vatican path /health/live /health/ready /v1/* /media/*
+handle @vatican {
+    reverse_proxy vatican-prod-gateway:8080
+}
+
+@supersetEntry path /analytics /analytics/ /superset /superset/
+handle @supersetEntry {
+    redir * /analytics/superset/dashboard/vatican-runs/ 302
+}
+
+handle /analytics/* {
+    reverse_proxy vatican-prod-superset:8088
+}
+
+# Some Superset 6 frontend components request the bundled logo at an absolute path.
+handle /static/assets/images/superset-logo-horiz.png {
+    rewrite * /analytics{uri}
+    reverse_proxy vatican-prod-superset:8088
+}

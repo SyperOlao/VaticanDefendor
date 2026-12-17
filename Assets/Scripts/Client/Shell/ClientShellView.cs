@@ -9,6 +9,7 @@ using VaticanDefendor.Client.Accounts;
 using VaticanDefendor.Client.Presentation;
 using VaticanDefendor.Construction;
 using VaticanDefendor.Content;
+using VaticanDefendor.Tutorial;
 
 namespace VaticanDefendor.Client.Shell
 {
@@ -190,13 +191,15 @@ namespace VaticanDefendor.Client.Shell
             _damageEdges.SetReady(ClientCombatDisplaySettings.DamageFlash && Model.Gameplay.FlashRemaining > 0,
                 Mathf.Clamp01(Model.Gameplay.FlashRemaining / 0.18f) * 0.6f);
             _combatHud.Render(Model);
+            RenderTutorial(Model, bFinished, bGame);
             bool bActive = Model.HasHero && Model.Screen == ClientShellScreen.Game &&
-                Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active && Model.Run.Paused == 0;
+                Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active && Model.Run.Paused == 0 &&
+                (!Model.Tutorial.Active || Model.Tutorial.TrainingPage == 0);
             _combatPointer.enabled = bActive;
             _joystick.enabled = bActive;
             ClientWeaponSnapshot[] Weapons = Model.Gameplay.Weapons;
             bool bHasWeapon = Weapons != null && Model.Gameplay.Action.ActiveSlot < Weapons.Length;
-            _weaponDock.gameObject.SetActive(bActive && bHasWeapon);
+            _weaponDock.gameObject.SetActive(bActive && bHasWeapon && (!Model.Tutorial.Active || Model.Tutorial.ShowWheel));
             if (bHasWeapon)
             {
                 _weaponDockGraphic.Render(Weapons[Model.Gameplay.Action.ActiveSlot]);
@@ -680,7 +683,8 @@ namespace VaticanDefendor.Client.Shell
 
         public void BeginBuildGesture(int PointerId, Vector2 ScreenPoint)
         {
-            if (_model.Screen != ClientShellScreen.Game)
+            if (_model.Screen != ClientShellScreen.Game ||
+                (_model.Tutorial.Active && _model.Tutorial.PaletteKind == 0 && !_model.Tutorial.ShowArtillery))
             {
                 return;
             }
@@ -907,10 +911,12 @@ namespace VaticanDefendor.Client.Shell
                 new Vector2(3, 4), new Vector2(-3, -4));
             RectTransform trebuchetIcon = CombatHudRelief.BuildingIcon(artillery.transform, StructureKind.Artillery);
             CombatUIFactory.Stretch(trebuchetIcon, new Vector2(5, 3), new Vector2(-5, -5));
+            _artilleryButton = artillery;
             GameObject Vitals = new GameObject("BattleVitals", typeof(RectTransform), typeof(ClientCombatHud));
             Vitals.transform.SetParent(_battleArea, false);
             _combatHud = Vitals.GetComponent<ClientCombatHud>();
             _combatHud.Initialize(_battleArea, _font);
+            CreateTutorialPanel();
             _buildStatus = CombatUIFactory.Text(_mapArea, "BuildStatus", "", new Vector2(0.5f, 0), new Vector2(0, BuildingPaletteTop + 2), new Vector2(620, 50), 20, _font);
             _buildStatus.color = SiegeUiTheme.Ink;
             _buildStatus.alignment = TextAlignmentOptions.Center;
@@ -941,6 +947,7 @@ namespace VaticanDefendor.Client.Shell
             _wheel.Initialize(_font);
             Dock.transform.SetAsLastSibling();
             Transform Palette = _mapArea.Find("BuildingPalette");
+            _paletteRoot = Palette.gameObject;
             UnityEngine.UI.ScrollRect Scroll = Palette.GetComponent<UnityEngine.UI.ScrollRect>();
             _palette = Scroll.content;
             BuildingScroll = Scroll;
@@ -1177,8 +1184,17 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
             bool bUpgrade = Actions.bCanUpgrade;
-            bool bForge = Selected.Kind == StructureKind.Forge;
+            bool bForgeWeapon = Selected.Kind == StructureKind.Forge;
+            bool bForgeHealth = bForgeWeapon;
             bool bSell = Selected.Kind != StructureKind.Church;
+            if (_model.Tutorial.Active)
+            {
+                byte Mask = _model.Tutorial.ActionMask;
+                bUpgrade &= (Mask & TutorialMission.ActionUpgrade) != 0;
+                bSell &= (Mask & TutorialMission.ActionSell) != 0;
+                bForgeWeapon &= (Mask & TutorialMission.ActionForgeWeapon) != 0;
+                bForgeHealth &= (Mask & TutorialMission.ActionForgeHealth) != 0;
+            }
             ResourceAmounts Upgrade = Actions.UpgradeCost;
             _structureLabel.text = BuildingName(Selected.Kind);
             if (Selected.bSupportsUpgrades)
@@ -1209,7 +1225,8 @@ namespace VaticanDefendor.Client.Shell
             ForgeHealthCost.SetAmounts(Health);
             ResourceAmounts Resources = _model.Gameplay.Resources;
             bool bLayoutChanged = bChangedStructure || _upgradeButton.gameObject.activeSelf != bUpgrade ||
-                _forgeWeaponButton.gameObject.activeSelf != bForge || _sellButton.gameObject.activeSelf != bSell;
+                _forgeWeaponButton.gameObject.activeSelf != bForgeWeapon || _forgeHealthButton.gameObject.activeSelf != bForgeHealth ||
+                _sellButton.gameObject.activeSelf != bSell;
             _upgradeButton.interactable = Resources.Covers(Upgrade);
             _forgeWeaponButton.interactable = Resources.Covers(Weapon);
             _forgeHealthButton.interactable = Resources.Covers(Health);
@@ -1219,8 +1236,8 @@ namespace VaticanDefendor.Client.Shell
             }
             float Top = 50;
             PositionStructureAction(_upgradeButton, bUpgrade, ref Top);
-            PositionStructureAction(_forgeWeaponButton, bForge, ref Top);
-            PositionStructureAction(_forgeHealthButton, bForge, ref Top);
+            PositionStructureAction(_forgeWeaponButton, bForgeWeapon, ref Top);
+            PositionStructureAction(_forgeHealthButton, bForgeHealth, ref Top);
             PositionStructureAction(_sellButton, bSell, ref Top);
             _structureActions.sizeDelta = new Vector2(_structureActions.sizeDelta.x, Top + 3);
         }
@@ -1502,6 +1519,7 @@ namespace VaticanDefendor.Client.Shell
                     Destroy(Preview);
                 }
             }
+            DestroyTutorialMarker();
             _pointers.Clear();
         }
     }

@@ -105,14 +105,14 @@ namespace VaticanDefendor.Client.Shell
 
             float churchHealth = Fraction(model.Run.ChurchHealth, model.Run.ChurchMaximumHealth);
             _churchMeter.SetLevel(churchHealth, HealthTone(churchHealth));
-            _wave.text = gameplay.WavePhase switch
+            _wave.text = model.Tutorial.Active ? "Обучение" : gameplay.WavePhase switch
             {
                 0 => "До первой волны",
                 3 => "До следующей волны",
                 4 => "Волны пройдены",
                 _ => "Волна идёт"
             };
-            bool showWaveProgress = gameplay.WavePhase == 0 && gameplay.WaveNumber > 0 &&
+            bool showWaveProgress = !model.Tutorial.Active && gameplay.WavePhase == 0 && gameplay.WaveNumber > 0 &&
                 gameplay.InitialWaveDelaySeconds > 0;
             if (_waveMeter.gameObject.activeSelf != showWaveProgress)
             {

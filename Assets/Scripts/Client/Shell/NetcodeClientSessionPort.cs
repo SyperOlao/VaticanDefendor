@@ -19,6 +19,7 @@ using VaticanDefendor.RunEconomy;
 using VaticanDefendor.RunRules;
 using VaticanDefendor.Backend;
 using VaticanDefendor.Gameplay;
+using VaticanDefendor.Tutorial;
 
 namespace VaticanDefendor.Client.Shell
 {
@@ -34,6 +35,7 @@ namespace VaticanDefendor.Client.Shell
         private readonly EntityQuery _structureQuery;
         private readonly EntityQuery _runStatusQuery;
         private readonly EntityQuery _reconnectQuery;
+        private readonly EntityQuery _tutorialQuery;
         private readonly float _comboIdleSeconds;
         private readonly float _initialWaveDelaySeconds;
         private bool _disposed;
@@ -84,6 +86,7 @@ namespace VaticanDefendor.Client.Shell
                 ComponentType.ReadOnly<LocalTransform>());
             _runStatusQuery = entities.CreateEntityQuery(ComponentType.ReadWrite<ClientRunStatus>());
             _reconnectQuery = entities.CreateEntityQuery(ComponentType.ReadOnly<ClientBackendReconnect>());
+            _tutorialQuery = entities.CreateEntityQuery(ComponentType.ReadOnly<ClientTutorialStatus>());
             _backendResult = _runStatusQuery.GetSingleton<ClientRunStatus>().BackendResult != 0;
             _restorationCompleted = _backendResult;
             if (_stateQuery.IsEmptyIgnoreFilter || _driverQuery.IsEmptyIgnoreFilter)
@@ -179,10 +182,20 @@ namespace VaticanDefendor.Client.Shell
                     }
                 }
             }
+            ClientTutorialSnapshot tutorial = default;
+            if (!_tutorialQuery.IsEmptyIgnoreFilter)
+            {
+                ClientTutorialStatus state = _tutorialQuery.GetSingleton<ClientTutorialStatus>();
+                tutorial = new ClientTutorialSnapshot(state.Chapter, state.Step, state.Progress, state.Goal,
+                    state.Completed != 0, state.Failed != 0, state.ShowMarker != 0, state.ShowGather != 0,
+                    state.PaletteKind, state.ShowArtillery != 0, state.ActionMask, state.ShowWheel != 0,
+                    state.TrainingPage, state.AwaitAcknowledge != 0, state.FocusFirstId, state.FocusCount,
+                    new Vector2(state.Marker.x, state.Marker.y));
+            }
             ClientStructureActions Actions = default;
             if (hasHero && heroHealth.Current > 0 && runStatus.Paused == 0 && runStatus.Phase == RunPhase.Active)
             {
-                Actions = ReadStructureActions(new float2(position.x, position.z));
+                Actions = ReadStructureActions(new float2(position.x, position.z), tutorial);
             }
             var construction = new ClientConstructionSnapshot(_offers, _structures,
                 economyView.Wood, constructionState.LastResultOperationId,
@@ -201,19 +214,28 @@ namespace VaticanDefendor.Client.Shell
                 config.ProfileVersion, combat, construction,
                 new ClientRunSnapshot(runStatus.Phase, runStatus.Outcome, runStatus.Revision, runStatus.ConfirmedPermanentReward,
                     runStatus.ChurchHealth, runStatus.ChurchMaximumHealth, runStatus.ChurchPosition, runStatus.Paused,
-                    runStatus.BackendResult, runStatus.SimulationSeconds, runStatus.SimulationTick, !_reconnectQuery.IsEmptyIgnoreFilter));
+                    runStatus.BackendResult, runStatus.SimulationSeconds, runStatus.SimulationTick, !_reconnectQuery.IsEmptyIgnoreFilter), tutorial);
             _lastReadFrame = Time.frameCount;
             return _cachedSnapshot;
         }
 
-        private ClientStructureActions ReadStructureActions(float2 Hero)
+        private ClientStructureActions ReadStructureActions(float2 Hero, ClientTutorialSnapshot Tutorial)
         {
+            if (Tutorial.Active && (Tutorial.ActionMask == 0 || Tutorial.FocusCount == 0))
+            {
+                return default;
+            }
             ConstructionEconomyTuning Tuning = _constructionTuningQuery.GetSingleton<ConstructionEconomyTuning>();
             ClientStructureSnapshot Selected = default;
             float BestDistance = float.PositiveInfinity;
             foreach (ClientStructureSnapshot Structure in _structures)
             {
                 if (Structure.StructureId == 0 || Structure.Health <= 0 || !Structure.bCanInteract)
+                {
+                    continue;
+                }
+                if (Tutorial.Active && (Structure.StructureId < Tutorial.FocusFirstId ||
+                    Structure.StructureId >= Tutorial.FocusFirstId + Tutorial.FocusCount))
                 {
                     continue;
                 }
@@ -601,6 +623,28 @@ namespace VaticanDefendor.Client.Shell
             });
         }
 
+        public void SubmitTutorialAcknowledge(int Chapter, int Step)
+        {
+            if (_disposed || !_world.IsCreated || Chapter < 1 || Chapter > 255 || Step < 0 || Step > 255 ||
+                _stateQuery.GetSingleton<ClientConnectionStatus>().Phase != ClientConnectionPhase.InGame)
+            {
+                return;
+            }
+            EntityManager entities = _world.EntityManager;
+            if (_connectionQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+            Entity connection = _connectionQuery.GetSingletonEntity();
+            if (!entities.HasComponent<NetworkStreamInGame>(connection))
+            {
+                return;
+            }
+            Entity rpc = entities.CreateEntity(typeof(TutorialAcknowledgeRpc), typeof(SendRpcCommandRequest));
+            entities.SetComponentData(rpc, new TutorialAcknowledgeRpc { Chapter = (byte)Chapter, Step = (byte)Step });
+            entities.SetComponentData(rpc, new SendRpcCommandRequest { TargetConnection = connection });
+        }
+
         public void SubmitConstruction(string definitionId, float startX, float startZ,
             float endX, float endZ)
         {
@@ -684,6 +728,7 @@ namespace VaticanDefendor.Client.Shell
                 _structureQuery.Dispose();
                 _runStatusQuery.Dispose();
                 _reconnectQuery.Dispose();
+                _tutorialQuery.Dispose();
             }
         }
     }

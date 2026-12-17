@@ -2,6 +2,14 @@
     request_body {
         max_size 12MB
     }
+    @publicMedia {
+        method GET HEAD
+        path /media/{$VD_SHOP_S3_BUCKET:vatican-shop-media}/shop/items/* /media/{$VD_SHOP_S3_BUCKET:vatican-shop-media}/avatars/*
+    }
+    handle @publicMedia {
+        uri strip_prefix /media
+        reverse_proxy shop_s3:9000
+    }
     @auth path /v1/guests /v1/auth/*
     handle @auth {
         reverse_proxy {$VD_AUTH_UPSTREAM:auth:8080}

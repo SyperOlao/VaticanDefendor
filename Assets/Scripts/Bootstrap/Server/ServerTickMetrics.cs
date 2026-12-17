@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using System;
 using System.Diagnostics;
 using System.Text;
@@ -113,4 +112,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif

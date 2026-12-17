@@ -24,6 +24,12 @@ namespace VaticanDefendor.Combat
         [GhostField] public float Maximum;
     }
 
+    // Server-only: a scripted owner keeps the target alive until it removes this component.
+    public struct CombatHealthFloor : IComponentData
+    {
+        public float Minimum;
+    }
+
 
     [System.Serializable]
     public struct CombatImpactState : IComponentData

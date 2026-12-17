@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using Unity.Entities;
 using Unity.NetCode;
 using VaticanDefendor.RunRules;
@@ -99,4 +98,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif

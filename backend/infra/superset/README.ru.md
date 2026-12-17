@@ -23,6 +23,12 @@ Standalone BI не требует запуска auth/game/wallet/inventory/shop
 
 Адрес: **http://127.0.0.1:28088**. Порт задаёт `VD_SUPERSET_HOST_PORT`. Вход по `VD_SUPERSET_ADMIN_USERNAME` (по умолчанию `admin`), пароль - `VD_SUPERSET_ADMIN_PASSWORD` в локальном `.env`. Скрипт настройки не печатает пароли и сохраняет существующие значения. `VD_SUPERSET_SECRET_KEY` сохраняйте вместе с метаданными: он используется для шифрования подключения в Superset.
 
+## Доступ на Sacura
+
+[Открыть Superset](https://sacura-test.duckdns.org/analytics/) можно с учётной записью Superset. Логин и пароль администратора заданы в `VD_SUPERSET_ADMIN_USERNAME` и `VD_SUPERSET_ADMIN_PASSWORD` файла `/etc/vatican-defendor/backend.env` на Sacura.
+
+Caddy проксирует префикс `/analytics/` в Superset. Начальная страница открывает дашборд забегов. Compose на Sacura передаёт этот же префикс приложению и инициализатору дашбордов, а проверка выкладки обращается к `/analytics/health` по HTTPS.
+
 ## Дашборды
 
 | Адрес после `/superset/dashboard/` | Вопрос страницы | Графиков |

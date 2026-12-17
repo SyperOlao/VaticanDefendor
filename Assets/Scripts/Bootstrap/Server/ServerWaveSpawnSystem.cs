@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -59,13 +58,13 @@ namespace VaticanDefendor.Server
             CombatRunTuning combat = SystemAPI.GetSingleton<CombatRunTuning>();
             EnemyAgentRunTuning agent = SystemAPI.GetSingleton<EnemyAgentRunTuning>();
             NavigationFlowSystem navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
-            WaveScheduleConfig schedule = SystemAPI.GetSingleton<WaveScheduleConfig>();
+            SystemAPI.TryGetSingleton(out WaveScheduleConfig schedule);
             int Spawned = 0;
             for (int index = 0; index < pending.Length; index++)
             {
                 WaveSpawnRequest request = pending[index];
                 float2 position = navigation.NearestWalkable(request.Position);
-                if (navigation.Map != null)
+                if (navigation.Map != null && request.ExactPosition == 0)
                 {
                     DynamicBuffer<WaveSpawnPoint> Points = EntityManager.GetBuffer<WaveSpawnPoint>(wave);
                     if (!TryResolveSpawnPoint(navigation, request, Points, Church, Time.ElapsedSeconds, out position))
@@ -91,6 +90,11 @@ namespace VaticanDefendor.Server
                         Selected = Profile;
                         break;
                     }
+                }
+                if (request.KindOverride != 0)
+                {
+                    Selected = System.Array.Find(Configuration.Enemies, Profile => Profile.Kind == request.KindOverride - 1) ??
+                        throw new System.InvalidOperationException($"Unknown enemy kind {request.KindOverride - 1} in spawn request.");
                 }
                 Health.Maximum = Selected.Health * (1 + (request.WaveNumber - 1) * Configuration.EnemyHealthGrowth) *
                     (1 + schedule.CampaignDifficulty * 0.008f);
@@ -236,4 +240,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif

@@ -41,6 +41,10 @@ namespace VaticanDefendor.Waves
         public float2 Position;
         public float SpeedVariationUnit;
         public int WaveNumber;
+        // Zero keeps the weighted choice; otherwise the enemy kind plus one.
+        public int KindOverride;
+        // Non-zero spawns at Position instead of a river entry.
+        public byte ExactPosition;
     }
 
     [Serializable]

@@ -1,4 +1,3 @@
-#if UNITY_SERVER || UNITY_EDITOR || (UNITY_ANDROID && DEVELOPMENT_BUILD)
 using System;
 using System.Globalization;
 using Unity.Collections;
@@ -22,6 +21,7 @@ using VaticanDefendor.Construction;
 using VaticanDefendor.RunRules;
 using VaticanDefendor.Gameplay;
 using VaticanDefendor.MetaProgression;
+using VaticanDefendor.Tutorial;
 
 namespace VaticanDefendor.Server
 {
@@ -54,7 +54,7 @@ namespace VaticanDefendor.Server
 #else
             if (!launch.DevelopmentIdentity)
             {
-                throw new InvalidOperationException("The Android test server requires a local development identity.");
+                throw new InvalidOperationException("Local sessions require a development identity.");
             }
 #endif
             World world = ClientServerBootstrap.CreateServerWorld(
@@ -227,55 +227,30 @@ namespace VaticanDefendor.Server
                     HeroClearanceMeters = construction.HeroClearanceMeters
                 }, Array.Empty<ConstructionDefinitionRuntime>());
                 SharedGameplayInitialization.Initialize(world, release, true, Configuration);
-                WaveScheduleSnapshot waves = release.WaveSchedule;
-                var waveConfig = new WaveScheduleConfig
+                if (launch.Tutorial && !launch.DevelopmentIdentity)
                 {
-                    InitialDelaySeconds = waves.InitialDelaySeconds,
-                    InitialEnemyCount = waves.InitialEnemyCount,
-                    EnemiesAddedPerWave = waves.EnemiesAddedPerWave,
-                    SpawnIntervalSeconds = waves.SpawnIntervalSeconds,
-                    MaximumSpawnsPerTick = waves.MaximumSpawnsPerTick,
-                    WaveDelaySeconds = waves.WaveDelaySeconds,
-                    MaximumSimultaneousEnemies = waves.MaximumSimultaneousEnemies,
-                    MaximumWaves = waves.MaximumWaves,
-                    SpawnRadiusMeters = waves.SpawnRadiusMeters
-                };
-                if (launch.LoadEnemyCount > 0)
-                {
-                    waveConfig.InitialDelaySeconds = 0f;
-                    waveConfig.InitialEnemyCount = launch.LoadEnemyCount;
-                    waveConfig.EnemiesAddedPerWave = 0;
-                    waveConfig.SpawnIntervalSeconds = 0.001f;
-                    waveConfig.MaximumSpawnsPerTick = 16;
-                    waveConfig.MaximumSimultaneousEnemies = launch.LoadEnemyCount;
-                    waveConfig.MaximumWaves = 1;
-                    Debug.Log($"[LoadStand] Measurement profile {launch.LoadEnemyCount} enemies; normal wave values overridden only for this development process.");
+                    throw new InvalidOperationException("The tutorial runs only in a local session.");
                 }
-                else if (Configuration.ChurchMaximumLevel > 0)
+                TutorialMissionConfiguration tutorial = null;
+                if (launch.Tutorial)
                 {
-                    Entity Goal = entities.CreateEntity();
-                    var churchGoal = new ChurchRunGoal { Level = Configuration.ChurchMaximumLevel };
-                    if (campaignStage > 0)
-                    {
-                        int circle = InfernalCircles.Circle(campaignStage);
-                        int difficulty = math.min(campaignStage - 1, 299);
-                        waveConfig.InitialEnemyCount += difficulty / 5;
-                        waveConfig.SpawnIntervalSeconds /= 1 + difficulty * 0.006f;
-                        waveConfig.WaveDelaySeconds /= 1 + difficulty * 0.005f;
-                        waveConfig.CampaignDifficulty = difficulty;
-                        if (circle == InfernalCircles.CirclesPerCycle)
-                        {
-                            churchGoal.FinalAssault = 1;
-                        }
-                    }
-                    entities.AddComponentData(Goal, churchGoal);
+                    tutorial = TutorialSession.Load(Configuration.Enemies.Length);
+                    TutorialSession.Create(entities, tutorial, Map);
                 }
-                WaveSession.Create(entities, waveConfig);
+                else
+                {
+                    CreateWaves(entities, release.WaveSchedule, launch, Configuration, campaignStage);
+                }
                 Entity protocol = entities.CreateEntity(typeof(GameProtocolVersion));
                 entities.SetComponentData(protocol, new GameProtocolVersion { Version = JoinProtocol.Version });
                 if (launch.DevelopmentIdentity)
                 {
-                    SharedGameplayInitialization.SetWeapons(entities, JsonUtility.FromJson<WeaponInventory>(Resources.Load<TextAsset>("DevelopmentWeapons").text));
+                    WeaponInventory bundledWeapons = JsonUtility.FromJson<WeaponInventory>(Resources.Load<TextAsset>("DevelopmentWeapons").text);
+                    if (tutorial != null)
+                    {
+                        bundledWeapons = TutorialSession.CreateLoadout(bundledWeapons, tutorial);
+                    }
+                    SharedGameplayInitialization.SetWeapons(entities, bundledWeapons);
                     Entity session = entities.CreateEntity(typeof(RunSession), typeof(DevelopmentIdentityGrant));
                     entities.SetComponentData(session, CreateSession(launch.RunId, launch.DevelopmentAccountId,
                         release.ReleaseId, movement, 0, string.Empty));
@@ -360,6 +335,54 @@ namespace VaticanDefendor.Server
             }
         }
 
+        private static void CreateWaves(EntityManager entities, WaveScheduleSnapshot waves, NetworkLaunchArguments launch,
+            GameplayConfiguration Configuration, int campaignStage)
+        {
+            var waveConfig = new WaveScheduleConfig
+            {
+                InitialDelaySeconds = waves.InitialDelaySeconds,
+                InitialEnemyCount = waves.InitialEnemyCount,
+                EnemiesAddedPerWave = waves.EnemiesAddedPerWave,
+                SpawnIntervalSeconds = waves.SpawnIntervalSeconds,
+                MaximumSpawnsPerTick = waves.MaximumSpawnsPerTick,
+                WaveDelaySeconds = waves.WaveDelaySeconds,
+                MaximumSimultaneousEnemies = waves.MaximumSimultaneousEnemies,
+                MaximumWaves = waves.MaximumWaves,
+                SpawnRadiusMeters = waves.SpawnRadiusMeters
+            };
+            if (launch.LoadEnemyCount > 0)
+            {
+                waveConfig.InitialDelaySeconds = 0f;
+                waveConfig.InitialEnemyCount = launch.LoadEnemyCount;
+                waveConfig.EnemiesAddedPerWave = 0;
+                waveConfig.SpawnIntervalSeconds = 0.001f;
+                waveConfig.MaximumSpawnsPerTick = 16;
+                waveConfig.MaximumSimultaneousEnemies = launch.LoadEnemyCount;
+                waveConfig.MaximumWaves = 1;
+                Debug.Log($"[LoadStand] Measurement profile {launch.LoadEnemyCount} enemies; normal wave values overridden only for this development process.");
+            }
+            else if (Configuration.ChurchMaximumLevel > 0)
+            {
+                Entity Goal = entities.CreateEntity();
+                var churchGoal = new ChurchRunGoal { Level = Configuration.ChurchMaximumLevel };
+                if (campaignStage > 0)
+                {
+                    int circle = InfernalCircles.Circle(campaignStage);
+                    int difficulty = math.min(campaignStage - 1, 299);
+                    waveConfig.InitialEnemyCount += difficulty / 5;
+                    waveConfig.SpawnIntervalSeconds /= 1 + difficulty * 0.006f;
+                    waveConfig.WaveDelaySeconds /= 1 + difficulty * 0.005f;
+                    waveConfig.CampaignDifficulty = difficulty;
+                    if (circle == InfernalCircles.CirclesPerCycle)
+                    {
+                        churchGoal.FinalAssault = 1;
+                    }
+                }
+                entities.AddComponentData(Goal, churchGoal);
+            }
+            WaveSession.Create(entities, waveConfig);
+        }
+
         private static RunSession CreateSession(string runId, string accountId, string releaseId,
             HeroMovementSnapshot movement, int profileVersion, string displayName)
         {
@@ -410,4 +433,3 @@ namespace VaticanDefendor.Server
         }
     }
 }
-#endif
