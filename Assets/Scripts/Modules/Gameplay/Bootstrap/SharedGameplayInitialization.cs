@@ -103,6 +103,8 @@ namespace VaticanDefendor.Gameplay
                 ArmamentCost = Configuration.ArmamentCost,
                 ForgeWeaponCost = Configuration.ForgeWeaponCost,
                 ForgeHealthCost = Configuration.ForgeHealthCost,
+                ForgeWeaponSeconds = Configuration.ForgeWeaponSeconds,
+                ForgeWeaponTimeMultiplier = Configuration.ForgeWeaponTimeMultiplier,
                 ArtilleryCost = Configuration.ArtilleryCost,
                 RefundFraction = Configuration.RefundFraction,
                 HealthMultiplier = Configuration.StructureHealthMultiplier,

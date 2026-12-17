@@ -52,6 +52,12 @@ MonoBehaviour:
       LowStaminaRecovery: 40
       HitCameraStrength: 0.12
       SpecialCameraStrength: 0.3
+      EnemyPlayerTargetPriority: 1
+      EnemyChurchTargetPriority: 1
+      EnemyBuildingTargetPriority: 1
+      EnemyTargetDistanceOffset: 2
+      EnemyTargetTokenPenalty: 0.5
+      EnemyTargetSwitchRatio: 1.2
     Enemies:
     - Kind: 0
       Health: 53
@@ -144,6 +150,8 @@ MonoBehaviour:
     StructureHealthMultiplier: 1.6
     StructureDamageMultiplier: 1.3
     WeaponDamageMultiplier: 1.15
+    ForgeWeaponSeconds: 10
+    ForgeWeaponTimeMultiplier: 1.5
     WeaponSpeedMultiplier: 1.05
     HeroHealthIncrease: 25
     MaximumUpgradeLevel: 3

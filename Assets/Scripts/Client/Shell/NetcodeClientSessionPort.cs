@@ -173,7 +173,8 @@ namespace VaticanDefendor.Client.Shell
                     _structures[StructureIndex++] = new ClientStructureSnapshot(structure.StructureId,
                         structure.Kind, place, StructureHealth.Current, StructureHealth.Maximum, structure.HalfExtent,
                         structure.Level, structure.RotationRadians, structure.UpgradeSecondsRemaining, Deposit.Infinite != 0, Deposit.Kind,
-                        StructureActionRules.CanInteract(structure.Kind), StructureActionRules.CanUpgrade(structure.Kind));
+                        StructureActionRules.CanInteract(structure.Kind), StructureActionRules.CanUpgrade(structure.Kind),
+                        structure.UpgradeDurationSeconds);
                     if (structure.Kind == StructureKind.Church)
                     {
                         runStatus.ChurchHealth = StructureHealth.Current;

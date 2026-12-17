@@ -8,6 +8,7 @@ Shader "VaticanDefendor/Skinned Character"
         _PackedMap ("Occlusion Roughness Metallic", 2D) = "white" {}
         _EmissionMap ("Emission", 2D) = "black" {}
         _EmissionColor ("Emission color", Color) = (0,0,0,1)
+        [HideInInspector] _UpgradeColor ("Upgrade glint", Color) = (0,0,0,0)
         _Smoothness ("Smoothness", Range(0,1)) = 0.6
         _Metallic ("Metallic", Range(0,1)) = 0
         _UsePacked ("Use packed map", Float) = 0
@@ -35,6 +36,7 @@ Shader "VaticanDefendor/Skinned Character"
             float _SkinMatrixIndex;
             float _CorpseDissolve;
             float4 _CombatLight;
+            float4 _UpgradeColor;
         CBUFFER_END
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
@@ -46,10 +48,12 @@ Shader "VaticanDefendor/Skinned Character"
                 UNITY_DOTS_INSTANCED_PROP(float, _SkinMatrixIndex)
                 UNITY_DOTS_INSTANCED_PROP(float, _CorpseDissolve)
                 UNITY_DOTS_INSTANCED_PROP(float4, _CombatLight)
+                UNITY_DOTS_INSTANCED_PROP(float4, _UpgradeColor)
             UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
             #define _BaseColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _BaseColor)
             #define _CorpseDissolve UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _CorpseDissolve)
             #define _CombatLight UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _CombatLight)
+            #define _UpgradeColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _UpgradeColor)
             ByteAddressBuffer _SkinMatrices;
             float3x4 LoadBone(uint Index)
             {
@@ -168,6 +172,8 @@ Shader "VaticanDefendor/Skinned Character"
             Surface.emission += lerp(half3(1, 0.18h, 0.04h), half3(1, 0.89h, 0.64h), Combat.z)
                 * Combat.z * (0.095h + Facing * 0.47h + Rim * Rim * 0.25h);
             half4 Color = UniversalFragmentPBR(Lighting,Surface);
+            half Glint = pow(saturate(sin(Input.WorldPosition.y * 8 - _Time.y * 2.7)), 12);
+            Color.rgb += _UpgradeColor.rgb * Rim * Rim * (0.18h + Glint * 0.65h);
             Color.rgb = MixFog(Color.rgb,Input.Fog);
             return Color;
         }

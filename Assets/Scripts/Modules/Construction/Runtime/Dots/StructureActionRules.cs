@@ -26,6 +26,8 @@ namespace VaticanDefendor.Construction
         public ResourceAmounts ArmamentCost;
         public ResourceAmounts ForgeWeaponCost;
         public ResourceAmounts ForgeHealthCost;
+        public float ForgeWeaponSeconds;
+        public float ForgeWeaponTimeMultiplier;
         public ResourceAmounts ArtilleryCost;
         public ResourceAmounts ChurchUpgradeCost;
         public float RefundFraction;
@@ -205,6 +207,7 @@ namespace VaticanDefendor.Construction
                 {
                     Church.UpgradeEndsAtSeconds = Time.ElapsedSeconds + Tuning.ChurchUpgradeSeconds;
                     Structure.UpgradeSecondsRemaining = (int)math.ceil(Tuning.ChurchUpgradeSeconds);
+                    Structure.UpgradeDurationSeconds = Tuning.ChurchUpgradeSeconds;
                     Entities.SetComponentData(Target, Church);
                     Entities.SetComponentData(Target, Structure);
                     return ConstructionOutcome.Built;
@@ -222,11 +225,29 @@ namespace VaticanDefendor.Construction
             }
             HeroActionState Action = Entities.GetComponentData<HeroActionState>(Hero);
             DynamicBuffer<EquippedWeapon> Weapons = Entities.GetBuffer<EquippedWeapon>(Hero);
+            if (Entities.HasComponent<ForgeOrder>(Target))
+            {
+                return ConstructionOutcome.UpgradeInProgress;
+            }
             if (Request.Operation == ConstructionOperation.ForgeWeapon &&
                 Weapons[Action.ActiveSlot].MatchUpgrades >= Tuning.MaximumLevel ||
                 Request.Operation == ConstructionOperation.ForgeHealth && Action.HealthUpgrades >= Tuning.MaximumLevel)
             {
                 return ConstructionOutcome.CapacityReached;
+            }
+            if (Request.Operation == ConstructionOperation.ForgeWeapon)
+            {
+                using EntityQuery Orders = Entities.CreateEntityQuery(typeof(ForgeOrder), typeof(CombatHealth));
+                using NativeArray<Entity> Forges = Orders.ToEntityArray(Allocator.Temp);
+                foreach (Entity Forge in Forges)
+                {
+                    ForgeOrder Order = Entities.GetComponentData<ForgeOrder>(Forge);
+                    if (Order.Hero == Hero && Order.WeaponSlot == Action.ActiveSlot &&
+                        Entities.GetComponentData<CombatHealth>(Forge).Dead == 0)
+                    {
+                        return ConstructionOutcome.UpgradeInProgress;
+                    }
+                }
             }
             if (!RunEconomySession.TrySpend(ref Economy, Cost(Request.Operation, Structure.Kind, Tuning)))
             {
@@ -235,10 +256,16 @@ namespace VaticanDefendor.Construction
             if (Request.Operation == ConstructionOperation.ForgeWeapon)
             {
                 EquippedWeapon Weapon = Weapons[Action.ActiveSlot];
-                Weapon.Damage *= Tuning.WeaponDamageMultiplier;
-                Weapon.Interval /= Tuning.WeaponSpeedMultiplier;
-                Weapon.MatchUpgrades++;
-                Weapons[Action.ActiveSlot] = Weapon;
+                float Duration = Tuning.ForgeWeaponSeconds *
+                    math.pow(Tuning.ForgeWeaponTimeMultiplier, Weapon.MatchUpgrades);
+                Entities.AddComponentData(Target, new ForgeOrder
+                {
+                    Hero = Hero, WeaponSlot = Action.ActiveSlot, UpgradeLevel = Weapon.MatchUpgrades + 1,
+                    EndsAtSeconds = Time.ElapsedSeconds + Duration
+                });
+                Structure.UpgradeSecondsRemaining = (int)math.ceil(Duration);
+                Structure.UpgradeDurationSeconds = Duration;
+                Entities.SetComponentData(Target, Structure);
             }
             else
             {
@@ -324,6 +351,7 @@ namespace VaticanDefendor.Construction
             Health.Current += Health.Maximum - PreviousMaximum;
             Structure.Level += Levels;
             Structure.UpgradeSecondsRemaining = 0;
+            Structure.UpgradeDurationSeconds = 0;
             RunMatchLedger.Find(Entities)?.Record(MatchMetric.Upgraded, Levels, Structure.Kind.ToString().ToLowerInvariant());
             StructureCombatState Combat = Entities.GetComponentData<StructureCombatState>(Target);
             Combat.Damage *= math.pow(Tuning.DamageMultiplier, Levels);

@@ -55,6 +55,7 @@ public partial class CharacterAnimationSystem : SystemBase
         {
             Roots = GetComponentLookup<CharacterVisualRoot>(true), Impacts = GetComponentLookup<CombatImpactState>(true),
             Enemies = GetComponentLookup<EnemyCombatTuning>(true),
+            Actions = GetComponentLookup<HeroActionState>(true),
             Attacks = GetComponentLookup<EnemyCombatAttackState>(true), FlashDuration = Feel.HitFlashDuration,
             bLinear = UnityEngine.QualitySettings.activeColorSpace == UnityEngine.ColorSpace.Linear
         }.ScheduleParallel(Dependency);
@@ -627,16 +628,26 @@ public partial struct CharacterColorJob : IJobEntity
     [ReadOnly] public ComponentLookup<CombatImpactState> Impacts;
     [ReadOnly] public ComponentLookup<EnemyCombatTuning> Enemies;
     [ReadOnly] public ComponentLookup<EnemyCombatAttackState> Attacks;
+    [ReadOnly] public ComponentLookup<HeroActionState> Actions;
     public float FlashDuration;
     public bool bLinear;
 
     private void Execute(ref URPMaterialPropertyBaseColor Color, ref CharacterCorpseDissolve Dissolve, ref CharacterCombatLight Light,
-        in CharacterRenderTransform Binding)
+        ref CharacterUpgradeColor Upgrade, in CharacterRenderTransform Binding)
     {
         CharacterVisualRoot Root = Roots[Binding.Root];
         float4 Tint = Root.Color;
         Dissolve.Value = 0;
         Light.Value = float4.zero;
+        Upgrade.Value = float4.zero;
+        if (Actions.TryGetComponent(Root.Owner, out HeroActionState Action))
+        {
+            Upgrade.Value = CombatRenderColor.UpgradeColor(Action.HealthUpgrades);
+            if (bLinear)
+            {
+                Upgrade.Value = CombatRenderColor.ToLinear(Upgrade.Value);
+            }
+        }
         bool bEnemy = Enemies.HasComponent(Root.Owner);
         if (Attacks.TryGetComponent(Root.Owner, out EnemyCombatAttackState Attack) && Attack.Phase == 1)
         {

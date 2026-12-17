@@ -86,6 +86,8 @@ namespace VaticanDefendor.Client.Shell
         private int _selectedStructure;
         private RectTransform _structureActions;
         private TMP_Text _structureLabel;
+        private UnityEngine.UI.Image _structureProgress;
+        private RectTransform _structureProgressFill;
         private UnityEngine.UI.Button _sellButton;
         private UnityEngine.UI.Button _upgradeButton;
         private UnityEngine.UI.Button _forgeWeaponButton;
@@ -554,10 +556,6 @@ namespace VaticanDefendor.Client.Shell
                     else
                     {
                         Label.text = RomanLevel(Structure.Level);
-                        if (Structure.UpgradeSecondsRemaining > 0)
-                        {
-                            Label.text += "  " + Structure.UpgradeSecondsRemaining + " с";
-                        }
                     }
                 }
             }
@@ -1142,6 +1140,16 @@ namespace VaticanDefendor.Client.Shell
                 new Vector2(0, -6), new Vector2(154, 44), 17, _font);
             _structureLabel.color = SiegeUiTheme.Ink;
             _structureLabel.alignment = TextAlignmentOptions.Center;
+            _structureProgress = SiegeUiTheme.Plate(_structureActions, "UpgradeProgress", SiegeUiTheme.Scrim);
+            _structureProgress.rectTransform.anchorMin = new Vector2(0.5f, 1);
+            _structureProgress.rectTransform.anchorMax = new Vector2(0.5f, 1);
+            _structureProgress.rectTransform.sizeDelta = new Vector2(154, 6);
+            _structureProgress.rectTransform.anchoredPosition = new Vector2(0, -35);
+            _structureProgressFill = SiegeUiTheme.Plate(_structureProgress.transform, "Fill", SiegeUiTheme.Brass).rectTransform;
+            _structureProgressFill.anchorMin = Vector2.zero;
+            _structureProgressFill.anchorMax = Vector2.one;
+            _structureProgressFill.offsetMin = Vector2.zero;
+            _structureProgressFill.offsetMax = Vector2.zero;
             _upgradeButton = MakeStructureAction(ConstructionOperation.Upgrade, "↑", "Улучшить");
             _forgeWeaponButton = MakeStructureAction(ConstructionOperation.ForgeWeapon, "↑", "Оружие");
             _forgeHealthButton = MakeStructureAction(ConstructionOperation.ForgeHealth, "+", "Здоровье");
@@ -1214,9 +1222,14 @@ namespace VaticanDefendor.Client.Shell
                 }
                 _structureLabel.text += "\n" + Actions.WallSectionLength.ToString("0.#") + " м";
             }
-            if (Selected.UpgradeSecondsRemaining > 0)
+            bool bUpgrading = Selected.UpgradeSecondsRemaining > 0 && Selected.UpgradeDurationSeconds > 0;
+            _structureProgress.gameObject.SetActive(bUpgrading);
+            _structureLabel.rectTransform.sizeDelta = new Vector2(154, 44);
+            if (bUpgrading)
             {
-                _structureLabel.text += "\n" + Selected.UpgradeSecondsRemaining + " с";
+                _structureLabel.rectTransform.sizeDelta = new Vector2(154, 22);
+                _structureProgressFill.anchorMax = new Vector2(
+                    Mathf.Clamp01(1 - Selected.UpgradeSecondsRemaining / Selected.UpgradeDurationSeconds), 1);
             }
             ResourceAmounts Weapon = Actions.ForgeWeaponCost;
             ResourceAmounts Health = Actions.ForgeHealthCost;
@@ -1228,8 +1241,8 @@ namespace VaticanDefendor.Client.Shell
                 _forgeWeaponButton.gameObject.activeSelf != bForgeWeapon || _forgeHealthButton.gameObject.activeSelf != bForgeHealth ||
                 _sellButton.gameObject.activeSelf != bSell;
             _upgradeButton.interactable = Resources.Covers(Upgrade);
-            _forgeWeaponButton.interactable = Resources.Covers(Weapon);
-            _forgeHealthButton.interactable = Resources.Covers(Health);
+            _forgeWeaponButton.interactable = Selected.UpgradeSecondsRemaining == 0 && Resources.Covers(Weapon);
+            _forgeHealthButton.interactable = Selected.UpgradeSecondsRemaining == 0 && Resources.Covers(Health);
             if (!bLayoutChanged)
             {
                 return;

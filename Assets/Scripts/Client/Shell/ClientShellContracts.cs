@@ -104,6 +104,7 @@ namespace VaticanDefendor.Client.Shell
         public readonly float RotationRadians;
         public readonly int Level;
         public readonly int UpgradeSecondsRemaining;
+        public readonly float UpgradeDurationSeconds;
         public readonly bool InfiniteResource;
         public readonly ResourceKind DepositKind;
         public readonly bool bCanInteract;
@@ -112,7 +113,7 @@ namespace VaticanDefendor.Client.Shell
         public ClientStructureSnapshot(int StructureId, StructureKind Kind, Vector3 Position,
             float Health, float MaximumHealth, float HalfExtent, int Level, float RotationRadians,
             int UpgradeSecondsRemaining, bool InfiniteResource, ResourceKind DepositKind,
-            bool bCanInteract, bool bSupportsUpgrades)
+            bool bCanInteract, bool bSupportsUpgrades, float UpgradeDurationSeconds)
         {
             this.StructureId = StructureId;
             this.Kind = Kind;
@@ -123,6 +124,7 @@ namespace VaticanDefendor.Client.Shell
             this.RotationRadians = RotationRadians;
             this.Level = Level;
             this.UpgradeSecondsRemaining = UpgradeSecondsRemaining;
+            this.UpgradeDurationSeconds = UpgradeDurationSeconds;
             this.InfiniteResource = InfiniteResource;
             this.DepositKind = DepositKind;
             this.bCanInteract = bCanInteract;

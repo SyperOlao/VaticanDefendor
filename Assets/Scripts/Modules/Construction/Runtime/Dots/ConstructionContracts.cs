@@ -127,6 +127,14 @@ namespace VaticanDefendor.Construction
         public float AttackInterval;
     }
 
+    public struct ForgeOrder : IComponentData
+    {
+        public Entity Hero;
+        public int WeaponSlot;
+        public int UpgradeLevel;
+        public double EndsAtSeconds;
+    }
+
     public struct StructureInstance : IComponentData
     {
         [GhostField] public int StructureId;
@@ -134,6 +142,7 @@ namespace VaticanDefendor.Construction
         [GhostField] public float HalfExtent;
         [GhostField] public int Level;
         [GhostField] public int UpgradeSecondsRemaining;
+        [GhostField] public float UpgradeDurationSeconds;
         [GhostField] public int PaidWood;
         [GhostField] public int PaidStone;
         [GhostField] public int PaidIron;

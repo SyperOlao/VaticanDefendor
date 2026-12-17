@@ -196,6 +196,12 @@ public struct CharacterCombatLight : IComponentData
     public float4 Value;
 }
 
+[MaterialProperty("_UpgradeColor")]
+public struct CharacterUpgradeColor : IComponentData
+{
+    public float4 Value;
+}
+
 [System.Serializable]
 public sealed class CharacterAnimationFile
 {

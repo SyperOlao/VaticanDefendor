@@ -15,7 +15,7 @@ namespace VaticanDefendor.Agents
     {
         public Entity Entity;
         public float2 Position;
-        public bool Hero;
+        public float Priority;
     }
 
     public struct EnemyAgentTuning : IComponentData
@@ -42,11 +42,14 @@ namespace VaticanDefendor.Agents
     public partial class EnemyDecisionSystem : SystemBase
     {
         private EntityQuery _simulatedEnemies;
+        private EntityQuery _feel;
+        private readonly CombatFeelConfiguration _defaultFeel = new();
 
         protected override void OnCreate()
         {
             RequireForUpdate<NavigationGoalRequest>();
             _simulatedEnemies = GetEntityQuery(typeof(EnemyAgentTag), typeof(Simulate));
+            _feel = GetEntityQuery(typeof(CombatFeelSettings));
         }
 
         protected override void OnUpdate()
@@ -68,6 +71,11 @@ namespace VaticanDefendor.Agents
             SystemAPI.SetSingleton(new NavigationGoalRequest { Active = (byte)(Church != Entity.Null ? 1 : 0), Target = Church, Position = ChurchPosition });
             // IsEmpty respects Simulate enable bits; RequireForUpdate would ignore them.
             if (World.IsClient() && _simulatedEnemies.IsEmpty) return;
+            CombatFeelConfiguration Feel = _defaultFeel;
+            if (!_feel.IsEmptyIgnoreFilter)
+            {
+                Feel = EntityManager.GetComponentObject<CombatFeelSettings>(_feel.GetSingletonEntity()).Configuration;
+            }
             using var Candidates = new Unity.Collections.NativeList<EnemyTargetCandidate>(Unity.Collections.Allocator.Temp);
             foreach (var (Health, Transform, Candidate) in SystemAPI.Query<RefRO<CombatHealth>, RefRO<LocalTransform>>()
                 .WithNone<CombatTargetTag>().WithEntityAccess())
@@ -83,49 +91,107 @@ namespace VaticanDefendor.Agents
                 {
                     continue;
                 }
-                Candidates.Add(new EnemyTargetCandidate { Entity = Candidate, Position = Transform.ValueRO.Position.xz, Hero = bHero });
+                float Priority = Feel.EnemyBuildingTargetPriority;
+                if (bHero)
+                {
+                    Priority = Feel.EnemyPlayerTargetPriority;
+                }
+                else if (Candidate == Church)
+                {
+                    Priority = Feel.EnemyChurchTargetPriority;
+                }
+                Candidates.Add(new EnemyTargetCandidate { Entity = Candidate, Position = Transform.ValueRO.Position.xz, Priority = Priority });
             }
             ComponentLookup<CombatImpactState> Impacts = SystemAPI.GetComponentLookup<CombatImpactState>(true);
-            foreach (var (Health, Transform, Goal, Tuning, Enemy) in
-                SystemAPI.Query<RefRO<CombatHealth>, RefRO<LocalTransform>, RefRW<NavigationGoal>, RefRO<EnemyCombatTuning>>()
-                    .WithAll<EnemyAgentTag, Simulate>().WithEntityAccess())
+            ComponentLookup<EnemyCombatAttackState> Attacks = SystemAPI.GetComponentLookup<EnemyCombatAttackState>(true);
+            var Tokens = new NativeHashMap<Entity, int>(Candidates.Length + 1, Allocator.Temp);
+            try
             {
-                if (Impacts.TryGetComponent(Enemy, out CombatImpactState Impact) && Impact.SkeletalFlight != 0)
-                {
-                    Goal.ValueRW.Active = 0;
-                    continue;
-                }
-                Entity Target = Church;
-                float2 Position = Transform.ValueRO.Position.xz;
-                float2 TargetPosition = ChurchPosition;
-                float Best = math.distance(Position, ChurchPosition);
-                if (Church == Entity.Null)
-                {
-                    Best = float.MaxValue;
-                }
                 foreach (EnemyTargetCandidate Candidate in Candidates)
                 {
-                    if (!Candidate.Hero && Church != Entity.Null)
+                    Tokens.Add(Candidate.Entity, 0);
+                }
+                foreach (var (Health, Goal, Enemy) in SystemAPI.Query<RefRO<CombatHealth>, RefRO<NavigationGoal>>()
+                    .WithAll<EnemyAgentTag>().WithEntityAccess())
+                {
+                    if (Health.ValueRO.Dead == 0 &&
+                        (!Impacts.TryGetComponent(Enemy, out CombatImpactState Impact) || Impact.SkeletalFlight == 0) &&
+                        Tokens.TryGetValue(Goal.ValueRO.Target, out int Count))
                     {
-                        continue;
-                    }
-                    float Distance = math.distance(Position, Candidate.Position);
-                    if (Candidate.Hero && Distance > 6)
-                    {
-                        continue;
-                    }
-                    if (Distance < Best)
-                    {
-                        Best = Distance;
-                        Target = Candidate.Entity;
-                        TargetPosition = Candidate.Position;
+                        Tokens[Goal.ValueRO.Target] = Count + 1;
                     }
                 }
-                bool bActive = Target != Entity.Null && Health.ValueRO.Dead == 0;
-                Goal.ValueRW.Target = Target;
-                Goal.ValueRW.Active = (byte)(bActive ? 1 : 0);
-                Goal.ValueRW.Position = TargetPosition;
-                Goal.ValueRW.StoppingDistanceMeters = Tuning.ValueRO.AttackRadiusMeters + 0.45f;
+                foreach (var (Health, Transform, Goal, Tuning, Enemy) in
+                    SystemAPI.Query<RefRO<CombatHealth>, RefRO<LocalTransform>, RefRW<NavigationGoal>, RefRO<EnemyCombatTuning>>()
+                        .WithAll<EnemyAgentTag, Simulate>().WithEntityAccess())
+                {
+                    if (Health.ValueRO.Dead != 0 ||
+                        Impacts.TryGetComponent(Enemy, out CombatImpactState Impact) && Impact.SkeletalFlight != 0)
+                    {
+                        Goal.ValueRW.Active = 0;
+                        Goal.ValueRW.Target = Entity.Null;
+                        continue;
+                    }
+                    Entity PreviousTarget = Goal.ValueRO.Target;
+                    if (Tokens.TryGetValue(PreviousTarget, out int PreviousCount))
+                    {
+                        Tokens[PreviousTarget] = PreviousCount - 1;
+                    }
+                    Entity Target = Entity.Null;
+                    float2 Position = Transform.ValueRO.Position.xz;
+                    float2 TargetPosition = Position;
+                    float Best = 0;
+                    float PreviousScore = 0;
+                    float2 PreviousPosition = Position;
+                    Entity CommittedTarget = Entity.Null;
+                    if (Attacks.TryGetComponent(Enemy, out EnemyCombatAttackState Attack) &&
+                        (Attack.Phase == 1 || Attack.Phase == 3))
+                    {
+                        CommittedTarget = Attack.Target;
+                    }
+                    foreach (EnemyTargetCandidate Candidate in Candidates)
+                    {
+                        if (Candidate.Entity == CommittedTarget)
+                        {
+                            Target = Candidate.Entity;
+                            TargetPosition = Candidate.Position;
+                            PreviousScore = 0;
+                            break;
+                        }
+                        float Distance = math.distance(Position, Candidate.Position);
+                        float Score = Candidate.Priority / ((Feel.EnemyTargetDistanceOffset + Distance) *
+                            (1 + Feel.EnemyTargetTokenPenalty * Tokens[Candidate.Entity]));
+                        if (Candidate.Entity == PreviousTarget)
+                        {
+                            PreviousScore = Score;
+                            PreviousPosition = Candidate.Position;
+                        }
+                        if (Score > Best)
+                        {
+                            Best = Score;
+                            Target = Candidate.Entity;
+                            TargetPosition = Candidate.Position;
+                        }
+                    }
+                    if (PreviousScore > 0 && Best <= PreviousScore * Feel.EnemyTargetSwitchRatio)
+                    {
+                        Target = PreviousTarget;
+                        TargetPosition = PreviousPosition;
+                    }
+                    if (Target != Entity.Null)
+                    {
+                        Tokens[Target] = Tokens[Target] + 1;
+                    }
+                    bool bActive = Target != Entity.Null && Health.ValueRO.Dead == 0;
+                    Goal.ValueRW.Target = Target;
+                    Goal.ValueRW.Active = (byte)(bActive ? 1 : 0);
+                    Goal.ValueRW.Position = TargetPosition;
+                    Goal.ValueRW.StoppingDistanceMeters = Tuning.ValueRO.AttackRadiusMeters + 0.45f;
+                }
+            }
+            finally
+            {
+                Tokens.Dispose();
             }
         }
     }

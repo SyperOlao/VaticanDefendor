@@ -136,6 +136,64 @@ namespace VaticanDefendor.Construction
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     [UpdateAfter(typeof(PredictedSimulationSystemGroup))]
+    public partial class ForgeOrderSystem : SystemBase
+    {
+        private EntityQuery _orders;
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<ConstructionEconomyTuning>();
+            RequireForUpdate<RunSimulationTime>();
+            _orders = GetEntityQuery(typeof(ForgeOrder), typeof(StructureInstance), typeof(CombatHealth));
+        }
+
+        protected override void OnUpdate()
+        {
+            RunActivityState Activity = SystemAPI.GetSingleton<RunActivityState>();
+            if (Activity.Paused != 0 || Activity.Terminal != 0)
+            {
+                return;
+            }
+            double Elapsed = SystemAPI.GetSingleton<RunSimulationTime>().ElapsedSeconds;
+            ConstructionEconomyTuning Tuning = SystemAPI.GetSingleton<ConstructionEconomyTuning>();
+            using NativeArray<Entity> Forges = _orders.ToEntityArray(Allocator.Temp);
+            foreach (Entity Forge in Forges)
+            {
+                ForgeOrder Order = EntityManager.GetComponentData<ForgeOrder>(Forge);
+                StructureInstance Structure = EntityManager.GetComponentData<StructureInstance>(Forge);
+                bool bCancelled = EntityManager.GetComponentData<CombatHealth>(Forge).Dead != 0 ||
+                    !EntityManager.HasBuffer<EquippedWeapon>(Order.Hero);
+                if (!bCancelled && Order.EndsAtSeconds > Elapsed)
+                {
+                    Structure.UpgradeDurationSeconds = Tuning.ForgeWeaponSeconds *
+                        math.pow(Tuning.ForgeWeaponTimeMultiplier, Order.UpgradeLevel - 1);
+                    Structure.UpgradeSecondsRemaining = (int)math.ceil(Order.EndsAtSeconds - Elapsed);
+                    EntityManager.SetComponentData(Forge, Structure);
+                    continue;
+                }
+                if (!bCancelled)
+                {
+                    DynamicBuffer<EquippedWeapon> Weapons = EntityManager.GetBuffer<EquippedWeapon>(Order.Hero);
+                    EquippedWeapon Weapon = Weapons[Order.WeaponSlot];
+                    if (Weapon.MatchUpgrades < Order.UpgradeLevel)
+                    {
+                        Weapon.Damage *= Tuning.WeaponDamageMultiplier;
+                        Weapon.Interval /= Tuning.WeaponSpeedMultiplier;
+                        Weapon.MatchUpgrades = Order.UpgradeLevel;
+                        Weapons[Order.WeaponSlot] = Weapon;
+                    }
+                }
+                Structure.UpgradeSecondsRemaining = 0;
+                Structure.UpgradeDurationSeconds = 0;
+                EntityManager.SetComponentData(Forge, Structure);
+                EntityManager.RemoveComponent<ForgeOrder>(Forge);
+            }
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateAfter(typeof(PredictedSimulationSystemGroup))]
     public partial class ChurchUpgradeSystem : SystemBase
     {
         protected override void OnCreate()
@@ -160,6 +218,7 @@ namespace VaticanDefendor.Construction
                 {
                     continue;
                 }
+                Structure.ValueRW.UpgradeDurationSeconds = Tuning.ChurchUpgradeSeconds;
                 int Remaining = (int)math.ceil(Church.ValueRO.UpgradeEndsAtSeconds - Elapsed);
                 if (Remaining <= 0)
                 {

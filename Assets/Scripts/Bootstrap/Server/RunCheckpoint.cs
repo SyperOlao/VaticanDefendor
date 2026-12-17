@@ -80,6 +80,9 @@ namespace VaticanDefendor.Server
         public ResourceNode Node;
         public StructureCombatState Combat;
         public ProductionSource Production;
+        public int ForgeWeaponSlot = -1;
+        public int ForgeUpgradeLevel;
+        public double ForgeEndsAtSeconds;
     }
 
     [Serializable]
@@ -109,7 +112,7 @@ namespace VaticanDefendor.Server
         public ResourcePickup[] ResourcePickups;
         public IronChest[] IronChests;
         public uint NextPickupIdentifier = 1;
-        public int schemaVersion = 6;
+        public int schemaVersion = 7;
         public long checkpointSequence;
         public byte connectionHadDisconnected;
         public byte connectionExpired;
@@ -171,7 +174,7 @@ namespace VaticanDefendor.Server
 
         public void Validate(string expectedRun, string expectedAccount, string expectedRelease)
         {
-            if ((schemaVersion != 4 && schemaVersion != 5 && schemaVersion != 6) || schemaVersion >= 5 && matchStatistics == null || runId != expectedRun || accountId != expectedAccount ||
+            if ((schemaVersion != 4 && schemaVersion != 5 && schemaVersion != 6 && schemaVersion != 7) || schemaVersion >= 5 && matchStatistics == null || runId != expectedRun || accountId != expectedAccount ||
                 contentReleaseId != expectedRelease || simulationTick < 0 ||
                 !double.IsFinite(simulationSeconds) || simulationSeconds < 0 ||
                 !ulong.TryParse(randomState, NumberStyles.None, CultureInfo.InvariantCulture,
@@ -244,6 +247,13 @@ namespace VaticanDefendor.Server
             var structureIds = new HashSet<int>();
             foreach (CheckpointStructure structure in structures)
             {
+                if (structure != null && (!double.IsFinite(structure.ForgeEndsAtSeconds) || structure.ForgeEndsAtSeconds < 0 ||
+                    structure.ForgeEndsAtSeconds > 0 && (structure.kind != (byte)StructureKind.Forge || hero == null ||
+                    structure.ForgeWeaponSlot < 0 || structure.ForgeWeaponSlot >= hero.WeaponUpgrades.Length ||
+                    structure.ForgeUpgradeLevel != hero.WeaponUpgrades[structure.ForgeWeaponSlot] + 1)))
+                {
+                    throw new InvalidOperationException("Checkpoint forge order is invalid.");
+                }
                 bool bHasUncappedReserve = structure != null && structure.Node.Capacity == 0 &&
                     (structure.kind == (byte)StructureKind.Tree || structure.kind == (byte)StructureKind.Rock);
                 if (structure == null || structure.stableId < 1 ||
@@ -383,6 +393,11 @@ namespace VaticanDefendor.Server
                         continue;
                     }
                     ProductionSource source = entities.GetComponentData<ProductionSource>(entity);
+                    ForgeOrder Order = default;
+                    if (entities.HasComponent<ForgeOrder>(entity))
+                    {
+                        Order = entities.GetComponentData<ForgeOrder>(entity);
+                    }
                     float3 Position = entities.GetComponentData<LocalTransform>(entity).Position;
                     structures.Add(new CheckpointStructure
                     {
@@ -396,6 +411,9 @@ namespace VaticanDefendor.Server
                         Node = entities.GetComponentData<ResourceNode>(entity),
                         Combat = entities.GetComponentData<StructureCombatState>(entity),
                         Production = source,
+                        ForgeWeaponSlot = Order.WeaponSlot,
+                        ForgeUpgradeLevel = Order.UpgradeLevel,
+                        ForgeEndsAtSeconds = Order.EndsAtSeconds,
                         cellX = instance.PlacementHorizontal, cellZ = instance.PlacementVertical
                     });
                 }

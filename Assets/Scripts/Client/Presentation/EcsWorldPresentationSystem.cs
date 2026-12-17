@@ -744,6 +744,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 }
                 EntityManager.AddComponent<CharacterCorpseDissolve>(Child.Value);
                 EntityManager.AddComponent<CharacterCombatLight>(Child.Value);
+                EntityManager.AddComponent<CharacterUpgradeColor>(Child.Value);
             }
         }
         EntityManager.GetBuffer<WorldVisualChild>(Owner).Add(new WorldVisualChild { Value = Root });
@@ -788,6 +789,10 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 Tint = CombatRenderColor.ToLinear(Tint);
             }
             EntityManager.AddComponentData(Child, new URPMaterialPropertyBaseColor { Value = Tint });
+            if (Part.WeaponIndex >= 0)
+            {
+                EntityManager.AddComponent<URPMaterialPropertyEmissionColor>(Child);
+            }
             EntityManager.SetComponentData(Child, new LocalToWorld { Value = math.mul((float4x4)Matrix, (float4x4)Part.Matrix) });
             if (Owner != Entity.Null)
             {
@@ -830,6 +835,12 @@ public partial class WorldVisualPartSystem : SystemBase
             Nodes = GetComponentLookup<ResourceNode>(true),
             EnemyAttacks = GetComponentLookup<EnemyCombatAttackState>(true),
             EnemyTuning = GetComponentLookup<EnemyCombatTuning>(true),
+            bLinear = QualitySettings.activeColorSpace == ColorSpace.Linear
+        }.ScheduleParallel(Dependency);
+        Dependency = new WeaponUpgradeColorJob
+        {
+            Weapons = GetBufferLookup<EquippedWeapon>(true),
+            Pulse = 0.7f + 0.3f * math.sin((float)SystemAPI.Time.ElapsedTime * 2.7f),
             bLinear = QualitySettings.activeColorSpace == ColorSpace.Linear
         }.ScheduleParallel(Dependency);
         World.GetExistingSystemManaged<EcsWorldPresentationSystem>().DrawBattleEffects(Dependency);
@@ -1053,6 +1064,36 @@ public partial struct WorldVisualAnimationJob : IJobEntity
         }
         quaternion Alignment = math.mul(quaternion.LookRotationSafe(Direction, math.up()), quaternion.RotateZ(math.lerp(-0.88f, -0.22f, Aim)));
         return float4x4.TRS(Wrist, Alignment, new float3(1));
+    }
+}
+[BurstCompile]
+public partial struct WeaponUpgradeColorJob : IJobEntity
+{
+    [ReadOnly] public BufferLookup<EquippedWeapon> Weapons;
+    public float Pulse;
+    public bool bLinear;
+
+    private void Execute(ref URPMaterialPropertyEmissionColor Emission, in WorldVisualPart Part)
+    {
+        Emission.Value = float4.zero;
+        if (!Weapons.HasBuffer(Part.Owner))
+        {
+            return;
+        }
+        foreach (EquippedWeapon Weapon in Weapons[Part.Owner])
+        {
+            if (Weapon.ModelIndex != Part.WeaponIndex)
+            {
+                continue;
+            }
+            float4 Tint = CombatRenderColor.UpgradeColor(Weapon.MatchUpgrades);
+            if (bLinear)
+            {
+                Tint = CombatRenderColor.ToLinear(Tint);
+            }
+            Emission.Value = Tint * Pulse;
+            break;
+        }
     }
 }
 #endif

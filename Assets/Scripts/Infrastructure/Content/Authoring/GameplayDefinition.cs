@@ -18,6 +18,8 @@ namespace VaticanDefendor.Content
         public ResourceAmounts ArmamentCost;
         public ResourceAmounts ForgeWeaponCost;
         public ResourceAmounts ForgeHealthCost;
+        public float ForgeWeaponSeconds = 10;
+        public float ForgeWeaponTimeMultiplier = 1.5f;
         public ResourceAmounts ArtilleryCost;
         public float StructureHealthMultiplier;
         public float StructureDamageMultiplier;
@@ -79,6 +81,11 @@ namespace VaticanDefendor.Content
                 throw new InvalidOperationException("Combat feel configuration is required.");
             }
             Combat.Validate();
+            if (!float.IsFinite(ForgeWeaponSeconds) || ForgeWeaponSeconds <= 0 ||
+                !float.IsFinite(ForgeWeaponTimeMultiplier) || ForgeWeaponTimeMultiplier < 1)
+            {
+                throw new InvalidOperationException("Forge duration must be positive and its level multiplier must be at least one.");
+            }
             if (Enemies == null || Enemies.Length != 4)
             {
                 throw new InvalidOperationException("Four enemy combat profiles are required.");

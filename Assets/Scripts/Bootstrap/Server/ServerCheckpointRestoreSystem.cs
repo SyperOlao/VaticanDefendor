@@ -345,6 +345,19 @@ namespace VaticanDefendor.Server
                     PaidIron = checked((int)Saved.Paid.Iron), PlacementHorizontal = Saved.cellX, PlacementVertical = Saved.cellZ
                 });
                 EntityManager.SetComponentData(Structure, Saved.Health);
+                if (Saved.ForgeEndsAtSeconds > 0)
+                {
+                    using EntityQuery Heroes = EntityManager.CreateEntityQuery(typeof(HeroActionState));
+                    EntityManager.AddComponentData(Structure, new ForgeOrder
+                    {
+                        Hero = Heroes.GetSingletonEntity(), WeaponSlot = Saved.ForgeWeaponSlot,
+                        UpgradeLevel = Saved.ForgeUpgradeLevel, EndsAtSeconds = Saved.ForgeEndsAtSeconds
+                    });
+                    StructureInstance Instance = EntityManager.GetComponentData<StructureInstance>(Structure);
+                    Instance.UpgradeSecondsRemaining = math.max(1,
+                        (int)math.ceil(Saved.ForgeEndsAtSeconds - data.simulationSeconds));
+                    EntityManager.SetComponentData(Structure, Instance);
+                }
                 if (Node.Kind == ResourceKind.None && Kind == StructureKind.Tree)
                 {
                     Node = new ResourceNode { Kind = ResourceKind.Wood, Remaining = Map.TreeWoodYield };

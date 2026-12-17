@@ -37,9 +37,28 @@ namespace VaticanDefendor
         public float LowStaminaRecovery = 40;
         public float HitCameraStrength = 0.12f;
         public float SpecialCameraStrength = 0.3f;
+        public float EnemyPlayerTargetPriority = 1;
+        public float EnemyChurchTargetPriority = 1;
+        public float EnemyBuildingTargetPriority = 1;
+        public float EnemyTargetDistanceOffset = 2;
+        public float EnemyTargetTokenPenalty = 0.5f;
+        public float EnemyTargetSwitchRatio = 1.2f;
 
         public void Validate()
         {
+            foreach (float Value in new[] { EnemyPlayerTargetPriority, EnemyChurchTargetPriority,
+                EnemyBuildingTargetPriority, EnemyTargetDistanceOffset })
+            {
+                if (!float.IsFinite(Value) || Value <= 0)
+                {
+                    throw new ArgumentException("Enemy target priorities and distance offset must be finite and positive.");
+                }
+            }
+            if (!float.IsFinite(EnemyTargetTokenPenalty) || EnemyTargetTokenPenalty < 0 ||
+                !float.IsFinite(EnemyTargetSwitchRatio) || EnemyTargetSwitchRatio < 1)
+            {
+                throw new ArgumentException("Invalid enemy target token penalty or switch ratio.");
+            }
             if (!float.IsFinite(HeroDamageMultiplier) || HeroDamageMultiplier <= 0)
             {
                 throw new ArgumentException("Hero damage multiplier must be finite and positive.");
