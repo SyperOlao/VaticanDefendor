@@ -222,15 +222,11 @@ namespace VaticanDefendor.Client.Shell
                 _tutorialPaletteKind = Kind;
                 _palette.anchoredPosition = Vector2.zero;
                 UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(_palette);
-                CancelBuildGesture();
-                _selectedKind = 0;
-                RefreshBuildingSelection();
+                CancelConstruction();
             }
             if (Kind == 0)
             {
-                CancelBuildGesture();
-                _selectedKind = 0;
-                RefreshBuildingSelection();
+                CancelConstruction();
             }
             PreviousBuildings.gameObject.SetActive(false);
             NextBuildings.gameObject.SetActive(false);

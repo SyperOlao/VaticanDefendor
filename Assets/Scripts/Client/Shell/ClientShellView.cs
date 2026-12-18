@@ -85,6 +85,8 @@ namespace VaticanDefendor.Client.Shell
         private int _height;
         private Rect _safeArea;
         private float _mapFraction = -1;
+        private ClientControlMode _controlMode;
+        private RectTransform _stockBar;
         private bool _bound;
         private int _selectedStructure;
         private RectTransform _structureActions;
@@ -120,6 +122,7 @@ namespace VaticanDefendor.Client.Shell
         public float ChargeSeconds => _model.Gameplay.ChargeSeconds;
         public float CenterRadius => _presentation.CenterRadius * GetComponent<Canvas>().scaleFactor;
         public bool CanStartCombatGesture => !_wheel.gameObject.activeSelf;
+        public bool UsesTacticalMap => _controlMode == ClientControlMode.MapSwipe;
         public ClientGameplaySnapshot Gameplay => _model.Gameplay;
 
         public void Initialize(IClientSessionPort Port, IClientWorldPresentation WorldPresentation)
@@ -151,9 +154,17 @@ namespace VaticanDefendor.Client.Shell
 
         public void Render(ClientShellViewModel Model)
         {
+            bool bControlModeChanged = _controlMode != ClientControlSettings.Mode;
+            if (bControlModeChanged)
+            {
+                CancelConstruction();
+                _controlMode = ClientControlSettings.Mode;
+            }
             if (_model.RunId != Model.RunId)
             {
                 ClearEdgeIndicators();
+                CancelConstruction();
+                _cameraZoom = 1;
             }
             _model = Model;
             bool bFinished = Model.Run.Phase != VaticanDefendor.RunRules.RunPhase.Active && Model.Run.Revision > 0;
@@ -212,6 +223,7 @@ namespace VaticanDefendor.Client.Shell
             if (!bActive)
             {
                 CancelBuildGesture();
+                CloseConstructionMenu();
                 ClearEdgeIndicators();
             }
             ClientWeaponSnapshot[] Weapons = Model.Gameplay.Weapons;
@@ -228,9 +240,17 @@ namespace VaticanDefendor.Client.Shell
                 _lastConstructionOperation = Model.Construction.LastOperationId;
                 BuildCost.gameObject.SetActive(false);
                 _buildStatus.text = ConstructionMessage(Model.Construction.LastOutcome);
+                if (_wallOperation == _lastConstructionOperation)
+                {
+                    _wallOperation = 0;
+                    if (Model.Construction.LastOutcome == ConstructionOutcome.Built)
+                    {
+                        CancelConstruction();
+                    }
+                }
             }
             RenderStructureActions();
-            if (showBattle || Mathf.Abs(_mapFraction - Model.MapFraction) > 0.001f ||
+            if (showBattle || bControlModeChanged || Mathf.Abs(_mapFraction - Model.MapFraction) > 0.001f ||
                 _width != Screen.width || _height != Screen.height || _safeArea != Screen.safeArea)
             {
                 _mapFraction = Model.MapFraction;
@@ -313,7 +333,14 @@ namespace VaticanDefendor.Client.Shell
             }
             if (Keyboard != null && Keyboard.escapeKey.wasPressedThisFrame && _model.Screen == ClientShellScreen.Game)
             {
-                MenuRequested?.Invoke();
+                if (!UsesTacticalMap && (_paletteRoot.activeSelf || _placingWall))
+                {
+                    CancelConstruction();
+                }
+                else
+                {
+                    MenuRequested?.Invoke();
+                }
             }
             bool bShowGatheringHint = _combatPointer.enabled && _model.Gameplay.bNearGatheringSource && Direction != Vector2.zero;
             _gatheringHint.gameObject.SetActive(bShowGatheringHint);
@@ -338,7 +365,7 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
             Camera Battle = _battleSurface.OutputCamera;
-            Battle.transform.position = _model.HeroPosition + _presentation.BattleCameraOffset;
+            Battle.transform.position = _model.HeroPosition + _presentation.BattleCameraOffset * _cameraZoom;
             Battle.transform.LookAt(_model.HeroPosition);
             if (ClientCombatDisplaySettings.CameraShake && _model.Run.Paused == 0 &&
                 _model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active)
@@ -379,12 +406,26 @@ namespace VaticanDefendor.Client.Shell
             {
                 RevealRadius = 0;
             }
-            _mapExploration.Render(Map, _model.RunId, Surface?.WidthMeters ?? _presentation.MapSize * 2,
-                _model.HeroPosition, RevealRadius);
-            UpdateTacticalMarkers(Map);
+            if (UsesTacticalMap)
+            {
+                _mapExploration.Render(Map, _model.RunId, Surface?.WidthMeters ?? _presentation.MapSize * 2,
+                    _model.HeroPosition, RevealRadius);
+                UpdateTacticalMarkers(Map);
+            }
             UpdateDamageNumbers(Battle);
             UpdateInfiniteResourceLabels(Battle);
             UpdateEdgeIndicators(Battle);
+            if (!UsesTacticalMap && _paletteRoot.activeSelf)
+            {
+                Vector3 Viewport = Battle.WorldToViewportPoint(_constructionPoint);
+                _constructionMarker.anchorMin = _constructionMarker.anchorMax = new Vector2(Viewport.x, Viewport.y);
+                _constructionMarker.gameObject.SetActive(Viewport.z > 0 && Viewport.x >= 0 && Viewport.x <= 1 &&
+                    Viewport.y >= 0 && Viewport.y <= 1);
+            }
+            if (_placingWall)
+            {
+                UpdateWallEnd();
+            }
             UpdatePreview();
         }
 
@@ -758,7 +799,7 @@ namespace VaticanDefendor.Client.Shell
 
         public void BeginBuildGesture(int PointerId, Vector2 ScreenPoint)
         {
-            if (_model.Screen != ClientShellScreen.Game ||
+            if (!UsesTacticalMap || !_combatPointer.enabled || _model.Screen != ClientShellScreen.Game ||
                 (_model.Tutorial.Active && _model.Tutorial.PaletteKind == 0 && !_model.Tutorial.ShowArtillery))
             {
                 return;
@@ -852,6 +893,7 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
             _bound = true;
+            _controlMode = ClientControlSettings.Mode;
             if (_renderCatalog == null || _presentation == null)
             {
                 throw new InvalidOperationException("Client presentation assets are required.");
@@ -945,6 +987,7 @@ namespace VaticanDefendor.Client.Shell
                 _damageNumbers.Add(Number);
             }
             RectTransform stock = CreateStockBar();
+            _stockBar = stock;
             string[] resourceNames = { "Дерево", "Камень", "Железо" };
             float ResourceWidth = 1f / ResourceCounts.Length;
             for (int ResourceIndex = 0; ResourceIndex < ResourceCounts.Length; ResourceIndex++)
@@ -986,6 +1029,14 @@ namespace VaticanDefendor.Client.Shell
             _buildStatus.outlineColor = SiegeUiTheme.Background;
             BuildCost = ResourceCostView.Create(_buildStatus.transform, _font, Vector2.zero, new Vector2(400, 32));
             BuildCost.gameObject.SetActive(false);
+            var Marker = new GameObject("ConstructionPoint", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            _constructionMarker = (RectTransform)Marker.transform;
+            _constructionMarker.SetParent(_battleArea, false);
+            _constructionMarker.sizeDelta = new Vector2(16, 16);
+            _constructionMarker.localRotation = Quaternion.Euler(0, 0, 45);
+            Marker.GetComponent<UnityEngine.UI.Image>().color = SiegeUiTheme.Brass;
+            Marker.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
+            Marker.SetActive(false);
             _gatheringHint = CombatUIFactory.Text(_battleArea, "GatheringHint", "Остановись, чтобы добывать ресурсы",
                 new Vector2(0.5f, 0), Vector2.zero, Vector2.zero, 26, _font);
             SiegeUiTheme.Place(_gatheringHint.rectTransform, Vector2.zero, Vector2.right,
@@ -1053,6 +1104,8 @@ namespace VaticanDefendor.Client.Shell
             EndDrag.callback.AddListener(Event => SnapBuildingPalette());
             PaletteEvents.triggers.Add(EndDrag);
             Scroll.onValueChanged.AddListener(Position => UpdateBuildingPaletteArrows());
+            _closeConstructionButton = MakeButton(Palette, "CloseConstruction", "×", Vector2.one,
+                new Vector2(-26, 24), new Vector2(46, 44), CloseConstructionMenu, combat: true);
             CreateStructureActions();
             BindSettingsControls();
             _result = (RectTransform)CombatUIFactory.Panel(_battleArea, "MatchResult", SiegeUiTheme.Panel, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(580, 288)).transform;
@@ -1094,6 +1147,11 @@ namespace VaticanDefendor.Client.Shell
                 ClientConstructionOfferModel Offer = Offers[Index];
                 UnityEngine.UI.Button Button = MakeButton(_palette, Offer.Kind.ToString(), BuildingName(Offer.Kind), new Vector2(0, 0.5f), new Vector2(Index * 150, 0), new Vector2(140, 72), () =>
                 {
+                    if (!UsesTacticalMap)
+                    {
+                        BuildAtSelectedPoint(Offer);
+                        return;
+                    }
                     if (_selectedKind == Offer.Kind)
                     {
                         _selectedKind = 0;
@@ -1363,7 +1421,7 @@ namespace VaticanDefendor.Client.Shell
 
         private void UpdatePreview()
         {
-            if (_buildPointer == int.MinValue || !TryOffer(out ClientConstructionOfferModel Offer))
+            if (!_combatPointer.enabled || (_buildPointer == int.MinValue && !_placingWall) || !TryOffer(out ClientConstructionOfferModel Offer))
             {
                 return;
             }
@@ -1450,14 +1508,20 @@ namespace VaticanDefendor.Client.Shell
             SafeArea.offsetMin = SafeArea.offsetMax = Vector2.zero;
             FitPauseWindow(SafeArea.rect);
             FitSettingsWindow(SafeArea.rect);
-            _mapArea.anchorMin = new Vector2(0, 1 - _model.MapFraction);
+            float MapFraction = 0;
+            if (UsesTacticalMap)
+            {
+                MapFraction = _model.MapFraction;
+            }
+            _mapArea.anchorMin = new Vector2(0, 1 - MapFraction);
             _mapArea.anchorMax = Vector2.one;
             _battleArea.anchorMin = Vector2.zero;
-            _battleArea.anchorMax = new Vector2(1, 1 - _model.MapFraction);
+            _battleArea.anchorMax = new Vector2(1, 1 - MapFraction);
             _mapArea.offsetMin = _mapArea.offsetMax = Vector2.zero;
             _battleArea.offsetMin = _battleArea.offsetMax = Vector2.zero;
-            _divider.anchorMin = new Vector2(0, 1 - _model.MapFraction);
-            _divider.anchorMax = new Vector2(1, 1 - _model.MapFraction);
+            _divider.anchorMin = new Vector2(0, 1 - MapFraction);
+            _divider.anchorMax = new Vector2(1, 1 - MapFraction);
+            ApplyControlLayout();
             UpdateMapSizeStyle();
             _width = Screen.width;
             _height = Screen.height;
@@ -1466,10 +1530,16 @@ namespace VaticanDefendor.Client.Shell
             ConfigureSurface(_combatPointer.transform, PointerRegion.Combat);
             Canvas.ForceUpdateCanvases();
             LayoutBuildingPalette();
-            FitConstructionOverlay(_buildStatus.rectTransform);
+            if (UsesTacticalMap)
+            {
+                FitConstructionOverlay(_buildStatus.rectTransform);
+            }
             if (_split.gameObject.activeInHierarchy)
             {
-                _mapSurface.Refresh();
+                if (UsesTacticalMap)
+                {
+                    _mapSurface.Refresh();
+                }
                 _battleSurface.Refresh();
             }
         }
@@ -1583,7 +1653,7 @@ namespace VaticanDefendor.Client.Shell
             if (_presenter == null) return;
             if (_combatPointer != null) _combatPointer.CancelInput();
             if (_weaponDock != null) _weaponDock.CancelInput();
-            CancelBuildGesture();
+            CancelConstruction();
             _presenter.SetSuspended(suspended);
         }
 

@@ -9,7 +9,7 @@ namespace VaticanDefendor.Client.Accounts
 {
     public sealed partial class OnlineAccountView
     {
-        public const float SettingsControlsHeight = 722;
+        public const float SettingsControlsHeight = 870;
 
         public static void StyleSettingsDialog(RectTransform window, Button close, Button done)
         {
@@ -59,14 +59,12 @@ namespace VaticanDefendor.Client.Accounts
             Place(content, TopLeft, TopRight, 0, -SettingsControlsHeight, 0, 0);
             container.GetComponent<LayoutElement>().preferredHeight = SettingsControlsHeight;
 
+            RectTransform Controls = ReliefPanel(content, "Control settings");
+            Place(Controls, TopLeft, TopRight, 0, -178, 0, 0);
+            AddSettingsSectionTitle(Controls, "Управление", SettingsIcon.Settings);
             RectTransform map = ReliefPanel(content, "Map settings");
-            Place(map, TopLeft, TopRight, 0, -222, 0, 0);
+            Place(map, TopLeft, TopRight, 0, -370, 0, -192);
             AddSettingsSectionTitle(map, "Размер карты", SettingsIcon.Map);
-            Text hint = SettingsLabel(map, "Map setting", inRun
-                    ? "Границу карты можно перетаскивать."
-                    : "Доля экрана для карты в следующем забеге",
-                23, SiegeUiTheme.Muted);
-            Place(hint.rectTransform, TopLeft, TopRight, 18, -126, -18, -80);
 
             int count = ClientMapSettings.Presets.Count;
             var choices = new AccountReliefGraphic[count];
@@ -97,7 +95,6 @@ namespace VaticanDefendor.Client.Accounts
             HighlightMapPreset(initialMapFraction);
 
             RectTransform effects = ReliefPanel(content, "Combat effects settings");
-            Place(effects, TopLeft, TopRight, 0, -718, 0, -236);
             AddSettingsSectionTitle(effects, "Боевые эффекты", SettingsIcon.Energy);
             AddSettingsToggle(effects, 89, "Цифры урона", "Числа над бойцами",
                 () => ClientCombatDisplaySettings.DamageNumbers, enabled => ClientCombatDisplaySettings.DamageNumbers = enabled);
@@ -107,6 +104,59 @@ namespace VaticanDefendor.Client.Accounts
                 () => ClientCombatDisplaySettings.CameraShake, enabled => ClientCombatDisplaySettings.CameraShake = enabled);
             AddSettingsToggle(effects, 377, "Поле удара героя", string.Empty,
                 () => ClientCombatDisplaySettings.HeroAttackArea, enabled => ClientCombatDisplaySettings.HeroAttackArea = enabled);
+            var ControlChoices = new AccountReliefGraphic[2];
+            void RefreshControlMode()
+            {
+                bool bMap = ClientControlSettings.Mode == ClientControlMode.MapSwipe;
+                ControlChoices[0].ConfigurePlate(active: bMap);
+                ControlChoices[1].ConfigurePlate(active: !bMap);
+                map.gameObject.SetActive(bMap);
+                float EffectsTop = 192;
+                if (bMap)
+                {
+                    EffectsTop = 384;
+                }
+                float Height = EffectsTop + 486;
+                Place(effects, TopLeft, TopRight, 0, -Height + 4, 0, -EffectsTop);
+                Place(content, TopLeft, TopRight, 0, -Height, 0, 0);
+                container.GetComponent<LayoutElement>().preferredHeight = Height;
+                if (inRun)
+                {
+                    parent.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Height);
+                    parent.pivot = new Vector2(parent.pivot.x, 1);
+                    parent.anchoredPosition = new Vector2(parent.anchoredPosition.x, 0);
+                }
+                Canvas.ForceUpdateCanvases();
+                foreach (Text Label in content.GetComponentsInChildren<Text>(true))
+                {
+                    Label.SetAllDirty();
+                }
+            }
+            string[] ControlCaptions = { "Карта и свайпы", "Касания" };
+            for (int Index = 0; Index < ControlChoices.Length; Index++)
+            {
+                ClientControlMode Mode = (ClientControlMode)Index;
+                Button Choice = ReliefButton(Controls, Mode.ToString(), () =>
+                {
+                    ClientControlSettings.Mode = Mode;
+                    RefreshControlMode();
+                });
+                RectTransform Bounds = (RectTransform)Choice.transform;
+                float Left = 6;
+                float Right = -6;
+                if (Index == 0)
+                {
+                    Left = 18;
+                }
+                else
+                {
+                    Right = -18;
+                }
+                Place(Bounds, new Vector2(Index * 0.5f, 0), new Vector2((Index + 1) * 0.5f, 0), Left, 17, Right, 89);
+                SettingsButtonCaption(Bounds, ControlCaptions[Index]);
+                ControlChoices[Index] = (AccountReliefGraphic)Choice.targetGraphic;
+            }
+            RefreshControlMode();
             return HighlightMapPreset;
         }
 

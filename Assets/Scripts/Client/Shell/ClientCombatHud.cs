@@ -25,6 +25,17 @@ namespace VaticanDefendor.Client.Shell
         private string _waveAnnouncementRun;
         private int _announcedWave;
         private float _waveAnnouncementEndsAt;
+        private float _stockHeight;
+
+        public void SetStockHeight(float Height)
+        {
+            Vector2 Offset = Vector2.down * (Height - _stockHeight);
+            ((RectTransform)transform).anchoredPosition += Offset;
+            ((RectTransform)_churchMeter.transform.parent).anchoredPosition += Offset;
+            ((RectTransform)_wave.transform.parent).anchoredPosition += Offset;
+            _waveAnnouncement.anchoredPosition += Offset;
+            _stockHeight = Height;
+        }
 
         public void Initialize(Transform battleArea, TMP_FontAsset font)
         {

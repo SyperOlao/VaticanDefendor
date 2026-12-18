@@ -1,9 +1,4 @@
 # Import inside the existing sacura-test.duckdns.org site block.
-handle_path /vatican-builds/* {
-    root * /data/vatican-builds
-    file_server
-}
-
 handle / {
     rewrite * /health/ready
     reverse_proxy vatican-prod-gateway:8080

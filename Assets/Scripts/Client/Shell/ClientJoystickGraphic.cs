@@ -59,6 +59,10 @@ namespace VaticanDefendor.Client.Shell
 
             float outerRadius = _presentation.RunRadius;
             Vector2 center = rectTransform.rect.min + new Vector2(outerRadius + 46, outerRadius + 122);
+            if (!_view.UsesTacticalMap)
+            {
+                center.x = rectTransform.rect.xMax - outerRadius - 46;
+            }
             Vector2 offset = Vector2.zero;
             bool active = _surface.IsGestureActive;
             if (active)

@@ -195,11 +195,14 @@ namespace VaticanDefendor.Client.Shell
             }
         }
 
-        public void SubmitConstruction(string definitionId, float startX, float startZ, float endX, float endZ)
+        public uint SubmitConstruction(string DefinitionId, float StartX, float StartZ, float EndX, float EndZ)
         {
             if (!_disposed && ResolveScreen(_session.Read().Phase) == ClientShellScreen.Game &&
                 _session.Read().Run.Phase == RunPhase.Active && _session.Read().Run.Paused == 0)
-                _session.SubmitConstruction(definitionId, startX, startZ, endX, endZ);
+            {
+                return _session.SubmitConstruction(DefinitionId, StartX, StartZ, EndX, EndZ);
+            }
+            return 0;
         }
 
         public void Dispose()
