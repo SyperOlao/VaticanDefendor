@@ -41,16 +41,44 @@ public partial class EcsWorldPresentationSystem
         float Width = math.select(Tuning.HalfWidth, Tuning.AttackRadiusMeters, Tuning.Kind == 1);
         float Height = EntityManager.GetComponentData<LocalTransform>(Actor).Position.y;
         float Progress = 1 - math.saturate(Attack.Remaining / Tuning.WindupSeconds);
-        DrawAttackZone(Map, _enemyZones[Tuning.Kind], new float3(Attack.Origin.x, Height, Attack.Origin.y),
+        if (Tuning.Kind == EnemyCombatConfiguration.Catapult)
+        {
+            DrawLandingZone(Map, Attack.Origin + Attack.Direction * Attack.AimDistance, Width, Progress);
+            return;
+        }
+        int Zone = math.select(Tuning.Kind, 0, Tuning.Kind == EnemyCombatConfiguration.ShieldBearer);
+        DrawAttackZone(Map, _enemyZones[Zone], new float3(Attack.Origin.x, Height, Attack.Origin.y),
             Attack.Direction, new float3(Width, 1, Tuning.AttackRadiusMeters), new float4(1, 0.16f, 0.06f, Progress), 0);
     }
 
-    private void DrawWeaponZone(float3 Position, WorldCombatEffect Effect, RiverMapConfiguration Map)
+    private void DrawLandingZone(RiverMapConfiguration Map, float2 Center, float Radius, float Progress)
     {
-        float4 Tint = Effect.Color;
-        Tint.w *= 1 - Effect.Age / Effect.Duration;
-        DrawAttackZone(Map, _catalog.Models[31 + Effect.WeaponZone].Parts[0], Position,
-            Effect.Direction, Effect.Scale, Tint, Effect.WeaponZone + 1);
+        DrawAttackZone(Map, _enemyZones[1], new float3(Center.x, 0, Center.y), new float2(0, 1),
+            new float3(Radius, 1, Radius), new float4(1, 0.16f, 0.06f, Progress), 0);
+    }
+
+    private void DrawHeroAttackArea(Entity Hero, float3 Position, HeroActionState Action, RiverMapConfiguration Map)
+    {
+        DynamicBuffer<EquippedWeapon> Weapons = EntityManager.GetBuffer<EquippedWeapon>(Hero, true);
+        if (Action.ActiveSlot >= Weapons.Length)
+        {
+            return;
+        }
+
+        EquippedWeapon Weapon = Weapons[Action.ActiveSlot];
+        float Width = Weapon.Range;
+        if (Weapon.ModelIndex == 1)
+        {
+            Width = Weapon.HalfWidth;
+        }
+        float4 Tint = WeaponColor(Weapon.ModelIndex);
+        Tint.w = 0.17f;
+        if (Action.SwingRemaining > 0 && Action.MotionKind == 0 && Action.SpecialRecoveryRemaining <= 0)
+        {
+            Tint.w = 0.29f;
+        }
+        DrawAttackZone(Map, _catalog.Models[31 + Weapon.ModelIndex].Parts[0], Position,
+            math.normalizesafe(Action.Facing, new float2(0, 1)), new float3(Width, 1, Weapon.Range), Tint, Weapon.ModelIndex + 1);
     }
 
     private void DrawAttackZone(RiverMapConfiguration Map, CombatRenderPartDefinition Part, float3 Position,

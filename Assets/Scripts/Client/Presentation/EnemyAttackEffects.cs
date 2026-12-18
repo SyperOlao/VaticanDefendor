@@ -11,6 +11,11 @@ public partial class EcsWorldPresentationSystem
     private void EnemyHit(Entity Actor, float3 Position, CombatHealth Health, CombatImpactState Impact, RiverMapConfiguration Map)
     {
         float3 Center = Position + math.up() * 0.9f;
+        if (EntityManager.GetComponentData<EnemyCombatTuning>(Actor).Kind == EnemyCombatConfiguration.Catapult)
+        {
+            PlayImportedEffect(CombatEffectAssets().ContactSparks, Center, Impact.Direction, 1, 0.32f);
+            return;
+        }
         if (Impact.SkeletalFlight != 0)
         {
             Center = Impact.ChestPosition;
@@ -77,6 +82,7 @@ public partial class EcsWorldPresentationSystem
         float3 Forward = new float3(Attack.Direction.x, 0, Attack.Direction.y);
         switch (Enemy.Kind)
         {
+            case EnemyCombatConfiguration.ShieldBearer:
             case 0:
                 PlayImportedEffect(Effects.ClawStrike, Ground + Forward * 1.05f, Attack.Direction, 1, 0.32f);
                 break;

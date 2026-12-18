@@ -39,8 +39,16 @@ MonoBehaviour:
   _forgeHeightMeters: 4.4
   _healingShrineHeightMeters: 2
   _churchHeightMeters: 6.3
+  _heroLantern: {fileID: 1333863534312778678, guid: 2bbd1c20b3437a6428ab55235b8bdf34, type: 3}
+  _churchLantern: {fileID: 5992844300107111571, guid: 5fc11a88d8b90994f8d0c97a89c7f393, type: 3}
+  _buildingLantern: {fileID: 7972271831890993913, guid: 1c29d85598f8627499050924b957a54a, type: 3}
   _obstructingBuildingMaterial: {fileID: 2100000, guid: 8dcf7d7a3d4bb6247a2198b0c174b9de, type: 2}
   _obstructingBuildingOpacity: 0.14
+  _buildingSmoke: {fileID: 8594137832583839042, guid: 22568eac8160d304fa39117b4abad0c1, type: 3}
+  _buildingFire: {fileID: 4309816233736062131, guid: 69a5dd803bbf5dd46b6fb8db7dcba754, type: 3}
+  _collapseSeconds: 1.25
+  _smokeHealthFraction: 0.65
+  _fireHealthFraction: 0.3
   _buildingFadeInSeconds: 0.11
   _buildingFadeOutSeconds: 0.22
   _cameraImpactScale: 0.5

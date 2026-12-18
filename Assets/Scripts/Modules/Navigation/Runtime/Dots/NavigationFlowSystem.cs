@@ -30,10 +30,10 @@ namespace VaticanDefendor.Navigation
 
     public struct NavigationGoal : IComponentData
     {
-        public Entity Target;
-        public float2 Position;
-        public float StoppingDistanceMeters;
-        public byte Active;
+        [GhostField] public Entity Target;
+        [GhostField] public float2 Position;
+        [GhostField] public float StoppingDistanceMeters;
+        [GhostField] public byte Active;
     }
 
     public struct NavigationSteering : IComponentData

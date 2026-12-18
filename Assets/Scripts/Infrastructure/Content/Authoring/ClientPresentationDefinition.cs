@@ -30,8 +30,16 @@ namespace VaticanDefendor.Content
         [SerializeField, Min(0.1f)] private float _forgeHeightMeters = 4.4f;
         [SerializeField, Min(0.1f)] private float _healingShrineHeightMeters = 2f;
         [SerializeField, Min(0.1f)] private float _churchHeightMeters = 6.3f;
+        [SerializeField] private Light _heroLantern;
+        [SerializeField] private Light _churchLantern;
+        [SerializeField] private Light _buildingLantern;
         [SerializeField] private Material _obstructingBuildingMaterial;
         [SerializeField, Range(0.05f, 0.5f)] private float _obstructingBuildingOpacity = 0.14f;
+        [SerializeField] private GameObject _buildingSmoke;
+        [SerializeField] private GameObject _buildingFire;
+        [SerializeField, Min(0.1f)] private float _collapseSeconds = 1.25f;
+        [SerializeField, Range(0, 1)] private float _smokeHealthFraction = 0.65f;
+        [SerializeField, Range(0, 1)] private float _fireHealthFraction = 0.3f;
         [SerializeField, Min(0.01f)] private float _buildingFadeInSeconds = 0.11f;
         [SerializeField, Min(0.01f)] private float _buildingFadeOutSeconds = 0.22f;
 
@@ -78,8 +86,16 @@ namespace VaticanDefendor.Content
         public int BuildingCardsVisible => _buildingCardsVisible;
         public float BuildingCardSpacing => _buildingCardSpacing;
         public float MaximumViewportAspect => _maximumViewportAspect;
+        public Light HeroLantern => _heroLantern;
+        public Light ChurchLantern => _churchLantern;
+        public Light BuildingLantern => _buildingLantern;
         public Material ObstructingBuildingMaterial => _obstructingBuildingMaterial;
         public float ObstructingBuildingOpacity => _obstructingBuildingOpacity;
+        public GameObject BuildingSmoke => _buildingSmoke;
+        public GameObject BuildingFire => _buildingFire;
+        public float CollapseSeconds => _collapseSeconds;
+        public float SmokeHealthFraction => _smokeHealthFraction;
+        public float FireHealthFraction => _fireHealthFraction;
         public float BuildingFadeInSeconds => _buildingFadeInSeconds;
         public float BuildingFadeOutSeconds => _buildingFadeOutSeconds;
 

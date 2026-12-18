@@ -45,6 +45,8 @@ namespace VaticanDefendor.Server
                 ShowWheel = view.ShowWheel,
                 TrainingPage = view.TrainingPage,
                 AwaitAcknowledge = view.AwaitAcknowledge,
+                MoveHint = view.MoveHint,
+                Approach = view.Approach,
                 FocusFirstId = view.FocusFirstId,
                 FocusCount = view.FocusCount,
                 Progress = state.Progress,

@@ -9,7 +9,7 @@ namespace VaticanDefendor.Client.Accounts
 {
     public sealed partial class OnlineAccountView
     {
-        public const float SettingsControlsHeight = 626;
+        public const float SettingsControlsHeight = 722;
 
         public static void StyleSettingsDialog(RectTransform window, Button close, Button done)
         {
@@ -97,7 +97,7 @@ namespace VaticanDefendor.Client.Accounts
             HighlightMapPreset(initialMapFraction);
 
             RectTransform effects = ReliefPanel(content, "Combat effects settings");
-            Place(effects, TopLeft, TopRight, 0, -622, 0, -236);
+            Place(effects, TopLeft, TopRight, 0, -718, 0, -236);
             AddSettingsSectionTitle(effects, "Боевые эффекты", SettingsIcon.Energy);
             AddSettingsToggle(effects, 89, "Цифры урона", "Числа над бойцами",
                 () => ClientCombatDisplaySettings.DamageNumbers, enabled => ClientCombatDisplaySettings.DamageNumbers = enabled);
@@ -105,6 +105,8 @@ namespace VaticanDefendor.Client.Accounts
                 () => ClientCombatDisplaySettings.DamageFlash, enabled => ClientCombatDisplaySettings.DamageFlash = enabled);
             AddSettingsToggle(effects, 281, "Тряска камеры", "Движение камеры при ударах",
                 () => ClientCombatDisplaySettings.CameraShake, enabled => ClientCombatDisplaySettings.CameraShake = enabled);
+            AddSettingsToggle(effects, 377, "Поле удара героя", string.Empty,
+                () => ClientCombatDisplaySettings.HeroAttackArea, enabled => ClientCombatDisplaySettings.HeroAttackArea = enabled);
             return HighlightMapPreset;
         }
 

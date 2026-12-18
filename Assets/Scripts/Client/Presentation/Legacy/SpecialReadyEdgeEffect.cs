@@ -6,6 +6,7 @@ public class SpecialReadyEdgeEffect : MaskableGraphic
     public bool bParticles = true;
     private bool bReady;
     private float Opacity;
+
     public void SetReady(bool bValue, float Strength)
     {
         bReady = bValue;
@@ -27,7 +28,7 @@ public class SpecialReadyEdgeEffect : MaskableGraphic
         float Width = Mathf.Min(Area.width * 0.14f, 52);
         float Alpha = Opacity * (0.82f + 0.18f * Mathf.Sin(Time.unscaledTime * 2.4f));
         Color Edge = new Color(1, 0.12f, 0.035f, Alpha);
-        Color Clear = new Color(1, 0.2f, 0.04f, 0);
+        Color Clear = new Color(Edge.r, Edge.g, Edge.b, 0);
         Strip(Vertices, new Vector2(Area.xMin, Area.yMin), new Vector2(Area.xMin, Area.yMax), new Vector2(Area.xMin + Width, Area.yMax), new Vector2(Area.xMin + Width, Area.yMin), Edge, Clear);
         Strip(Vertices, new Vector2(Area.xMax, Area.yMax), new Vector2(Area.xMax, Area.yMin), new Vector2(Area.xMax - Width, Area.yMin), new Vector2(Area.xMax - Width, Area.yMax), Edge, Clear);
         Strip(Vertices, new Vector2(Area.xMin, Area.yMax), new Vector2(Area.xMax, Area.yMax), new Vector2(Area.xMax, Area.yMax - Width), new Vector2(Area.xMin, Area.yMax - Width), Edge, Clear);
@@ -51,6 +52,7 @@ public class SpecialReadyEdgeEffect : MaskableGraphic
             Vertices.AddTriangle(Start, Start + 2, Start + 3);
         }
     }
+
     private void Strip(VertexHelper Vertices, Vector2 First, Vector2 Second, Vector2 Third, Vector2 Fourth, Color Edge, Color Clear)
     {
         int Start = Vertices.currentVertCount;

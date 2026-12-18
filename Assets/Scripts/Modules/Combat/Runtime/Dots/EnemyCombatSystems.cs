@@ -89,11 +89,12 @@ namespace VaticanDefendor.Combat
                     Attack.Phase = 0;
                 }
                 if (Attack.Phase == 0 && Intents.Length > 0 && ActiveWindups < MaximumWindups &&
-                    CanHit(Intents[0].Target, Transform.Position.xz, Tuning.AttackRadiusMeters, Tuning.MinimumRange, Navigation))
+                    CanHit(Intents[0].Target, Transform.Position.xz, Tuning, Navigation))
                 {
                     Attack.Target = Intents[0].Target;
                     Attack.Origin = Transform.Position.xz;
                     Attack.Direction = math.normalizesafe(EntityManager.GetComponentData<LocalTransform>(Attack.Target).Position.xz - Attack.Origin, new float2(0, 1));
+                    Attack.AimDistance = math.distance(EntityManager.GetComponentData<LocalTransform>(Attack.Target).Position.xz, Attack.Origin);
                     Attack.Phase = 1;
                     Attack.Remaining = Tuning.WindupSeconds;
                     Attack.PhaseEndsSeconds = Now + Attack.Remaining;
@@ -107,18 +108,22 @@ namespace VaticanDefendor.Combat
                 Intents.Clear();
                 if (Attack.Phase == 1 && Attack.Remaining <= 0)
                 {
-                    if (Tuning.Kind == 3 && World.IsServer() && !_church.IsEmptyIgnoreFilter)
+                    bool bCatapult = Tuning.Kind == EnemyCombatConfiguration.Catapult;
+                    bool bRanged = Tuning.Kind == 3 || bCatapult;
+                    if (bRanged && World.IsServer() && !_church.IsEmptyIgnoreFilter)
                     {
                         // The church owns the replicated projectile buffer. A predicted
                         // archer must not append to a separately rolled-back ghost.
                         EntityManager.GetBuffer<CombatProjectileState>(_church.GetSingletonEntity()).Add(new CombatProjectileState
                         {
                             Position = Attack.Origin, Direction = Attack.Direction, Speed = Tuning.ProjectileSpeed,
-                            Damage = Tuning.Damage, Remaining = Tuning.AttackRadiusMeters, Sequence = Attack.Sequence,
+                            Damage = Tuning.Damage, Remaining = math.select(Tuning.AttackRadiusMeters, Attack.AimDistance, bCatapult),
+                            FlightDistance = math.select(0, Attack.AimDistance, bCatapult),
+                            BlastRadius = math.select(0, Tuning.HalfWidth, bCatapult), Sequence = Attack.Sequence,
                             SourceId = EntityManager.GetComponentData<PersistentTargetId>(Enemy).Value
                         });
                     }
-                    else if (Tuning.Kind != 2)
+                    else if (!bRanged && Tuning.Kind != 2)
                     {
                         ResolveArea(Enemy, Attack, Tuning, Attack.Origin, Attack.Origin, Tuning.AttackRadiusMeters, Actors, Navigation, Feel);
                     }
@@ -220,7 +225,7 @@ namespace VaticanDefendor.Combat
             }
         }
 
-        private bool CanHit(Entity Target, float2 Origin, float Radius, float MinimumRange, NavigationFlowSystem Navigation)
+        private bool CanHit(Entity Target, float2 Origin, EnemyCombatTuning Tuning, NavigationFlowSystem Navigation)
         {
             if (!IsVictim(Target))
             {
@@ -228,8 +233,9 @@ namespace VaticanDefendor.Combat
             }
             float2 TargetPosition = EntityManager.GetComponentData<LocalTransform>(Target).Position.xz;
             float Distance = math.distance(Origin, TargetPosition);
-            bool bMinimumRange = EntityManager.HasComponent<HeroCombatStamina>(Target) || EntityManager.HasComponent<ChurchTag>(Target);
-            return Distance <= Radius + 0.6f && (!bMinimumRange || Distance >= MinimumRange) &&
+            bool bHero = EntityManager.HasComponent<HeroCombatStamina>(Target);
+            bool bMinimumRange = bHero || EntityManager.HasComponent<ChurchTag>(Target);
+            return Distance <= Tuning.AttackStartDistance(bHero) && (!bMinimumRange || Distance >= Tuning.MinimumRange) &&
                 (Navigation == null || CombatDamage.HasLineOfSight(Navigation, Origin, TargetPosition, Target));
         }
 

@@ -165,28 +165,24 @@ public static class RiverNetworkPlayVerification
         {
             Position = _treePosition;
         }
-        ClientShellView View = UnityEngine.Object.FindFirstObjectByType<ClientShellView>();
-        Button Selection = View.GetComponentsInChildren<Button>(true).First(Button => Button.name == "Tower");
-        var SelectedKind = (StructureKind)typeof(ClientShellView).GetField("_selectedKind", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(View);
-        if (SelectedKind != StructureKind.Tower)
+        using EntityQuery Construction = _client.EntityManager.CreateEntityQuery(typeof(ClientConstructionState));
+        ClientConstructionState State = Construction.GetSingleton<ClientConstructionState>();
+        if (State.HasPending != 0)
         {
-            Selection.onClick.Invoke();
+            throw new InvalidOperationException("The previous construction request is still pending.");
         }
-        CombatRenderSurface Surface = View.GetComponentsInChildren<CombatRenderSurface>(true).First(Surface => Surface.name == "TacticalMapCanvas");
-        RiverMapConfiguration Map = _release.GetGameplay().RiverMap;
-        Vector3 Viewport = Surface.OutputCamera.WorldToViewportPoint(RiverMapAccess.Position(Map, Position));
-        var Corners = new Vector3[4];
-        Surface.Image.rectTransform.GetWorldCorners(Corners);
-        var Screen = new Vector2(Mathf.Lerp(Corners[0].x, Corners[2].x, Viewport.x), Mathf.Lerp(Corners[0].y, Corners[2].y, Viewport.y));
-        View.BeginBuildGesture(994, Screen);
-        if (Index == 1)
+        State.Pending = new ConstructionRequest
         {
-            float2 DirectionPoint = Position + new float2(1.3f, 2.1f);
-            Viewport = Surface.OutputCamera.WorldToViewportPoint(RiverMapAccess.Position(Map, DirectionPoint));
-            Screen = new Vector2(Mathf.Lerp(Corners[0].x, Corners[2].x, Viewport.x), Mathf.Lerp(Corners[0].y, Corners[2].y, Viewport.y));
-        }
-        View.EndBuildGesture(994, Screen);
-        return new { Requested = Position.ToString(), Via = "World picking and ClientShellView gesture" };
+            OperationId = State.NextOperationId++,
+            DefinitionId = "structure.tower.default",
+            StartX = Position.x,
+            StartZ = Position.y,
+            EndX = Position.x,
+            EndZ = Position.y
+        };
+        State.HasPending = 1;
+        Construction.SetSingleton(State);
+        return new { Requested = Position.ToString(), Via = "Construction RPC at the selected verification coordinate" };
     }
 
     public static object FellTree()

@@ -28,8 +28,9 @@ namespace VaticanDefendor.Client.Shell
 
         public void Initialize(Transform battleArea, TMP_FontAsset font)
         {
+            const float StockHeight = 0;
             var area = (RectTransform)transform;
-            SiegeUiTheme.Place(area, Vector2.up, Vector2.one, new Vector2(12, -103), new Vector2(-12, -33));
+            SiegeUiTheme.Place(area, Vector2.up, Vector2.one, new Vector2(12, -103 - StockHeight), new Vector2(-12, -33 - StockHeight));
             RectTransform health = AddVital(area, 0, "Health", "Здоровье", Emblem.Health, font);
             _shieldMeter = CombatMeterGraphic.Create(health, "Shield");
             Place(_shieldMeter.rectTransform, Vector2.zero, Vector2.right, 12, 4, -12, 9);
@@ -40,7 +41,7 @@ namespace VaticanDefendor.Client.Shell
             Place(_comboTimer.rectTransform, Vector2.zero, Vector2.right, 12, 4, -12, 9);
 
             RectTransform church = CombatHudRelief.Plate(battleArea, "ChurchStatus");
-            Place(church, Vector2.up, new Vector2(0.53f, 1), 12, -162, -4, -109);
+            Place(church, Vector2.up, new Vector2(0.53f, 1), 12, -162 - StockHeight, -4, -109 - StockHeight);
             Place(CombatHudRelief.Icon(church, Emblem.Church), Vector2.zero, Vector2.up, 10, 9, 48, -8);
             TMP_Text churchCaption = Readout(church, "Caption", 23, font);
             churchCaption.text = "Церковь";
@@ -49,7 +50,7 @@ namespace VaticanDefendor.Client.Shell
             Place(_churchMeter.rectTransform, Vector2.zero, Vector2.right, 53, 9, -11, 21);
 
             RectTransform wave = CombatHudRelief.Plate(battleArea, "Wave");
-            Place(wave, new Vector2(0.53f, 1), Vector2.one, 4, -162, -12, -109);
+            Place(wave, new Vector2(0.53f, 1), Vector2.one, 4, -162 - StockHeight, -12, -109 - StockHeight);
             Place(CombatHudRelief.Icon(wave, Emblem.Wave), Vector2.zero, Vector2.up, 11, 8, 47, -7);
             _wave = Readout(wave, "Caption", 22, font);
             _wave.color = SiegeUiTheme.Brass;
@@ -60,7 +61,7 @@ namespace VaticanDefendor.Client.Shell
 
             var CenterTop = new Vector2(0.5f, 1);
             _waveAnnouncement = CombatHudRelief.Plate(battleArea, "WaveAnnouncement");
-            Place(_waveAnnouncement, CenterTop, CenterTop, -185, -222, 185, -174);
+            Place(_waveAnnouncement, CenterTop, CenterTop, -185, -222 - StockHeight, 185, -174 - StockHeight);
             _waveAnnouncementCaption = Readout(_waveAnnouncement, "Caption", 26, font);
             _waveAnnouncementCaption.alignment = TextAlignmentOptions.Center;
             _waveAnnouncementCaption.color = SiegeUiTheme.Brass;

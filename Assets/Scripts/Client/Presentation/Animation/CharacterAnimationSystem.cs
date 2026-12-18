@@ -45,6 +45,8 @@ public partial class CharacterAnimationSystem : SystemBase
             Delta = Delta, SwingDuration = Feel.SwingDuration, SpecialFinishDuration = Feel.SpecialFinishDuration, CorpseDuration = Feel.CorpseDuration,
             ChargeDuration = ChargeDuration, DefenseCastDuration = Feel.DefenseCastDuration,
             Positions = GetComponentLookup<LocalTransform>(true), Health = GetComponentLookup<CombatHealth>(true),
+            PredictionTransitions = GetComponentLookup<SwitchPredictionSmoothing>(true),
+            WorldTransforms = GetComponentLookup<LocalToWorld>(true),
             Actions = GetComponentLookup<HeroActionState>(true), Impacts = GetComponentLookup<CombatImpactState>(true),
             EnemyAttacks = GetComponentLookup<EnemyCombatAttackState>(true), EnemyTuning = GetComponentLookup<EnemyCombatTuning>(true),
             Weapons = GetBufferLookup<EquippedWeapon>(true)
@@ -72,6 +74,8 @@ public partial struct CharacterPoseJob : IJobEntity
     public float ChargeDuration;
     public float DefenseCastDuration;
     [ReadOnly] public ComponentLookup<LocalTransform> Positions;
+    [ReadOnly] public ComponentLookup<SwitchPredictionSmoothing> PredictionTransitions;
+    [ReadOnly] public ComponentLookup<LocalToWorld> WorldTransforms;
     [ReadOnly] public ComponentLookup<CombatHealth> Health;
     [ReadOnly] public ComponentLookup<HeroActionState> Actions;
     [ReadOnly] public ComponentLookup<CombatImpactState> Impacts;
@@ -313,6 +317,11 @@ public partial struct CharacterPoseJob : IJobEntity
             Root.LastProgress = Root.Progress;
         }
         Root.PreviousPosition = OwnerTransform.Position;
+        if (PredictionTransitions.HasComponent(Root.Owner) &&
+            WorldTransforms.TryGetComponent(Root.Owner, out LocalToWorld Smoothed))
+        {
+            Position += Smoothed.Position - OwnerTransform.Position;
+        }
         Root.WorldMatrix = float4x4.TRS(Position, Rotation, new float3(OwnerTransform.Scale * Root.Scale));
         float Weight = 1;
         if (Root.TransitionDuration > 0)
@@ -391,7 +400,7 @@ public partial struct CharacterPoseJob : IJobEntity
         const float ChargeEnd = 0.72f;
         ref EnemyMotionState Motion = ref Root.Enemy;
         EnemyCombatTuning Tuning = EnemyTuning[Root.Owner];
-        Root.Weapon = Tuning.Kind;
+        Root.Weapon = math.select(Tuning.Kind, 0, Tuning.Kind == EnemyCombatConfiguration.ShieldBearer);
         if (Attack.Sequence > Root.AttackSequence || Attack.Phase == 0)
         {
             Motion.bInterrupted = false;
@@ -455,7 +464,11 @@ public partial struct CharacterPoseJob : IJobEntity
                 Root.Progress = math.lerp(RecoveryStart, 1, math.saturate(Recovery));
             }
         }
-        if (Root.Mode == 1)
+        if (Tuning.Kind == EnemyCombatConfiguration.ShieldBearer)
+        {
+            Heading = math.normalizesafe(Attack.Direction, new float2(0, 1));
+        }
+        else if (Root.Mode == 1)
         {
             Heading = Attack.Direction;
         }

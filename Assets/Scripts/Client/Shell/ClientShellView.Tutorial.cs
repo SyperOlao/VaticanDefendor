@@ -10,9 +10,7 @@ namespace VaticanDefendor.Client.Shell
 {
     public sealed partial class ClientShellView
     {
-        // The disc keeps the marker readable on the top map; the column marks it in the battle view.
-        private static readonly Vector3 TutorialMarkerDiscScale = new Vector3(4, 0.05f, 4);
-        private static readonly Vector3 TutorialMarkerColumnScale = new Vector3(0.45f, 3, 0.45f);
+        // Ground ring plus a brass chevron, the same palette as the combat joystick.
         private static readonly Vector2 TutorialPauseWindowSize = new Vector2(538, 435);
         private RectTransform _tutorialPanel;
         private bool _tutorialPauseLayout;
@@ -21,8 +19,8 @@ namespace VaticanDefendor.Client.Shell
         private TMP_Text _tutorialSpeech;
         private TMP_Text _tutorialGoal;
         private GameObject _tutorialMarker;
+        private Transform _tutorialMarkerArrow;
         private TutorialMissionConfiguration _tutorialScript;
-        private UnityEngine.UI.Button _artilleryButton;
         private UnityEngine.UI.Button _pauseShopButton;
         private UnityEngine.UI.Button _tutorialContinue;
         private UnityEngine.UI.Button _tutorialSkip;
@@ -32,6 +30,9 @@ namespace VaticanDefendor.Client.Shell
         private TMP_Text _trainingBody;
         private UnityEngine.UI.Button _trainingButton;
         private byte _tutorialPaletteKind;
+        private RectTransform _moveHint;
+        private ClientJoystickGraphic _moveStick;
+        private RectTransform _approach;
 
         private void CreateTutorialPanel()
         {
@@ -84,6 +85,41 @@ namespace VaticanDefendor.Client.Shell
                 new Vector2(320, 52), SubmitTutorialAcknowledge, primary: true, combat: true);
             _trainingCard.gameObject.SetActive(false);
             _tutorialPanel.gameObject.SetActive(false);
+            CreateMoveHint();
+            CreateApproachArrows();
+        }
+
+        private void CreateMoveHint()
+        {
+            GameObject Root = new GameObject("TutorialMoveHint", typeof(RectTransform), typeof(CanvasRenderer), typeof(ClientJoystickGraphic));
+            Root.transform.SetParent(_battleArea, false);
+            _moveHint = Root.GetComponent<RectTransform>();
+            _moveHint.anchorMin = _moveHint.anchorMax = new Vector2(0.5f, 0f);
+            _moveHint.pivot = new Vector2(0.5f, 0.5f);
+            float Diameter = (_presentation.RunRadius + 16f) * 2f;
+            _moveHint.sizeDelta = new Vector2(Diameter, Diameter);
+            _moveHint.anchoredPosition = new Vector2(0f, 292f);
+            _moveStick = Root.GetComponent<ClientJoystickGraphic>();
+            _moveStick.BeginLesson(_presentation);
+            _moveHint.gameObject.SetActive(false);
+        }
+
+        private void CreateApproachArrows()
+        {
+            GameObject Root = new GameObject("TutorialApproach", typeof(RectTransform));
+            Root.transform.SetParent(_battleArea, false);
+            _approach = Root.GetComponent<RectTransform>();
+            _approach.anchorMin = _approach.anchorMax = new Vector2(0.5f, 0.5f);
+            _approach.pivot = new Vector2(0.5f, 0.5f);
+            _approach.sizeDelta = new Vector2(40f, 96f);
+            for (int Index = 0; Index < 3; Index++)
+            {
+                TMP_Text Arrow = CombatUIFactory.Text(Root.transform, "Arrow" + Index, "▲", new Vector2(0.5f, 0f), new Vector2(0f, 8f + Index * 28f), new Vector2(40f, 32f), 28, _font);
+                Arrow.alignment = TextAlignmentOptions.Center;
+                Arrow.color = SiegeUiTheme.Brass;
+                Arrow.raycastTarget = false;
+            }
+            _approach.gameObject.SetActive(false);
         }
 
         private void SubmitTutorialAcknowledge()
@@ -116,7 +152,7 @@ namespace VaticanDefendor.Client.Shell
             {
                 TutorialChapterScript Chapter = _tutorialScript.Chapters[Tutorial.Chapter - 1];
                 TutorialStepScript Step = Chapter.Steps[Mathf.Clamp(Tutorial.Step, 0, Chapter.Steps.Length - 1)];
-                _tutorialSpeaker.text = $"{_tutorialScript.SpeakerName} · Глава {Tutorial.Chapter}. {Chapter.Title}";
+                _tutorialSpeaker.text = $"Глава {Tutorial.Chapter}. {Chapter.Title}";
                 _tutorialSpeech.text = Tutorial.Failed ? _tutorialScript.FailureSpeech : Step.Speech;
                 _tutorialGoal.text = Tutorial.Goal > 0 ? $"{Step.Goal}: {Tutorial.Progress}/{Tutorial.Goal}" : Step.Goal;
             }
@@ -125,6 +161,8 @@ namespace VaticanDefendor.Client.Shell
             _tutorialSkip.gameObject.SetActive(bVisible);
             RenderTraining(Model, Tutorial, bVisible);
             RenderTutorialMarker(Tutorial, bVisible);
+            RenderMoveHint(Tutorial, bVisible);
+            RenderApproachArrows(Tutorial, bVisible);
             if (bFinished)
             {
                 _resultTitle.text = _tutorialScript.CompletionTitle;
@@ -146,8 +184,6 @@ namespace VaticanDefendor.Client.Shell
         private void ApplyTutorialControls(ClientTutorialSnapshot Tutorial)
         {
             bool bLesson = Tutorial.Active;
-            _paletteRoot.SetActive(!bLesson || Tutorial.PaletteKind != 0);
-            _artilleryButton.gameObject.SetActive(!bLesson || Tutorial.ShowArtillery);
             _pauseShopButton.gameObject.SetActive(!bLesson);
             foreach (var Pair in _buildingButtons)
             {
@@ -170,6 +206,14 @@ namespace VaticanDefendor.Client.Shell
                 {
                     _tutorialSkip.gameObject.SetActive(false);
                 }
+                if (_moveHint != null)
+                {
+                    _moveHint.gameObject.SetActive(false);
+                }
+                if (_approach != null)
+                {
+                    _approach.gameObject.SetActive(false);
+                }
                 return;
             }
             byte Kind = Tutorial.PaletteKind;
@@ -178,16 +222,14 @@ namespace VaticanDefendor.Client.Shell
                 _tutorialPaletteKind = Kind;
                 _palette.anchoredPosition = Vector2.zero;
                 UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(_palette);
-                if (Kind == 0 && _selectedKind != 0)
-                {
-                    _selectedKind = 0;
-                    CancelBuildGesture();
-                }
+                CancelBuildGesture();
+                _selectedKind = 0;
                 RefreshBuildingSelection();
             }
-            if (Kind != 0 && _selectedKind != (StructureKind)Kind)
+            if (Kind == 0)
             {
-                _selectedKind = (StructureKind)Kind;
+                CancelBuildGesture();
+                _selectedKind = 0;
                 RefreshBuildingSelection();
             }
             PreviousBuildings.gameObject.SetActive(false);
@@ -203,7 +245,7 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
             string Title = "Энергия";
-            string Body = "За настоящий забег списывается энергия.\nСчёт этой стражи не трогаем.";
+            string Body = "В настоящем забеге списывается энергия.\nВ обучении счёт аккаунта не меняется.";
             string Action = "Дальше";
             if (Tutorial.TrainingPage == TutorialMission.PageShop)
             {
@@ -275,6 +317,55 @@ namespace VaticanDefendor.Client.Shell
             return Lines.ToString();
         }
 
+        private void RenderMoveHint(ClientTutorialSnapshot Tutorial, bool bVisible)
+        {
+            bool bShow = bVisible && Tutorial.MoveHint != 0 && _moveHint != null;
+            _moveHint.gameObject.SetActive(bShow);
+            if (!bShow)
+            {
+                return;
+            }
+            bool bRun = Tutorial.MoveHint == TutorialMission.MoveRun;
+            float Travel = Mathf.PingPong(Time.unscaledTime * 0.55f, 1f);
+            float Reach = bRun
+                ? Mathf.Lerp(_presentation.JoystickRadius, _presentation.RunRadius, Travel)
+                : Mathf.Lerp(12f, _presentation.JoystickRadius - 8f, Travel);
+            _moveStick.SetLessonOffset(new Vector2(0.45f, 0.9f).normalized * Reach);
+        }
+
+        private void RenderApproachArrows(ClientTutorialSnapshot Tutorial, bool bVisible)
+        {
+            if (_approach == null)
+            {
+                return;
+            }
+            Camera Battle = _battleSurface != null ? _battleSurface.OutputCamera : null;
+            Vector2 Hero = new Vector2(_model.HeroPosition.x, _model.HeroPosition.z);
+            bool bShow = bVisible && Tutorial.Approach && Battle != null && _model.HasHero &&
+                Vector2.Distance(Hero, Tutorial.Marker) > 3.5f;
+            _approach.gameObject.SetActive(bShow);
+            if (!bShow)
+            {
+                return;
+            }
+            Vector3 World = new Vector3(Tutorial.Marker.x, _model.HeroPosition.y, Tutorial.Marker.y);
+            Vector3 Viewport = Battle.WorldToViewportPoint(World);
+            Vector2 Direction = new Vector2(Viewport.x - 0.5f, Viewport.y - 0.5f);
+            if (Viewport.z < 0f)
+            {
+                Direction = -Direction;
+            }
+            if (Direction.sqrMagnitude < 0.0001f)
+            {
+                Direction = Vector2.up;
+            }
+            Rect Area = _battleArea.rect;
+            Vector2 Half = Area.size * 0.5f - new Vector2(72f, 72f);
+            float Scale = Mathf.Min(Half.x / Mathf.Max(0.001f, Mathf.Abs(Direction.x)), Half.y / Mathf.Max(0.001f, Mathf.Abs(Direction.y)));
+            _approach.anchoredPosition = Direction * Scale;
+            _approach.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(Direction.y, Direction.x) * Mathf.Rad2Deg - 90f);
+        }
+
         private void RenderTutorialMarker(ClientTutorialSnapshot Tutorial, bool bVisible)
         {
             bool bShow = bVisible && Tutorial.ShowMarker;
@@ -288,27 +379,123 @@ namespace VaticanDefendor.Client.Shell
             }
             if (_tutorialMarker == null)
             {
-                _tutorialMarker = new GameObject("TutorialMarker");
-                AddTutorialMarkerPart(TutorialMarkerDiscScale, TutorialMarkerDiscScale.y);
-                AddTutorialMarkerPart(TutorialMarkerColumnScale, TutorialMarkerColumnScale.y);
+                CreateTutorialWorldMarker();
             }
-            RiverMapConfiguration Surface = _mapSurface.Surface;
+            RiverMapConfiguration Surface = _battleSurface.Surface;
             // A ford lies in shallow water; below the water plane the disc would be hidden.
             float Height = Surface != null
                 ? Mathf.Max(Surface.Height(Tutorial.Marker.x, Tutorial.Marker.y), Surface.WaterLevel)
                 : 0;
             _tutorialMarker.transform.position = new Vector3(Tutorial.Marker.x, Height, Tutorial.Marker.y);
             _tutorialMarker.SetActive(true);
+            if (_tutorialMarkerArrow != null)
+            {
+                _tutorialMarkerArrow.localPosition = new Vector3(0f, 2.35f + Mathf.Sin(Time.unscaledTime * 2.4f) * 0.18f, 0f);
+                Camera BattleCamera = _battleSurface != null ? _battleSurface.OutputCamera : null;
+                if (BattleCamera != null)
+                {
+                    Vector3 TowardCamera = BattleCamera.transform.position - _tutorialMarkerArrow.position;
+                    TowardCamera.y = 0f;
+                    if (TowardCamera.sqrMagnitude > 0.01f)
+                    {
+                        _tutorialMarkerArrow.rotation = Quaternion.LookRotation(TowardCamera);
+                    }
+                }
+            }
         }
 
-        private void AddTutorialMarkerPart(Vector3 Scale, float Elevation)
+        private void CreateTutorialWorldMarker()
         {
-            GameObject Part = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(Part.GetComponent<Collider>());
+            _tutorialMarker = new GameObject("TutorialMarker");
+            Material Brass = TutorialMarkerMaterial(SiegeUiTheme.Brass, 0.55f);
+            Material Ink = TutorialMarkerMaterial(SiegeUiTheme.Inset, 0.2f);
+            AddTutorialMarkerMesh("RingShade", TutorialRingMesh(1.55f, 2.45f, 32), Ink, new Vector3(0f, 0.05f, 0f));
+            AddTutorialMarkerMesh("Ring", TutorialRingMesh(1.75f, 2.2f, 32), Brass, new Vector3(0f, 0.1f, 0f));
+            _tutorialMarkerArrow = AddTutorialMarkerMesh("Arrow", TutorialArrowMesh(), Brass, new Vector3(0f, 2.35f, 0f)).transform;
+        }
+
+        private GameObject AddTutorialMarkerMesh(string Name, Mesh Mesh, Material Material, Vector3 LocalPosition)
+        {
+            GameObject Part = new GameObject(Name);
             Part.transform.SetParent(_tutorialMarker.transform, false);
-            Part.transform.localPosition = new Vector3(0, Elevation, 0);
-            Part.transform.localScale = Scale;
-            Part.GetComponent<Renderer>().material.color = SiegeUiTheme.Brass;
+            Part.transform.localPosition = LocalPosition;
+            Part.AddComponent<MeshFilter>().sharedMesh = Mesh;
+            MeshRenderer Renderer = Part.AddComponent<MeshRenderer>();
+            Renderer.sharedMaterial = Material;
+            Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            Renderer.receiveShadows = false;
+            return Part;
+        }
+
+        private static Material TutorialMarkerMaterial(Color Color, float Emission)
+        {
+            Shader Lit = Shader.Find("Universal Render Pipeline/Lit");
+            if (Lit == null)
+            {
+                Lit = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            Material Material = new Material(Lit);
+            Material.color = Color;
+            if (Material.HasProperty("_EmissionColor"))
+            {
+                Material.EnableKeyword("_EMISSION");
+                Material.SetColor("_EmissionColor", Color * Emission);
+            }
+            return Material;
+        }
+
+        private static Mesh TutorialRingMesh(float Inner, float Outer, int Sides)
+        {
+            Mesh Mesh = new Mesh { name = "TutorialRing" };
+            Vector3[] Vertices = new Vector3[(Sides + 1) * 2];
+            int[] Triangles = new int[Sides * 6];
+            for (int Index = 0; Index <= Sides; Index++)
+            {
+                float Angle = Index * Mathf.PI * 2f / Sides;
+                Vector3 Direction = new Vector3(Mathf.Sin(Angle), 0f, Mathf.Cos(Angle));
+                Vertices[Index * 2] = Direction * Inner;
+                Vertices[Index * 2 + 1] = Direction * Outer;
+            }
+            for (int Index = 0; Index < Sides; Index++)
+            {
+                int Vertex = Index * 2;
+                int Triangle = Index * 6;
+                Triangles[Triangle] = Vertex;
+                Triangles[Triangle + 1] = Vertex + 1;
+                Triangles[Triangle + 2] = Vertex + 3;
+                Triangles[Triangle + 3] = Vertex;
+                Triangles[Triangle + 4] = Vertex + 3;
+                Triangles[Triangle + 5] = Vertex + 2;
+            }
+            Mesh.vertices = Vertices;
+            Mesh.triangles = Triangles;
+            Mesh.RecalculateNormals();
+            return Mesh;
+        }
+
+        private static Mesh TutorialArrowMesh()
+        {
+            // Chevron in the XY plane, tip down, so LookRotation shows it to the battle camera.
+            Vector3 Tip = new Vector3(0f, -0.55f, 0f);
+            Vector3 Left = new Vector3(-0.62f, 0.42f, 0f);
+            Vector3 Right = new Vector3(0.62f, 0.42f, 0f);
+            Vector3 Notch = new Vector3(0f, 0.02f, 0f);
+            const float Depth = 0.07f;
+            Vector3[] Face = { Tip, Right, Notch, Tip, Notch, Left };
+            Vector3[] Vertices = new Vector3[Face.Length * 2];
+            int[] Triangles = new int[Face.Length * 2];
+            for (int Index = 0; Index < Face.Length; Index++)
+            {
+                Vertices[Index] = Face[Index] + Vector3.forward * Depth;
+                Vertices[Index + Face.Length] = Face[Index] - Vector3.forward * Depth;
+                Triangles[Index] = Index;
+                Triangles[Index + Face.Length] = Face.Length * 2 - 1 - Index;
+            }
+            Mesh Mesh = new Mesh { name = "TutorialArrow" };
+            Mesh.vertices = Vertices;
+            Mesh.triangles = Triangles;
+            Mesh.RecalculateNormals();
+            return Mesh;
         }
 
         private void DestroyTutorialMarker()
@@ -317,12 +504,20 @@ namespace VaticanDefendor.Client.Shell
             {
                 return;
             }
+            foreach (MeshFilter Filter in _tutorialMarker.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (Filter.sharedMesh != null)
+                {
+                    Destroy(Filter.sharedMesh);
+                }
+            }
             foreach (Renderer Part in _tutorialMarker.GetComponentsInChildren<Renderer>(true))
             {
                 Destroy(Part.sharedMaterial);
             }
             Destroy(_tutorialMarker);
             _tutorialMarker = null;
+            _tutorialMarkerArrow = null;
         }
     }
 }

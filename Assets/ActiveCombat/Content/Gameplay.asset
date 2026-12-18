@@ -24,10 +24,18 @@ MonoBehaviour:
     IronChestMaximumIron: 4
     IronChestPickupRadius: 2.2
     IronChestOpeningSeconds: 0.42
-    CombatRevision: 1
+    CombatRevision: 2
     EnemyDamageMultiplier: 2
+    RemainingEnemiesBeforeNextWave: 2
     Combat:
       HeroDamageMultiplier: 0.7
+      CannonSpeed: 14
+      CannonBlastRadius: 2.3
+      CannonPush: 3.2
+      CannonDamageMultiplier: 2
+      CannonIntervalMultiplier: 2.6
+      ArcherIntervalMultiplier: 0.65
+      ShieldHalfAngleDegrees: 65
       AutoPush: 1.2
       AutoPushDuration: 0.2
       AutoRecoilDuration: 0.3
@@ -122,6 +130,38 @@ MonoBehaviour:
       DashDuration: 0
       ThrustLength: 0
       ProjectileSpeed: 11
+      SpawnWeight: 1
+    - Kind: 4
+      Health: 78
+      Speed: 1.95
+      SpeedVariation: 0
+      Damage: 8
+      Range: 2.6
+      HalfWidth: 0.8
+      Windup: 0.95
+      Recovery: 1.55
+      FormationDistance: 2
+      MinimumRange: 0
+      DashDistance: 0
+      DashDuration: 0
+      ThrustLength: 0
+      ProjectileSpeed: 0
+      SpawnWeight: 2
+    - Kind: 5
+      Health: 85
+      Speed: 1.25
+      SpeedVariation: 0
+      Damage: 18
+      Range: 10
+      HalfWidth: 2.4
+      Windup: 1.45
+      Recovery: 4
+      FormationDistance: 9
+      MinimumRange: 6
+      DashDistance: 0
+      DashDuration: 0
+      ThrustLength: 0
+      ProjectileSpeed: 12
       SpawnWeight: 1
     InitialResources:
       Wood: 100

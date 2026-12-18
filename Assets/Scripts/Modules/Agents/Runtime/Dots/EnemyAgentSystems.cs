@@ -71,6 +71,24 @@ namespace VaticanDefendor.Agents
             SystemAPI.SetSingleton(new NavigationGoalRequest { Active = (byte)(Church != Entity.Null ? 1 : 0), Target = Church, Position = ChurchPosition });
             // IsEmpty respects Simulate enable bits; RequireForUpdate would ignore them.
             if (World.IsClient() && _simulatedEnemies.IsEmpty) return;
+            if (World.IsClient())
+            {
+                ComponentLookup<CombatImpactState> ClientImpacts = SystemAPI.GetComponentLookup<CombatImpactState>(true);
+                foreach (var (Health, Goal, Enemy) in SystemAPI.Query<RefRO<CombatHealth>, RefRW<NavigationGoal>>()
+                    .WithAll<EnemyAgentTag, Simulate>().WithEntityAccess())
+                {
+                    Entity Target = Goal.ValueRO.Target;
+                    if (Health.ValueRO.Dead != 0 || !EntityManager.HasComponent<CombatHealth>(Target) ||
+                        EntityManager.GetComponentData<CombatHealth>(Target).Dead != 0 ||
+                        ClientImpacts.TryGetComponent(Enemy, out CombatImpactState Impact) && Impact.SkeletalFlight != 0)
+                    {
+                        Goal.ValueRW.Active = 0;
+                        continue;
+                    }
+                    Goal.ValueRW.Position = EntityManager.GetComponentData<LocalTransform>(Target).Position.xz;
+                }
+                return;
+            }
             CombatFeelConfiguration Feel = _defaultFeel;
             if (!_feel.IsEmptyIgnoreFilter)
             {
@@ -186,7 +204,8 @@ namespace VaticanDefendor.Agents
                     Goal.ValueRW.Target = Target;
                     Goal.ValueRW.Active = (byte)(bActive ? 1 : 0);
                     Goal.ValueRW.Position = TargetPosition;
-                    Goal.ValueRW.StoppingDistanceMeters = Tuning.ValueRO.AttackRadiusMeters + 0.45f;
+                    bool bHeroTarget = Target != Entity.Null && EntityManager.HasComponent<HeroCombatStamina>(Target);
+                    Goal.ValueRW.StoppingDistanceMeters = Tuning.ValueRO.ApproachDistance(bHeroTarget);
                 }
             }
             finally
@@ -254,16 +273,18 @@ namespace VaticanDefendor.Agents
                     {
                         float2 Away = Position - EntityManager.GetComponentData<LocalTransform>(Target).Position.xz;
                         float Distance = math.length(Away);
-                        bool bMinimumRange = EntityManager.HasComponent<HeroCombatStamina>(Target) || EntityManager.HasComponent<ChurchTag>(Target);
+                        bool bHeroTarget = EntityManager.HasComponent<HeroCombatStamina>(Target);
+                        bool bMinimumRange = bHeroTarget || EntityManager.HasComponent<ChurchTag>(Target);
+                        float Stop = Combat.ApproachDistance(bHeroTarget);
                         if (bMinimumRange && Distance < Combat.MinimumRange)
                         {
                             Direction = math.normalizesafe(Away, new float2(0, 1));
                             Travel = math.min(Travel, Combat.MinimumRange - Distance);
                         }
-                        else if (Distance > Combat.AttackRadiusMeters + 0.45f &&
+                        else if (Distance > Stop &&
                             Navigation.HasClearApproach(Position, Position - Away, Target))
                         {
-                            Travel = math.min(Travel, Distance - Combat.AttackRadiusMeters - 0.45f);
+                            Travel = math.min(Travel, Distance - Stop);
                         }
                     }
                 }
@@ -322,7 +343,7 @@ namespace VaticanDefendor.Agents
             ComponentLookup<CombatImpactState> Impacts = SystemAPI.GetComponentLookup<CombatImpactState>(true);
             foreach (var (Health, Position, Steering, Tuning, Attack, Intents, Enemy) in
                 SystemAPI.Query<RefRO<CombatHealth>, RefRO<LocalTransform>, RefRO<NavigationSteering>,
-                    RefRO<EnemyCombatTuning>, RefRO<EnemyCombatAttackState>, DynamicBuffer<EnemyAttackIntent>>()
+                    RefRO<EnemyCombatTuning>, RefRW<EnemyCombatAttackState>, DynamicBuffer<EnemyAttackIntent>>()
                     .WithAll<EnemyAgentTag, Simulate>().WithEntityAccess())
             {
                 Intents.Clear();
@@ -335,9 +356,15 @@ namespace VaticanDefendor.Agents
                 {
                     continue;
                 }
+                if (Tuning.ValueRO.Kind == EnemyCombatConfiguration.ShieldBearer || Tuning.ValueRO.Kind == EnemyCombatConfiguration.Catapult)
+                {
+                    Attack.ValueRW.Direction = math.normalizesafe(
+                        EntityManager.GetComponentData<LocalTransform>(Target).Position.xz - Position.ValueRO.Position.xz, new float2(0, 1));
+                }
+                bool bHeroTarget = EntityManager.HasComponent<HeroCombatStamina>(Target);
                 if (EntityManager.GetComponentData<CombatHealth>(Target).Dead == 0 &&
                     math.distance(Position.ValueRO.Position.xz, EntityManager.GetComponentData<LocalTransform>(Target).Position.xz) <=
-                    Tuning.ValueRO.AttackRadiusMeters + 0.5f)
+                    Tuning.ValueRO.AttackStartDistance(bHeroTarget))
                 {
                     Intents.Add(new EnemyAttackIntent { Target = Target });
                 }

@@ -2589,6 +2589,40 @@ MonoBehaviour:
   - {fileID: 4300000, guid: b52f26880b65bcb4aa6577c07edfbaa7, type: 2}
   - {fileID: 4300000, guid: 7b2f7590ccab7d74b967833a0a5fd130, type: 2}
   - {fileID: 4300000, guid: 77ed63877342c0642849839d791bbbf2, type: 2}
+  - {fileID: 4300000, guid: 24a9af1f8f94dcc48b692c918ddeff55, type: 2}
+  - {fileID: 4300000, guid: 964638d4e218ae54db7fbb403a0cabba, type: 2}
+  - {fileID: 4300000, guid: d93a9d8fccdaf2b49899e8ead987d917, type: 2}
+  - {fileID: 4300000, guid: ec64b647037ace2448d6020847dba741, type: 2}
+  - {fileID: 4300000, guid: 1a31fe8a32b1017478eaf1da2bd27aab, type: 2}
+  - {fileID: 4300000, guid: d507a9fd04701bf499ff47be8c507e05, type: 2}
+  - {fileID: 4300000, guid: 0f10f507192ac0a47bf32021166f02f9, type: 2}
+  - {fileID: 4300000, guid: 55947f20f4ddc524f8b161a4fb8e7851, type: 2}
+  - {fileID: 4300000, guid: f236dcc5a005d5c43aa77ae95bc9570b, type: 2}
+  - {fileID: 4300000, guid: 85e8dd9e20687394693df8ea74cd8a21, type: 2}
+  - {fileID: 4300000, guid: 523031e57e3f4b2429a018280e4b6062, type: 2}
+  - {fileID: 4300000, guid: 3e86404531c8eb243bb7c40c00d451b5, type: 2}
+  - {fileID: 4300000, guid: d330cb07668ff884987511d7dfe4a5bd, type: 2}
+  - {fileID: 4300000, guid: a0b64fe2789fdda419282945e455f3dc, type: 2}
+  - {fileID: 4300000, guid: 200d07fd7d1f14d418df752f666ff82f, type: 2}
+  - {fileID: 4300000, guid: 8e325fe5323860f41a6e69c16c664435, type: 2}
+  - {fileID: 4300000, guid: 55bc14823f5b25b4091f42c4159a4d23, type: 2}
+  - {fileID: 4300000, guid: 85ff56603c6f8b34da3a9edf1ad7505e, type: 2}
+  - {fileID: 4300000, guid: 72bf0a3d44318e6469c0c2721c41fa8d, type: 2}
+  - {fileID: 4300000, guid: 0b0d945fe9dc4b24d9cfb191278e0660, type: 2}
+  - {fileID: 4300000, guid: b2feab7a9f5740c44987ab06e1d99aa0, type: 2}
+  - {fileID: 4300000, guid: a671e60a3d003ff4985f3b917b470103, type: 2}
+  - {fileID: 4300000, guid: 6806556b0a397d64cbb2fe04038de8ef, type: 2}
+  - {fileID: 4300000, guid: 21cc952914f46f9499b47a5b3e2b79f7, type: 2}
+  - {fileID: 4300000, guid: cca23db8a3626944bab8ec3c4929f7ea, type: 2}
+  - {fileID: 4300000, guid: 4fb225172f9b32140a8814f2db1af24b, type: 2}
+  - {fileID: 4300000, guid: d7b5b920ffa42b84985535c3f3823fbe, type: 2}
+  - {fileID: 4300000, guid: e4f1af8c833369b4e9bb1be7b991abd4, type: 2}
+  - {fileID: 4300000, guid: 47bf378101244df438b020a8d951702a, type: 2}
+  - {fileID: 4300000, guid: 0c16776aef214474cb8ac8fa56b32ea0, type: 2}
+  - {fileID: 4300000, guid: bb25fc8bd4f7c2e4a89155cfaf450fa3, type: 2}
+  - {fileID: 4300000, guid: 62deff0e30a3fe747925e3e13bed6b64, type: 2}
+  - {fileID: 4300000, guid: f97a12a9dc06f0f4d811fef75147e7d5, type: 2}
+  - {fileID: 4300000, guid: 209f951556e86e843b9584ef320d703c, type: 2}
   Materials:
   - {fileID: 2100000, guid: 5bff4cf9d63d1f94b9e202c81f6328f3, type: 2}
   - {fileID: 2084952408409934844}
@@ -2696,6 +2730,16 @@ MonoBehaviour:
   - {fileID: 2100000, guid: b36233ce37450e74c8301f4a0d73a195, type: 2}
   - {fileID: 2100000, guid: 0d3bccb68454efb43b2ea0a35fbdc5d7, type: 2}
   - {fileID: 2100000, guid: 9345a5e80c122674dbc97471aa4b12f9, type: 2}
+  - {fileID: 2100000, guid: e88b6951f093a0946824f438d6561970, type: 2}
+  - {fileID: 2100000, guid: 479701bfca16f004d9f15a216578f6d2, type: 2}
+  - {fileID: 2100000, guid: 200a1bd857c8b4f4fa6d40f1aa187314, type: 2}
+  - {fileID: 2100000, guid: f18fd278843c6b8409e901cf8e9e21e3, type: 2}
+  - {fileID: 2100000, guid: cf836ddf53088434e93520a55e72b8cc, type: 2}
+  - {fileID: 2100000, guid: 73effbf7d408b144aae36bd4b52b8544, type: 2}
+  - {fileID: 2100000, guid: a856e4a73a3b5594e9ef9d8e0aebd8b0, type: 2}
+  - {fileID: 2100000, guid: 182826b136c35b74b8a8944fe13a6a59, type: 2}
+  - {fileID: 2100000, guid: 27fb1f2a81e390647b2453722b2a2f56, type: 2}
+  - {fileID: 2100000, guid: a32afad48828e7b4b8fcf080201cc71a, type: 2}
   Models:
   - Name: Player
     Parts:
@@ -15067,6 +15111,4274 @@ MonoBehaviour:
       PartIndex: 0
       Pivot: {x: 0, y: 0, z: 0}
       bCastShadows: 0
+  - Name: Cannonball
+    Parts:
+    - Mesh: 110
+      Submesh: 0
+      Materials: 6a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Masonry
+    Parts:
+    - Mesh: 111
+      Submesh: 0
+      Materials: 6a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: BastionShield
+    Parts:
+    - Mesh: 112
+      Submesh: 0
+      Materials: 6b000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Mangonel
+    Parts:
+    - Mesh: 113
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 113
+      Submesh: 1
+      Materials: 5a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 113
+      Submesh: 2
+      Materials: 6a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: ThrowingArm
+    Parts:
+    - Mesh: 114
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 10
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 114
+      Submesh: 1
+      Materials: 6a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 10
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: SlingStone
+    Parts:
+    - Mesh: 115
+      Submesh: 0
+      Materials: 6a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 11
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Bombard
+    Parts:
+    - Mesh: 116
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 12
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 116
+      Submesh: 1
+      Materials: 5a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 12
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 116
+      Submesh: 2
+      Materials: 6a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 12
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Wall2
+    Parts:
+    - Mesh: 117
+      Submesh: 0
+      Materials: 6c000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1.43, g: 1.36, b: 1.54, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: HealingShrine2
+    Parts:
+    - Mesh: 118
+      Submesh: 0
+      Materials: 6d000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 118
+      Submesh: 1
+      Materials: 6e000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 0.78, g: 0.74, b: 0.59, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Wall3
+    Parts:
+    - Mesh: 119
+      Submesh: 0
+      Materials: 6c000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1.43, g: 1.36, b: 1.54, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 119
+      Submesh: 1
+      Materials: 6d000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1.43, g: 1.36, b: 1.54, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: HealingShrine3
+    Parts:
+    - Mesh: 120
+      Submesh: 0
+      Materials: 6d000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 120
+      Submesh: 1
+      Materials: 6e000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 0.78, g: 0.74, b: 0.59, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Church2
+    Parts:
+    - Mesh: 121
+      Submesh: 0
+      Materials: 6f000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Church3
+    Parts:
+    - Mesh: 122
+      Submesh: 0
+      Materials: 6f000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 122
+      Submesh: 1
+      Materials: 6d000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1.73, g: 1.52, b: 1.58, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 122
+      Submesh: 2
+      Materials: 63000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 122
+      Submesh: 3
+      Materials: 70000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 122
+      Submesh: 4
+      Materials: 6a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Church4
+    Parts:
+    - Mesh: 123
+      Submesh: 0
+      Materials: 6f000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 123
+      Submesh: 1
+      Materials: 6d000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1.73, g: 1.52, b: 1.58, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 123
+      Submesh: 2
+      Materials: 63000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 123
+      Submesh: 3
+      Materials: 70000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 123
+      Submesh: 4
+      Materials: 6a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Church5
+    Parts:
+    - Mesh: 124
+      Submesh: 0
+      Materials: 6f000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 124
+      Submesh: 1
+      Materials: 6d000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1.73, g: 1.52, b: 1.58, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 124
+      Submesh: 2
+      Materials: 63000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 124
+      Submesh: 3
+      Materials: 70000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 124
+      Submesh: 4
+      Materials: 6a000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: Tower2
+    Parts:
+    - Mesh: 125
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 125
+      Submesh: 1
+      Materials: 71000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: TowerArchers
+    Parts:
+    - Mesh: 126
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 126
+      Submesh: 1
+      Materials: 71000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 126
+      Submesh: 2
+      Materials: 72000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 126
+      Submesh: 3
+      Materials: 70000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: TowerCannon
+    Parts:
+    - Mesh: 127
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+    - Mesh: 127
+      Submesh: 1
+      Materials: 6c000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1.43, g: 1.36, b: 1.54, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: RuinsTower
+    Parts:
+    - Mesh: 128
+      Submesh: 0
+      Materials: 61000000i
+      Matrix:
+        e00: 100
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: -0.000014901161
+        e12: -124.99999
+        e13: 1.1801375
+        e20: 0
+        e21: 99.99999
+        e22: -0.000011920929
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 128
+      Submesh: 1
+      Materials: 61000000i
+      Matrix:
+        e00: 100
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: -0.000014901161
+        e12: -124.99999
+        e13: 1.1801375
+        e20: 0
+        e21: 99.99999
+        e22: -0.000011920929
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 1
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 128
+      Submesh: 2
+      Materials: 61000000i
+      Matrix:
+        e00: 100
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: -0.000014901161
+        e12: -124.99999
+        e13: 1.1801375
+        e20: 0
+        e21: 99.99999
+        e22: -0.000011920929
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 2
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 128
+      Submesh: 3
+      Materials: 61000000i
+      Matrix:
+        e00: 100
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: -0.000014901161
+        e12: -124.99999
+        e13: 1.1801375
+        e20: 0
+        e21: 99.99999
+        e22: -0.000011920929
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 3
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 128
+      Submesh: 4
+      Materials: 61000000i
+      Matrix:
+        e00: 100
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: -0.000014901161
+        e12: -124.99999
+        e13: 1.1801375
+        e20: 0
+        e21: 99.99999
+        e22: -0.000011920929
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 4
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 128
+      Submesh: 5
+      Materials: 61000000i
+      Matrix:
+        e00: 100
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: -0.000014901161
+        e12: -124.99999
+        e13: 1.1801375
+        e20: 0
+        e21: 99.99999
+        e22: -0.000011920929
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 5
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 128
+      Submesh: 6
+      Materials: 61000000i
+      Matrix:
+        e00: 100
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: -0.000014901161
+        e12: -124.99999
+        e13: 1.1801375
+        e20: 0
+        e21: 99.99999
+        e22: -0.000011920929
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 6
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 128
+      Submesh: 7
+      Materials: 61000000i
+      Matrix:
+        e00: 100
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: -0.000014901161
+        e12: -124.99999
+        e13: 1.1801375
+        e20: 0
+        e21: 99.99999
+        e22: -0.000011920929
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 7
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+  - Name: RuinsChurch
+    Parts:
+    - Mesh: 129
+      Submesh: 0
+      Materials: 5e000000i
+      Matrix:
+        e00: 0.25854605
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.25854605
+        e12: 0
+        e13: 0.000082847095
+        e20: 0
+        e21: 0
+        e22: 0.25854605
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 129
+      Submesh: 1
+      Materials: 5e000000i
+      Matrix:
+        e00: 0.25854605
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.25854605
+        e12: 0
+        e13: 0.000082847095
+        e20: 0
+        e21: 0
+        e22: 0.25854605
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 1
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 129
+      Submesh: 2
+      Materials: 5e000000i
+      Matrix:
+        e00: 0.25854605
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.25854605
+        e12: 0
+        e13: 0.000082847095
+        e20: 0
+        e21: 0
+        e22: 0.25854605
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 2
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 129
+      Submesh: 3
+      Materials: 5e000000i
+      Matrix:
+        e00: 0.25854605
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.25854605
+        e12: 0
+        e13: 0.000082847095
+        e20: 0
+        e21: 0
+        e22: 0.25854605
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 3
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 129
+      Submesh: 4
+      Materials: 5e000000i
+      Matrix:
+        e00: 0.25854605
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.25854605
+        e12: 0
+        e13: 0.000082847095
+        e20: 0
+        e21: 0
+        e22: 0.25854605
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 4
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 129
+      Submesh: 5
+      Materials: 5e000000i
+      Matrix:
+        e00: 0.25854605
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.25854605
+        e12: 0
+        e13: 0.000082847095
+        e20: 0
+        e21: 0
+        e22: 0.25854605
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 5
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 129
+      Submesh: 6
+      Materials: 5e000000i
+      Matrix:
+        e00: 0.25854605
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.25854605
+        e12: 0
+        e13: 0.000082847095
+        e20: 0
+        e21: 0
+        e22: 0.25854605
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 6
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 129
+      Submesh: 7
+      Materials: 5e000000i
+      Matrix:
+        e00: 0.25854605
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.25854605
+        e12: 0
+        e13: 0.000082847095
+        e20: 0
+        e21: 0
+        e22: 0.25854605
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 7
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+  - Name: RuinsHealingShrine
+    Parts:
+    - Mesh: 130
+      Submesh: 0
+      Materials: 5d000000i
+      Matrix:
+        e00: 0.55594295
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.55594295
+        e12: 0
+        e13: 0.00030777443
+        e20: 0
+        e21: 0
+        e22: 0.55594295
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 130
+      Submesh: 1
+      Materials: 5d000000i
+      Matrix:
+        e00: 0.55594295
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.55594295
+        e12: 0
+        e13: 0.00030777443
+        e20: 0
+        e21: 0
+        e22: 0.55594295
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 1
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 130
+      Submesh: 2
+      Materials: 5d000000i
+      Matrix:
+        e00: 0.55594295
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.55594295
+        e12: 0
+        e13: 0.00030777443
+        e20: 0
+        e21: 0
+        e22: 0.55594295
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 2
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 130
+      Submesh: 3
+      Materials: 5d000000i
+      Matrix:
+        e00: 0.55594295
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.55594295
+        e12: 0
+        e13: 0.00030777443
+        e20: 0
+        e21: 0
+        e22: 0.55594295
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 3
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 130
+      Submesh: 4
+      Materials: 5d000000i
+      Matrix:
+        e00: 0.55594295
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.55594295
+        e12: 0
+        e13: 0.00030777443
+        e20: 0
+        e21: 0
+        e22: 0.55594295
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 4
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 130
+      Submesh: 5
+      Materials: 5d000000i
+      Matrix:
+        e00: 0.55594295
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.55594295
+        e12: 0
+        e13: 0.00030777443
+        e20: 0
+        e21: 0
+        e22: 0.55594295
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 5
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 130
+      Submesh: 6
+      Materials: 5d000000i
+      Matrix:
+        e00: 0.55594295
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.55594295
+        e12: 0
+        e13: 0.00030777443
+        e20: 0
+        e21: 0
+        e22: 0.55594295
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 6
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 130
+      Submesh: 7
+      Materials: 5d000000i
+      Matrix:
+        e00: 0.55594295
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.55594295
+        e12: 0
+        e13: 0.00030777443
+        e20: 0
+        e21: 0
+        e22: 0.55594295
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 7
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+  - Name: RuinsWall
+    Parts:
+    - Mesh: 131
+      Submesh: 0
+      Materials: 56000000i
+      Matrix:
+        e00: 0.000000029206277
+        e01: 0
+        e02: 0.48999998
+        e03: 0
+        e10: 0
+        e11: 0.49
+        e12: 0
+        e13: 0
+        e20: -0.48999998
+        e21: 0
+        e22: 0.000000029206277
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 131
+      Submesh: 1
+      Materials: 56000000i
+      Matrix:
+        e00: 0.000000029206277
+        e01: 0
+        e02: 0.48999998
+        e03: 0
+        e10: 0
+        e11: 0.49
+        e12: 0
+        e13: 0
+        e20: -0.48999998
+        e21: 0
+        e22: 0.000000029206277
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 1
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 131
+      Submesh: 2
+      Materials: 56000000i
+      Matrix:
+        e00: 0.000000029206277
+        e01: 0
+        e02: 0.48999998
+        e03: 0
+        e10: 0
+        e11: 0.49
+        e12: 0
+        e13: 0
+        e20: -0.48999998
+        e21: 0
+        e22: 0.000000029206277
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 2
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 131
+      Submesh: 3
+      Materials: 56000000i
+      Matrix:
+        e00: 0.000000029206277
+        e01: 0
+        e02: 0.48999998
+        e03: 0
+        e10: 0
+        e11: 0.49
+        e12: 0
+        e13: 0
+        e20: -0.48999998
+        e21: 0
+        e22: 0.000000029206277
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 3
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 131
+      Submesh: 4
+      Materials: 56000000i
+      Matrix:
+        e00: 0.000000029206277
+        e01: 0
+        e02: 0.48999998
+        e03: 0
+        e10: 0
+        e11: 0.49
+        e12: 0
+        e13: 0
+        e20: -0.48999998
+        e21: 0
+        e22: 0.000000029206277
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 4
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 131
+      Submesh: 5
+      Materials: 56000000i
+      Matrix:
+        e00: 0.000000029206277
+        e01: 0
+        e02: 0.48999998
+        e03: 0
+        e10: 0
+        e11: 0.49
+        e12: 0
+        e13: 0
+        e20: -0.48999998
+        e21: 0
+        e22: 0.000000029206277
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 5
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 131
+      Submesh: 6
+      Materials: 56000000i
+      Matrix:
+        e00: 0.000000029206277
+        e01: 0
+        e02: 0.48999998
+        e03: 0
+        e10: 0
+        e11: 0.49
+        e12: 0
+        e13: 0
+        e20: -0.48999998
+        e21: 0
+        e22: 0.000000029206277
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 6
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+  - Name: RuinsSawmill
+    Parts:
+    - Mesh: 132
+      Submesh: 0
+      Materials: 57000000i
+      Matrix:
+        e00: 0.000000011235661
+        e01: -0
+        e02: -0.32088986
+        e03: 0.0099001955
+        e10: 0
+        e11: 0.31190345
+        e12: -0
+        e13: 0.000029087067
+        e20: 0.1885031
+        e21: 0
+        e22: 0.000000019126528
+        e23: 0.44351444
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 132
+      Submesh: 1
+      Materials: 57000000i
+      Matrix:
+        e00: 0.000000011235661
+        e01: -0
+        e02: -0.32088986
+        e03: 0.0099001955
+        e10: 0
+        e11: 0.31190345
+        e12: -0
+        e13: 0.000029087067
+        e20: 0.1885031
+        e21: 0
+        e22: 0.000000019126528
+        e23: 0.44351444
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 1
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 132
+      Submesh: 2
+      Materials: 57000000i
+      Matrix:
+        e00: 0.000000011235661
+        e01: -0
+        e02: -0.32088986
+        e03: 0.0099001955
+        e10: 0
+        e11: 0.31190345
+        e12: -0
+        e13: 0.000029087067
+        e20: 0.1885031
+        e21: 0
+        e22: 0.000000019126528
+        e23: 0.44351444
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 2
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 132
+      Submesh: 3
+      Materials: 57000000i
+      Matrix:
+        e00: 0.000000011235661
+        e01: -0
+        e02: -0.32088986
+        e03: 0.0099001955
+        e10: 0
+        e11: 0.31190345
+        e12: -0
+        e13: 0.000029087067
+        e20: 0.1885031
+        e21: 0
+        e22: 0.000000019126528
+        e23: 0.44351444
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 3
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 132
+      Submesh: 4
+      Materials: 57000000i
+      Matrix:
+        e00: 0.000000011235661
+        e01: -0
+        e02: -0.32088986
+        e03: 0.0099001955
+        e10: 0
+        e11: 0.31190345
+        e12: -0
+        e13: 0.000029087067
+        e20: 0.1885031
+        e21: 0
+        e22: 0.000000019126528
+        e23: 0.44351444
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 4
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 132
+      Submesh: 5
+      Materials: 57000000i
+      Matrix:
+        e00: 0.000000011235661
+        e01: -0
+        e02: -0.32088986
+        e03: 0.0099001955
+        e10: 0
+        e11: 0.31190345
+        e12: -0
+        e13: 0.000029087067
+        e20: 0.1885031
+        e21: 0
+        e22: 0.000000019126528
+        e23: 0.44351444
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 5
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 132
+      Submesh: 6
+      Materials: 57000000i
+      Matrix:
+        e00: 0.000000011235661
+        e01: -0
+        e02: -0.32088986
+        e03: 0.0099001955
+        e10: 0
+        e11: 0.31190345
+        e12: -0
+        e13: 0.000029087067
+        e20: 0.1885031
+        e21: 0
+        e22: 0.000000019126528
+        e23: 0.44351444
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 6
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 132
+      Submesh: 7
+      Materials: 57000000i
+      Matrix:
+        e00: 0.000000011235661
+        e01: -0
+        e02: -0.32088986
+        e03: 0.0099001955
+        e10: 0
+        e11: 0.31190345
+        e12: -0
+        e13: 0.000029087067
+        e20: 0.1885031
+        e21: 0
+        e22: 0.000000019126528
+        e23: 0.44351444
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 7
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 133
+      Submesh: 0
+      Materials: 62000000i
+      Matrix:
+        e00: 0.5302141
+        e01: 0
+        e02: 0
+        e03: 0.57000005
+        e10: 0
+        e11: 0.41323388
+        e12: 0
+        e13: 0.05668807
+        e20: 0
+        e21: 0
+        e22: 0.43664682
+        e23: -1.02
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 8
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 133
+      Submesh: 1
+      Materials: 62000000i
+      Matrix:
+        e00: 0.5302141
+        e01: 0
+        e02: 0
+        e03: 0.57000005
+        e10: 0
+        e11: 0.41323388
+        e12: 0
+        e13: 0.05668807
+        e20: 0
+        e21: 0
+        e22: 0.43664682
+        e23: -1.02
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 9
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 133
+      Submesh: 2
+      Materials: 62000000i
+      Matrix:
+        e00: 0.5302141
+        e01: 0
+        e02: 0
+        e03: 0.57000005
+        e10: 0
+        e11: 0.41323388
+        e12: 0
+        e13: 0.05668807
+        e20: 0
+        e21: 0
+        e22: 0.43664682
+        e23: -1.02
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 10
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 133
+      Submesh: 3
+      Materials: 62000000i
+      Matrix:
+        e00: 0.5302141
+        e01: 0
+        e02: 0
+        e03: 0.57000005
+        e10: 0
+        e11: 0.41323388
+        e12: 0
+        e13: 0.05668807
+        e20: 0
+        e21: 0
+        e22: 0.43664682
+        e23: -1.02
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 11
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 133
+      Submesh: 4
+      Materials: 62000000i
+      Matrix:
+        e00: 0.5302141
+        e01: 0
+        e02: 0
+        e03: 0.57000005
+        e10: 0
+        e11: 0.41323388
+        e12: 0
+        e13: 0.05668807
+        e20: 0
+        e21: 0
+        e22: 0.43664682
+        e23: -1.02
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 12
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 133
+      Submesh: 5
+      Materials: 62000000i
+      Matrix:
+        e00: 0.5302141
+        e01: 0
+        e02: 0
+        e03: 0.57000005
+        e10: 0
+        e11: 0.41323388
+        e12: 0
+        e13: 0.05668807
+        e20: 0
+        e21: 0
+        e22: 0.43664682
+        e23: -1.02
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 13
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 133
+      Submesh: 6
+      Materials: 62000000i
+      Matrix:
+        e00: 0.5302141
+        e01: 0
+        e02: 0
+        e03: 0.57000005
+        e10: 0
+        e11: 0.41323388
+        e12: 0
+        e13: 0.05668807
+        e20: 0
+        e21: 0
+        e22: 0.43664682
+        e23: -1.02
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 14
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 133
+      Submesh: 7
+      Materials: 62000000i
+      Matrix:
+        e00: 0.5302141
+        e01: 0
+        e02: 0
+        e03: 0.57000005
+        e10: 0
+        e11: 0.41323388
+        e12: 0
+        e13: 0.05668807
+        e20: 0
+        e21: 0
+        e22: 0.43664682
+        e23: -1.02
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 15
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 134
+      Submesh: 0
+      Materials: 57000000i
+      Matrix:
+        e00: 0.29653227
+        e01: 0
+        e02: 0
+        e03: 0.57
+        e10: 0
+        e11: 0.3043364
+        e12: 0
+        e13: 0.89
+        e20: 0
+        e21: 0
+        e22: 0.39022207
+        e23: -1.18
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 16
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 134
+      Submesh: 1
+      Materials: 57000000i
+      Matrix:
+        e00: 0.29653227
+        e01: 0
+        e02: 0
+        e03: 0.57
+        e10: 0
+        e11: 0.3043364
+        e12: 0
+        e13: 0.89
+        e20: 0
+        e21: 0
+        e22: 0.39022207
+        e23: -1.18
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 17
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 134
+      Submesh: 2
+      Materials: 57000000i
+      Matrix:
+        e00: 0.29653227
+        e01: 0
+        e02: 0
+        e03: 0.57
+        e10: 0
+        e11: 0.3043364
+        e12: 0
+        e13: 0.89
+        e20: 0
+        e21: 0
+        e22: 0.39022207
+        e23: -1.18
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 18
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 134
+      Submesh: 3
+      Materials: 57000000i
+      Matrix:
+        e00: 0.29653227
+        e01: 0
+        e02: 0
+        e03: 0.57
+        e10: 0
+        e11: 0.3043364
+        e12: 0
+        e13: 0.89
+        e20: 0
+        e21: 0
+        e22: 0.39022207
+        e23: -1.18
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 19
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 134
+      Submesh: 4
+      Materials: 57000000i
+      Matrix:
+        e00: 0.29653227
+        e01: 0
+        e02: 0
+        e03: 0.57
+        e10: 0
+        e11: 0.3043364
+        e12: 0
+        e13: 0.89
+        e20: 0
+        e21: 0
+        e22: 0.39022207
+        e23: -1.18
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 20
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 134
+      Submesh: 5
+      Materials: 57000000i
+      Matrix:
+        e00: 0.29653227
+        e01: 0
+        e02: 0
+        e03: 0.57
+        e10: 0
+        e11: 0.3043364
+        e12: 0
+        e13: 0.89
+        e20: 0
+        e21: 0
+        e22: 0.39022207
+        e23: -1.18
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 21
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 134
+      Submesh: 6
+      Materials: 57000000i
+      Matrix:
+        e00: 0.29653227
+        e01: 0
+        e02: 0
+        e03: 0.57
+        e10: 0
+        e11: 0.3043364
+        e12: 0
+        e13: 0.89
+        e20: 0
+        e21: 0
+        e22: 0.39022207
+        e23: -1.18
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 22
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 134
+      Submesh: 7
+      Materials: 57000000i
+      Matrix:
+        e00: 0.29653227
+        e01: 0
+        e02: 0
+        e03: 0.57
+        e10: 0
+        e11: 0.3043364
+        e12: 0
+        e13: 0.89
+        e20: 0
+        e21: 0
+        e22: 0.39022207
+        e23: -1.18
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 23
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 135
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 0.25183612
+        e01: 0
+        e02: 0.4133016
+        e03: -0.7614159
+        e10: 0
+        e11: 0.4901901
+        e12: 0
+        e13: 0.16000001
+        e20: -0.28970432
+        e21: 0
+        e22: 0.35927758
+        e23: -1.0511171
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 24
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 135
+      Submesh: 1
+      Materials: 63000000i
+      Matrix:
+        e00: 0.25183612
+        e01: 0
+        e02: 0.4133016
+        e03: -0.7614159
+        e10: 0
+        e11: 0.4901901
+        e12: 0
+        e13: 0.16000001
+        e20: -0.28970432
+        e21: 0
+        e22: 0.35927758
+        e23: -1.0511171
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 25
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 135
+      Submesh: 2
+      Materials: 63000000i
+      Matrix:
+        e00: 0.25183612
+        e01: 0
+        e02: 0.4133016
+        e03: -0.7614159
+        e10: 0
+        e11: 0.4901901
+        e12: 0
+        e13: 0.16000001
+        e20: -0.28970432
+        e21: 0
+        e22: 0.35927758
+        e23: -1.0511171
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 26
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 135
+      Submesh: 3
+      Materials: 63000000i
+      Matrix:
+        e00: 0.25183612
+        e01: 0
+        e02: 0.4133016
+        e03: -0.7614159
+        e10: 0
+        e11: 0.4901901
+        e12: 0
+        e13: 0.16000001
+        e20: -0.28970432
+        e21: 0
+        e22: 0.35927758
+        e23: -1.0511171
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 27
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 135
+      Submesh: 4
+      Materials: 63000000i
+      Matrix:
+        e00: 0.25183612
+        e01: 0
+        e02: 0.4133016
+        e03: -0.7614159
+        e10: 0
+        e11: 0.4901901
+        e12: 0
+        e13: 0.16000001
+        e20: -0.28970432
+        e21: 0
+        e22: 0.35927758
+        e23: -1.0511171
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 28
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 135
+      Submesh: 5
+      Materials: 63000000i
+      Matrix:
+        e00: 0.25183612
+        e01: 0
+        e02: 0.4133016
+        e03: -0.7614159
+        e10: 0
+        e11: 0.4901901
+        e12: 0
+        e13: 0.16000001
+        e20: -0.28970432
+        e21: 0
+        e22: 0.35927758
+        e23: -1.0511171
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 29
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 135
+      Submesh: 6
+      Materials: 63000000i
+      Matrix:
+        e00: 0.25183612
+        e01: 0
+        e02: 0.4133016
+        e03: -0.7614159
+        e10: 0
+        e11: 0.4901901
+        e12: 0
+        e13: 0.16000001
+        e20: -0.28970432
+        e21: 0
+        e22: 0.35927758
+        e23: -1.0511171
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 30
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 135
+      Submesh: 7
+      Materials: 63000000i
+      Matrix:
+        e00: 0.25183612
+        e01: 0
+        e02: 0.4133016
+        e03: -0.7614159
+        e10: 0
+        e11: 0.4901901
+        e12: 0
+        e13: 0.16000001
+        e20: -0.28970432
+        e21: 0
+        e22: 0.35927758
+        e23: -1.0511171
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 31
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 136
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 0.41217127
+        e01: 0
+        e02: 0.4025116
+        e03: -0.8265994
+        e10: 0
+        e11: 0.9813642
+        e12: 0
+        e13: 0.14
+        e20: -0.47414884
+        e21: 0
+        e22: 0.34989798
+        e23: -1.3744818
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 32
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 136
+      Submesh: 1
+      Materials: 63000000i
+      Matrix:
+        e00: 0.41217127
+        e01: 0
+        e02: 0.4025116
+        e03: -0.8265994
+        e10: 0
+        e11: 0.9813642
+        e12: 0
+        e13: 0.14
+        e20: -0.47414884
+        e21: 0
+        e22: 0.34989798
+        e23: -1.3744818
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 33
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 136
+      Submesh: 2
+      Materials: 63000000i
+      Matrix:
+        e00: 0.41217127
+        e01: 0
+        e02: 0.4025116
+        e03: -0.8265994
+        e10: 0
+        e11: 0.9813642
+        e12: 0
+        e13: 0.14
+        e20: -0.47414884
+        e21: 0
+        e22: 0.34989798
+        e23: -1.3744818
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 34
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 136
+      Submesh: 3
+      Materials: 63000000i
+      Matrix:
+        e00: 0.41217127
+        e01: 0
+        e02: 0.4025116
+        e03: -0.8265994
+        e10: 0
+        e11: 0.9813642
+        e12: 0
+        e13: 0.14
+        e20: -0.47414884
+        e21: 0
+        e22: 0.34989798
+        e23: -1.3744818
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 35
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 136
+      Submesh: 4
+      Materials: 63000000i
+      Matrix:
+        e00: 0.41217127
+        e01: 0
+        e02: 0.4025116
+        e03: -0.8265994
+        e10: 0
+        e11: 0.9813642
+        e12: 0
+        e13: 0.14
+        e20: -0.47414884
+        e21: 0
+        e22: 0.34989798
+        e23: -1.3744818
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 36
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 136
+      Submesh: 5
+      Materials: 63000000i
+      Matrix:
+        e00: 0.41217127
+        e01: 0
+        e02: 0.4025116
+        e03: -0.8265994
+        e10: 0
+        e11: 0.9813642
+        e12: 0
+        e13: 0.14
+        e20: -0.47414884
+        e21: 0
+        e22: 0.34989798
+        e23: -1.3744818
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 37
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 136
+      Submesh: 6
+      Materials: 63000000i
+      Matrix:
+        e00: 0.41217127
+        e01: 0
+        e02: 0.4025116
+        e03: -0.8265994
+        e10: 0
+        e11: 0.9813642
+        e12: 0
+        e13: 0.14
+        e20: -0.47414884
+        e21: 0
+        e22: 0.34989798
+        e23: -1.3744818
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 38
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 136
+      Submesh: 7
+      Materials: 63000000i
+      Matrix:
+        e00: 0.41217127
+        e01: 0
+        e02: 0.4025116
+        e03: -0.8265994
+        e10: 0
+        e11: 0.9813642
+        e12: 0
+        e13: 0.14
+        e20: -0.47414884
+        e21: 0
+        e22: 0.34989798
+        e23: -1.3744818
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 39
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 137
+      Submesh: 0
+      Materials: 63000000i
+      Matrix:
+        e00: 0.3404414
+        e01: 0
+        e02: 0.67923796
+        e03: -0.7426691
+        e10: 0
+        e11: 0.85314435
+        e12: 0
+        e13: 0.40000004
+        e20: -0.39163306
+        e21: 0
+        e22: 0.5904525
+        e23: -1.0947424
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 40
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 137
+      Submesh: 1
+      Materials: 63000000i
+      Matrix:
+        e00: 0.3404414
+        e01: 0
+        e02: 0.67923796
+        e03: -0.7426691
+        e10: 0
+        e11: 0.85314435
+        e12: 0
+        e13: 0.40000004
+        e20: -0.39163306
+        e21: 0
+        e22: 0.5904525
+        e23: -1.0947424
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 41
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 137
+      Submesh: 2
+      Materials: 63000000i
+      Matrix:
+        e00: 0.3404414
+        e01: 0
+        e02: 0.67923796
+        e03: -0.7426691
+        e10: 0
+        e11: 0.85314435
+        e12: 0
+        e13: 0.40000004
+        e20: -0.39163306
+        e21: 0
+        e22: 0.5904525
+        e23: -1.0947424
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 42
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 137
+      Submesh: 3
+      Materials: 63000000i
+      Matrix:
+        e00: 0.3404414
+        e01: 0
+        e02: 0.67923796
+        e03: -0.7426691
+        e10: 0
+        e11: 0.85314435
+        e12: 0
+        e13: 0.40000004
+        e20: -0.39163306
+        e21: 0
+        e22: 0.5904525
+        e23: -1.0947424
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 43
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 137
+      Submesh: 4
+      Materials: 63000000i
+      Matrix:
+        e00: 0.3404414
+        e01: 0
+        e02: 0.67923796
+        e03: -0.7426691
+        e10: 0
+        e11: 0.85314435
+        e12: 0
+        e13: 0.40000004
+        e20: -0.39163306
+        e21: 0
+        e22: 0.5904525
+        e23: -1.0947424
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 44
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 137
+      Submesh: 5
+      Materials: 63000000i
+      Matrix:
+        e00: 0.3404414
+        e01: 0
+        e02: 0.67923796
+        e03: -0.7426691
+        e10: 0
+        e11: 0.85314435
+        e12: 0
+        e13: 0.40000004
+        e20: -0.39163306
+        e21: 0
+        e22: 0.5904525
+        e23: -1.0947424
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 45
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 137
+      Submesh: 6
+      Materials: 63000000i
+      Matrix:
+        e00: 0.3404414
+        e01: 0
+        e02: 0.67923796
+        e03: -0.7426691
+        e10: 0
+        e11: 0.85314435
+        e12: 0
+        e13: 0.40000004
+        e20: -0.39163306
+        e21: 0
+        e22: 0.5904525
+        e23: -1.0947424
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 46
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 137
+      Submesh: 7
+      Materials: 63000000i
+      Matrix:
+        e00: 0.3404414
+        e01: 0
+        e02: 0.67923796
+        e03: -0.7426691
+        e10: 0
+        e11: 0.85314435
+        e12: 0
+        e13: 0.40000004
+        e20: -0.39163306
+        e21: 0
+        e22: 0.5904525
+        e23: -1.0947424
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 47
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+  - Name: RuinsForge
+    Parts:
+    - Mesh: 138
+      Submesh: 0
+      Materials: 5c000000i
+      Matrix:
+        e00: 0.17041479
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.17041479
+        e12: 0
+        e13: 0.000011051374
+        e20: 0
+        e21: 0
+        e22: 0.17041479
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 138
+      Submesh: 1
+      Materials: 5c000000i
+      Matrix:
+        e00: 0.17041479
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.17041479
+        e12: 0
+        e13: 0.000011051374
+        e20: 0
+        e21: 0
+        e22: 0.17041479
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 1
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 138
+      Submesh: 2
+      Materials: 5c000000i
+      Matrix:
+        e00: 0.17041479
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.17041479
+        e12: 0
+        e13: 0.000011051374
+        e20: 0
+        e21: 0
+        e22: 0.17041479
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 2
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 138
+      Submesh: 3
+      Materials: 5c000000i
+      Matrix:
+        e00: 0.17041479
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.17041479
+        e12: 0
+        e13: 0.000011051374
+        e20: 0
+        e21: 0
+        e22: 0.17041479
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 3
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 138
+      Submesh: 4
+      Materials: 5c000000i
+      Matrix:
+        e00: 0.17041479
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.17041479
+        e12: 0
+        e13: 0.000011051374
+        e20: 0
+        e21: 0
+        e22: 0.17041479
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 4
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 138
+      Submesh: 5
+      Materials: 5c000000i
+      Matrix:
+        e00: 0.17041479
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.17041479
+        e12: 0
+        e13: 0.000011051374
+        e20: 0
+        e21: 0
+        e22: 0.17041479
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 5
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 138
+      Submesh: 6
+      Materials: 5c000000i
+      Matrix:
+        e00: 0.17041479
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.17041479
+        e12: 0
+        e13: 0.000011051374
+        e20: 0
+        e21: 0
+        e22: 0.17041479
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 6
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 138
+      Submesh: 7
+      Materials: 5c000000i
+      Matrix:
+        e00: 0.17041479
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.17041479
+        e12: 0
+        e13: 0.000011051374
+        e20: 0
+        e21: 0
+        e22: 0.17041479
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 7
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+  - Name: RuinsQuarry
+    Parts:
+    - Mesh: 139
+      Submesh: 0
+      Materials: 59000000i
+      Matrix:
+        e00: 0.3344671
+        e01: 0
+        e02: 0
+        e03: -0.3344671
+        e10: 0
+        e11: 0.3344671
+        e12: 0
+        e13: 0.00020820943
+        e20: 0
+        e21: 0
+        e22: 0.3344671
+        e23: 0.28429705
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 139
+      Submesh: 1
+      Materials: 59000000i
+      Matrix:
+        e00: 0.3344671
+        e01: 0
+        e02: 0
+        e03: -0.3344671
+        e10: 0
+        e11: 0.3344671
+        e12: 0
+        e13: 0.00020820943
+        e20: 0
+        e21: 0
+        e22: 0.3344671
+        e23: 0.28429705
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 1
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 139
+      Submesh: 2
+      Materials: 59000000i
+      Matrix:
+        e00: 0.3344671
+        e01: 0
+        e02: 0
+        e03: -0.3344671
+        e10: 0
+        e11: 0.3344671
+        e12: 0
+        e13: 0.00020820943
+        e20: 0
+        e21: 0
+        e22: 0.3344671
+        e23: 0.28429705
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 2
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 139
+      Submesh: 3
+      Materials: 59000000i
+      Matrix:
+        e00: 0.3344671
+        e01: 0
+        e02: 0
+        e03: -0.3344671
+        e10: 0
+        e11: 0.3344671
+        e12: 0
+        e13: 0.00020820943
+        e20: 0
+        e21: 0
+        e22: 0.3344671
+        e23: 0.28429705
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 3
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 139
+      Submesh: 4
+      Materials: 59000000i
+      Matrix:
+        e00: 0.3344671
+        e01: 0
+        e02: 0
+        e03: -0.3344671
+        e10: 0
+        e11: 0.3344671
+        e12: 0
+        e13: 0.00020820943
+        e20: 0
+        e21: 0
+        e22: 0.3344671
+        e23: 0.28429705
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 4
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 139
+      Submesh: 5
+      Materials: 59000000i
+      Matrix:
+        e00: 0.3344671
+        e01: 0
+        e02: 0
+        e03: -0.3344671
+        e10: 0
+        e11: 0.3344671
+        e12: 0
+        e13: 0.00020820943
+        e20: 0
+        e21: 0
+        e22: 0.3344671
+        e23: 0.28429705
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 5
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 139
+      Submesh: 6
+      Materials: 59000000i
+      Matrix:
+        e00: 0.3344671
+        e01: 0
+        e02: 0
+        e03: -0.3344671
+        e10: 0
+        e11: 0.3344671
+        e12: 0
+        e13: 0.00020820943
+        e20: 0
+        e21: 0
+        e22: 0.3344671
+        e23: 0.28429705
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 6
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 139
+      Submesh: 7
+      Materials: 59000000i
+      Matrix:
+        e00: 0.3344671
+        e01: 0
+        e02: 0
+        e03: -0.3344671
+        e10: 0
+        e11: 0.3344671
+        e12: 0
+        e13: 0.00020820943
+        e20: 0
+        e21: 0
+        e22: 0.3344671
+        e23: 0.28429705
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 7
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 140
+      Submesh: 0
+      Materials: 5a000000i
+      Matrix:
+        e00: 0.12919502
+        e01: 0
+        e02: 0.39762142
+        e03: 0.5518707
+        e10: 0
+        e11: 0.4180839
+        e12: 0
+        e13: 0.14737374
+        e20: -0.39762142
+        e21: 0
+        e22: 0.12919502
+        e23: -0.5518707
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 8
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 140
+      Submesh: 1
+      Materials: 5a000000i
+      Matrix:
+        e00: 0.12919502
+        e01: 0
+        e02: 0.39762142
+        e03: 0.5518707
+        e10: 0
+        e11: 0.4180839
+        e12: 0
+        e13: 0.14737374
+        e20: -0.39762142
+        e21: 0
+        e22: 0.12919502
+        e23: -0.5518707
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 9
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 140
+      Submesh: 2
+      Materials: 5a000000i
+      Matrix:
+        e00: 0.12919502
+        e01: 0
+        e02: 0.39762142
+        e03: 0.5518707
+        e10: 0
+        e11: 0.4180839
+        e12: 0
+        e13: 0.14737374
+        e20: -0.39762142
+        e21: 0
+        e22: 0.12919502
+        e23: -0.5518707
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 10
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 140
+      Submesh: 3
+      Materials: 5a000000i
+      Matrix:
+        e00: 0.12919502
+        e01: 0
+        e02: 0.39762142
+        e03: 0.5518707
+        e10: 0
+        e11: 0.4180839
+        e12: 0
+        e13: 0.14737374
+        e20: -0.39762142
+        e21: 0
+        e22: 0.12919502
+        e23: -0.5518707
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 11
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 140
+      Submesh: 4
+      Materials: 5a000000i
+      Matrix:
+        e00: 0.12919502
+        e01: 0
+        e02: 0.39762142
+        e03: 0.5518707
+        e10: 0
+        e11: 0.4180839
+        e12: 0
+        e13: 0.14737374
+        e20: -0.39762142
+        e21: 0
+        e22: 0.12919502
+        e23: -0.5518707
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 12
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 140
+      Submesh: 5
+      Materials: 5a000000i
+      Matrix:
+        e00: 0.12919502
+        e01: 0
+        e02: 0.39762142
+        e03: 0.5518707
+        e10: 0
+        e11: 0.4180839
+        e12: 0
+        e13: 0.14737374
+        e20: -0.39762142
+        e21: 0
+        e22: 0.12919502
+        e23: -0.5518707
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 13
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 140
+      Submesh: 6
+      Materials: 5a000000i
+      Matrix:
+        e00: 0.12919502
+        e01: 0
+        e02: 0.39762142
+        e03: 0.5518707
+        e10: 0
+        e11: 0.4180839
+        e12: 0
+        e13: 0.14737374
+        e20: -0.39762142
+        e21: 0
+        e22: 0.12919502
+        e23: -0.5518707
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 14
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 140
+      Submesh: 7
+      Materials: 5a000000i
+      Matrix:
+        e00: 0.12919502
+        e01: 0
+        e02: 0.39762142
+        e03: 0.5518707
+        e10: 0
+        e11: 0.4180839
+        e12: 0
+        e13: 0.14737374
+        e20: -0.39762142
+        e21: 0
+        e22: 0.12919502
+        e23: -0.5518707
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 15
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+  - Name: RuinsIronMine
+    Parts:
+    - Mesh: 141
+      Submesh: 0
+      Materials: 5b000000i
+      Matrix:
+        e00: 0.14770237
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.14770237
+        e12: 0
+        e13: 0.00003810262
+        e20: 0
+        e21: 0
+        e22: 0.14770237
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 141
+      Submesh: 1
+      Materials: 5b000000i
+      Matrix:
+        e00: 0.14770237
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.14770237
+        e12: 0
+        e13: 0.00003810262
+        e20: 0
+        e21: 0
+        e22: 0.14770237
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 1
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 141
+      Submesh: 2
+      Materials: 5b000000i
+      Matrix:
+        e00: 0.14770237
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.14770237
+        e12: 0
+        e13: 0.00003810262
+        e20: 0
+        e21: 0
+        e22: 0.14770237
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 2
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 141
+      Submesh: 3
+      Materials: 5b000000i
+      Matrix:
+        e00: 0.14770237
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.14770237
+        e12: 0
+        e13: 0.00003810262
+        e20: 0
+        e21: 0
+        e22: 0.14770237
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 3
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 141
+      Submesh: 4
+      Materials: 5b000000i
+      Matrix:
+        e00: 0.14770237
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.14770237
+        e12: 0
+        e13: 0.00003810262
+        e20: 0
+        e21: 0
+        e22: 0.14770237
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 4
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 141
+      Submesh: 5
+      Materials: 5b000000i
+      Matrix:
+        e00: 0.14770237
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.14770237
+        e12: 0
+        e13: 0.00003810262
+        e20: 0
+        e21: 0
+        e22: 0.14770237
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 5
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 141
+      Submesh: 6
+      Materials: 5b000000i
+      Matrix:
+        e00: 0.14770237
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.14770237
+        e12: 0
+        e13: 0.00003810262
+        e20: 0
+        e21: 0
+        e22: 0.14770237
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 6
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+    - Mesh: 141
+      Submesh: 7
+      Materials: 5b000000i
+      Matrix:
+        e00: 0.14770237
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 0.14770237
+        e12: 0
+        e13: 0.00003810262
+        e20: 0
+        e21: 0
+        e22: 0.14770237
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 13
+      PartIndex: 7
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 0
+  - Name: Basilica
+    Parts:
+    - Mesh: 142
+      Submesh: 0
+      Materials: 73000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
+  - Name: WatchLights
+    Parts:
+    - Mesh: 143
+      Submesh: 0
+      Materials: 73000000i
+      Matrix:
+        e00: 1
+        e01: 0
+        e02: 0
+        e03: 0
+        e10: 0
+        e11: 1
+        e12: 0
+        e13: 0
+        e20: 0
+        e21: 0
+        e22: 1
+        e23: 0
+        e30: 0
+        e31: 0
+        e32: 0
+        e33: 1
+      Color: {r: 1, g: 1, b: 1, a: 1}
+      WeaponIndex: -1
+      Appearance: 0
+      Animation: 0
+      PartIndex: 0
+      Pivot: {x: 0, y: 0, z: 0}
+      bCastShadows: 1
   StaticObjects:
   - ModelIndex: 38
     Matrix:

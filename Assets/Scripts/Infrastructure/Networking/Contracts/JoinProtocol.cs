@@ -6,7 +6,7 @@ namespace VaticanDefendor.Network
 {
     public static class JoinProtocol
     {
-        public const int Version = 17;
+        public const int Version = 18;
     }
 
     public struct JoinApproval : IApprovalRpcCommand

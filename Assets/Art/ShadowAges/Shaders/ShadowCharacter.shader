@@ -149,6 +149,7 @@ Shader "VaticanDefendor/Skinned Character"
             half3 Normal = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap,sampler_NormalMap,Input.Coordinates));
             half3 Bitangent = cross(Input.Normal,Input.Tangent.xyz) * Input.Tangent.w;
             InputData Lighting = (InputData)0;
+            Lighting.positionCS = Input.Position;
             Lighting.positionWS = Input.WorldPosition;
             Lighting.normalWS = normalize(mul(Normal,half3x3(normalize(Input.Tangent.xyz),normalize(Bitangent),normalize(Input.Normal))));
             Lighting.viewDirectionWS = GetWorldSpaceNormalizeViewDir(Input.WorldPosition);
@@ -192,6 +193,7 @@ Shader "VaticanDefendor/Skinned Character"
             #pragma fragment Fragment
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fog

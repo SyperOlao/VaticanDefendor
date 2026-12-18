@@ -16,6 +16,7 @@ namespace VaticanDefendor.Combat
         [GhostField] public float Maximum;
         [GhostField] public byte Dead;
         [GhostField] public uint HitSequence;
+        [GhostField] public uint BlockSequence;
     }
 
     public struct HeroCombatStamina : IComponentData
@@ -89,6 +90,7 @@ namespace VaticanDefendor.Combat
     public struct EnemyCombatTuning : IComponentData
     {
         [GhostField] public int Kind;
+        [GhostField] public float ShieldCosine;
         [GhostField] public int ArmorTier;
         [GhostField] public float HalfWidth;
         [GhostField] public float MinimumRange;
@@ -100,6 +102,29 @@ namespace VaticanDefendor.Combat
         [GhostField] public float AttackRadiusMeters;
         [GhostField] public float WindupSeconds;
         [GhostField] public float RecoverySeconds;
+
+        public readonly float AttackStartDistance(bool bHero)
+        {
+            if (Kind == 2)
+            {
+                float ContactReach = DashDistance + ThrustLength + 0.4f;
+                if (!bHero)
+                {
+                    ContactReach += 0.6f;
+                }
+                return Unity.Mathematics.math.min(AttackRadiusMeters, ContactReach);
+            }
+            if (Kind == 3 || !bHero)
+            {
+                return AttackRadiusMeters + 0.5f;
+            }
+            return AttackRadiusMeters + 0.4f;
+        }
+
+        public readonly float ApproachDistance(bool bHero)
+        {
+            return Unity.Mathematics.math.max(0, AttackStartDistance(bHero) - 0.05f);
+        }
     }
 
     public struct EnemyCombatConcurrency : IComponentData
@@ -113,6 +138,7 @@ namespace VaticanDefendor.Combat
         [GhostField] public double PhaseEndsSeconds;
         [GhostField] public float Remaining;
         [GhostField] public byte Phase;
+        [GhostField] public float AimDistance;
         [GhostField] public float2 Origin;
         [GhostField] public float2 Direction;
         [GhostField] public uint Sequence;
@@ -134,6 +160,8 @@ namespace VaticanDefendor.Combat
         [GhostField] public float Damage;
         [GhostField] public float Remaining;
         [GhostField] public float Push;
+        [GhostField] public float FlightDistance;
+        [GhostField] public float BlastRadius;
         [GhostField] public byte Friendly;
         [GhostField] public uint Sequence;
         [GhostField] public int SourceId;

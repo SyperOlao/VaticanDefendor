@@ -42,9 +42,13 @@ namespace VaticanDefendor.Client.Shell
         private ClientJoystickGraphic _joystick;
         private SpecialReadyEdgeEffect _readyEdges;
         private SpecialReadyEdgeEffect _damageEdges;
+        private CombatEdgeIndicators _edgeIndicators;
+        private Dictionary<int, uint> _structureHitSequences = new();
+        private Dictionary<int, uint> _nextStructureHitSequences = new();
+        private readonly List<(int StructureId, Vector3 Position, float HitTime)> _structureAlerts = new();
         private readonly List<TMP_Text> _damageNumbers = new();
         private readonly List<ClientDamageNumber> _damageEvents = new();
-        private readonly List<TMP_Text> _structureLevels = new();
+        private readonly List<TMP_Text> _infiniteResourceLabels = new();
         private readonly List<(UnityEngine.UI.Image Frame, UnityEngine.UI.Image Stem, ResourceIconGraphic Icon, TMP_Text Infinity)> _depositMarkers = new();
         private readonly List<Rect> _depositMarkerBounds = new();
         private readonly List<ClientStructureSnapshot> _exploredMapStructures = new();
@@ -82,7 +86,6 @@ namespace VaticanDefendor.Client.Shell
         private Rect _safeArea;
         private float _mapFraction = -1;
         private bool _bound;
-        private bool _artilleryArmed;
         private int _selectedStructure;
         private RectTransform _structureActions;
         private TMP_Text _structureLabel;
@@ -90,6 +93,10 @@ namespace VaticanDefendor.Client.Shell
         private RectTransform _structureProgressFill;
         private UnityEngine.UI.Button _sellButton;
         private UnityEngine.UI.Button _upgradeButton;
+        private UnityEngine.UI.Button _archersButton;
+        private UnityEngine.UI.Button _cannonButton;
+        private ResourceCostView _archersCost;
+        private ResourceCostView _cannonCost;
         private UnityEngine.UI.Button _forgeWeaponButton;
         private UnityEngine.UI.Button _forgeHealthButton;
         private UnityEngine.UI.Button _connectButton;
@@ -144,6 +151,10 @@ namespace VaticanDefendor.Client.Shell
 
         public void Render(ClientShellViewModel Model)
         {
+            if (_model.RunId != Model.RunId)
+            {
+                ClearEdgeIndicators();
+            }
             _model = Model;
             bool bFinished = Model.Run.Phase != VaticanDefendor.RunRules.RunPhase.Active && Model.Run.Revision > 0;
             bool bGame = (bFinished || Model.HasHero) && (Model.Screen == ClientShellScreen.Game || Model.Screen == ClientShellScreen.Menu || Model.Screen == ClientShellScreen.Settings);
@@ -193,12 +204,16 @@ namespace VaticanDefendor.Client.Shell
             _damageEdges.SetReady(ClientCombatDisplaySettings.DamageFlash && Model.Gameplay.FlashRemaining > 0,
                 Mathf.Clamp01(Model.Gameplay.FlashRemaining / 0.18f) * 0.6f);
             _combatHud.Render(Model);
-            RenderTutorial(Model, bFinished, bGame);
             bool bActive = Model.HasHero && Model.Screen == ClientShellScreen.Game &&
                 Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active && Model.Run.Paused == 0 &&
                 (!Model.Tutorial.Active || Model.Tutorial.TrainingPage == 0);
             _combatPointer.enabled = bActive;
             _joystick.enabled = bActive;
+            if (!bActive)
+            {
+                CancelBuildGesture();
+                ClearEdgeIndicators();
+            }
             ClientWeaponSnapshot[] Weapons = Model.Gameplay.Weapons;
             bool bHasWeapon = Weapons != null && Model.Gameplay.Action.ActiveSlot < Weapons.Length;
             _weaponDock.gameObject.SetActive(bActive && bHasWeapon && (!Model.Tutorial.Active || Model.Tutorial.ShowWheel));
@@ -207,6 +222,7 @@ namespace VaticanDefendor.Client.Shell
                 _weaponDockGraphic.Render(Weapons[Model.Gameplay.Action.ActiveSlot]);
             }
             BuildPalette();
+            RenderTutorial(Model, bFinished, bGame);
             if (Model.Construction.LastOperationId != _lastConstructionOperation)
             {
                 _lastConstructionOperation = Model.Construction.LastOperationId;
@@ -367,7 +383,8 @@ namespace VaticanDefendor.Client.Shell
                 _model.HeroPosition, RevealRadius);
             UpdateTacticalMarkers(Map);
             UpdateDamageNumbers(Battle);
-            UpdateStructureLevels(Battle);
+            UpdateInfiniteResourceLabels(Battle);
+            UpdateEdgeIndicators(Battle);
             UpdatePreview();
         }
 
@@ -389,7 +406,11 @@ namespace VaticanDefendor.Client.Shell
             _enemyPositions.Clear();
             if (_split.gameObject.activeSelf && _model.HasHero)
             {
-                _worldPresentation.ReadEnemyPositions(_enemyPositions);
+                IReadOnlyList<Vector3> Positions = _model.Gameplay.EnemyPositions;
+                if (Positions != null)
+                {
+                    _enemyPositions.AddRange(Positions);
+                }
             }
             _enemyMarkers.Render(Map, _mapExploration, _enemyPositions);
             Vector3 Hero = Map.WorldToViewportPoint(_model.HeroPosition);
@@ -512,56 +533,112 @@ namespace VaticanDefendor.Client.Shell
             return Best;
         }
 
-        private void UpdateStructureLevels(Camera Battle)
+        private void ClearEdgeIndicators()
+        {
+            _structureHitSequences.Clear();
+            _nextStructureHitSequences.Clear();
+            _structureAlerts.Clear();
+            _edgeIndicators.enabled = false;
+        }
+
+        private void UpdateEdgeIndicators(Camera Battle)
+        {
+            if (!_combatPointer.enabled || _model.Construction.Structures == null)
+            {
+                return;
+            }
+
+            const float AlertSeconds = 1.65f;
+            float Now = Time.unscaledTime;
+            foreach (ClientStructureSnapshot Structure in _model.Construction.Structures)
+            {
+                if (!Structure.bCanInteract)
+                {
+                    continue;
+                }
+                int StructureId = Structure.StructureId;
+                uint Sequence = Structure.HitSequence;
+                bool bKnown = _structureHitSequences.TryGetValue(StructureId, out uint Previous);
+                _nextStructureHitSequences[StructureId] = Math.Max(Sequence, Previous);
+                if (!bKnown || Sequence <= Previous)
+                {
+                    continue;
+                }
+                int AlertIndex = _structureAlerts.FindIndex(Alert => Alert.StructureId == StructureId);
+                var Alert = (StructureId, Structure.Position, Now);
+                if (AlertIndex >= 0)
+                {
+                    _structureAlerts[AlertIndex] = Alert;
+                }
+                else
+                {
+                    _structureAlerts.Add(Alert);
+                }
+            }
+            (_structureHitSequences, _nextStructureHitSequences) = (_nextStructureHitSequences, _structureHitSequences);
+            _nextStructureHitSequences.Clear();
+
+            _edgeIndicators.BeginFrame();
+            IReadOnlyList<Vector3> Enemies = _model.Gameplay.EnemyPositions;
+            if (Enemies != null)
+            {
+                for (int Index = 0; Index < Enemies.Count; Index++)
+                {
+                    _edgeIndicators.AddEnemy(Battle.WorldToViewportPoint(Enemies[Index]));
+                }
+            }
+            for (int Index = _structureAlerts.Count - 1; Index >= 0; Index--)
+            {
+                var Alert = _structureAlerts[Index];
+                float Age = Now - Alert.HitTime;
+                if (Age >= AlertSeconds)
+                {
+                    _structureAlerts.RemoveAt(Index);
+                    continue;
+                }
+                float Opacity = Mathf.Clamp01((AlertSeconds - Age) / 0.42f);
+                _edgeIndicators.AddStructure(Battle.WorldToViewportPoint(Alert.Position), Opacity, Age);
+            }
+            _edgeIndicators.EndFrame();
+        }
+
+        private void UpdateInfiniteResourceLabels(Camera Battle)
         {
             int Visible = 0;
             if (_model.Screen == ClientShellScreen.Game && _model.Construction.Structures != null)
             {
                 foreach (ClientStructureSnapshot Structure in _model.Construction.Structures)
                 {
-                    if (Structure.StructureId == 0 || Structure.Health <= 0 ||
-                        !Structure.InfiniteResource && !Structure.bSupportsUpgrades)
+                    if (!Structure.InfiniteResource || Structure.StructureId == 0 || Structure.Health <= 0)
                     {
                         continue;
                     }
                     float LabelHeight = Structure.HalfExtent * 2.7f + 0.8f;
-                    if (!Structure.InfiniteResource)
-                    {
-                        LabelHeight = _worldPresentation.BuildingTop(Structure.Kind) + 0.3f;
-                    }
                     Vector3 Viewport = Battle.WorldToViewportPoint(Structure.Position + Vector3.up * LabelHeight);
                     if (Viewport.z <= 0 || Viewport.x < 0 || Viewport.x > 1 || Viewport.y < 0 || Viewport.y > 1)
                     {
                         continue;
                     }
-                    if (Visible == _structureLevels.Count)
+                    if (Visible == _infiniteResourceLabels.Count)
                     {
-                        TMP_Text NewLevel = CombatUIFactory.Text(_battleArea, "StructureLevel", "", Vector2.zero,
+                        TMP_Text NewLabel = CombatUIFactory.Text(_battleArea, "InfiniteResource", "∞", Vector2.zero,
                             Vector2.zero, new Vector2(96, 30), 23, _font);
-                        NewLevel.alignment = TextAlignmentOptions.Center;
-                        NewLevel.outlineWidth = 0.2f;
-                        NewLevel.outlineColor = Color.black;
-                        NewLevel.rectTransform.pivot = new Vector2(0.5f, 0);
-                        NewLevel.transform.SetSiblingIndex(_structureActions.GetSiblingIndex());
-                        _structureLevels.Add(NewLevel);
+                        NewLabel.alignment = TextAlignmentOptions.Center;
+                        NewLabel.outlineWidth = 0.2f;
+                        NewLabel.outlineColor = Color.black;
+                        NewLabel.rectTransform.pivot = new Vector2(0.5f, 0);
+                        NewLabel.transform.SetSiblingIndex(_structureActions.GetSiblingIndex());
+                        _infiniteResourceLabels.Add(NewLabel);
                     }
-                    TMP_Text Label = _structureLevels[Visible++];
+                    TMP_Text Label = _infiniteResourceLabels[Visible++];
                     Label.gameObject.SetActive(true);
                     Label.rectTransform.anchoredPosition = new Vector2(Viewport.x * _battleArea.rect.width,
                         Viewport.y * _battleArea.rect.height);
-                    if (Structure.InfiniteResource)
-                    {
-                        Label.text = "∞";
-                    }
-                    else
-                    {
-                        Label.text = RomanLevel(Structure.Level);
-                    }
                 }
             }
-            for (int Index = Visible; Index < _structureLevels.Count; Index++)
+            for (int Index = Visible; Index < _infiniteResourceLabels.Count; Index++)
             {
-                _structureLevels[Index].gameObject.SetActive(false);
+                _infiniteResourceLabels[Index].gameObject.SetActive(false);
             }
         }
 
@@ -688,7 +765,7 @@ namespace VaticanDefendor.Client.Shell
             }
             if (_selectedKind == 0 && _mapSurface.TryGetWorldPoint(ScreenPoint, out Vector3 Pick))
             {
-                if (_artilleryArmed)
+                if (_model.Tutorial.Active && _model.Tutorial.ShowArtillery)
                 {
                     ClientConstructionOfferModel[] Offers = _model.Construction.Offers;
                     if (Offers != null && Offers.Length > 0)
@@ -696,7 +773,6 @@ namespace VaticanDefendor.Client.Shell
                         _presenter.SubmitStructureAction(ConstructionOperation.Artillery, 0,
                             Pick.x, Pick.z);
                     }
-                    _artilleryArmed = false;
                     return;
                 }
                 return;
@@ -796,7 +872,7 @@ namespace VaticanDefendor.Client.Shell
             ExplorationBounds.SetAsFirstSibling();
             CombatUIFactory.Stretch(ExplorationBounds, Vector2.zero, Vector2.zero);
             _mapExploration = Exploration.GetComponent<TacticalMapExploration>();
-            _mapExploration.color = new Color32(24, 38, 25, 255);
+            _mapExploration.color = new Color32(38, 52, 39, 255);
             _mapExploration.raycastTarget = false;
             var BuildingMarkerBounds = (RectTransform)BuildingMarkers.transform;
             BuildingMarkerBounds.SetParent(MapImage, false);
@@ -870,10 +946,11 @@ namespace VaticanDefendor.Client.Shell
             }
             RectTransform stock = CreateStockBar();
             string[] resourceNames = { "Дерево", "Камень", "Железо" };
+            float ResourceWidth = 1f / ResourceCounts.Length;
             for (int ResourceIndex = 0; ResourceIndex < ResourceCounts.Length; ResourceIndex++)
             {
                 RectTransform Bounds = CombatHudRelief.Plate(stock, ((ResourceKind)(ResourceIndex + 1)) + "Resource");
-                SiegeUiTheme.Place(Bounds, new Vector2(ResourceIndex * 0.26f, 0), new Vector2((ResourceIndex + 1) * 0.26f, 1),
+                SiegeUiTheme.Place(Bounds, new Vector2(ResourceIndex * ResourceWidth, 0), new Vector2((ResourceIndex + 1) * ResourceWidth, 1),
                     new Vector2(4, 5), new Vector2(-2, -5));
                 var IconObject = new GameObject("Icon", typeof(RectTransform), typeof(CanvasRenderer), typeof(ResourceIconGraphic));
                 IconObject.transform.SetParent(Bounds, false);
@@ -897,19 +974,6 @@ namespace VaticanDefendor.Client.Shell
                 SiegeUiTheme.Place(ResourceCounts[ResourceIndex].rectTransform, Vector2.zero, Vector2.right,
                     new Vector2(54, 7), new Vector2(-10, 34));
             }
-            var artillery = MakeButton(stock, "Artillery", string.Empty, Vector2.one, Vector2.zero, Vector2.zero,
-                () =>
-                {
-                    _artilleryArmed = true;
-                    _selectedKind = 0;
-                    RefreshBuildingSelection();
-                },
-                primary: true, combat: true);
-            SiegeUiTheme.Place((RectTransform)artillery.transform, new Vector2(0.78f, 0), Vector2.one,
-                new Vector2(3, 4), new Vector2(-3, -4));
-            RectTransform trebuchetIcon = CombatHudRelief.BuildingIcon(artillery.transform, StructureKind.Artillery);
-            CombatUIFactory.Stretch(trebuchetIcon, new Vector2(5, 3), new Vector2(-5, -5));
-            _artilleryButton = artillery;
             GameObject Vitals = new GameObject("BattleVitals", typeof(RectTransform), typeof(ClientCombatHud));
             Vitals.transform.SetParent(_battleArea, false);
             _combatHud = Vitals.GetComponent<ClientCombatHud>();
@@ -944,6 +1008,11 @@ namespace VaticanDefendor.Client.Shell
             _wheel = Selection.GetComponent<ClientWeaponWheel>();
             _wheel.Initialize(_font);
             Dock.transform.SetAsLastSibling();
+            var Indicators = new GameObject("CombatEdgeIndicators", typeof(RectTransform), typeof(CombatEdgeIndicators));
+            Indicators.transform.SetParent(_battleArea, false);
+            _edgeIndicators = Indicators.GetComponent<CombatEdgeIndicators>();
+            _edgeIndicators.raycastTarget = false;
+            CombatUIFactory.Stretch(_edgeIndicators.rectTransform, Vector2.zero, Vector2.zero);
             Transform Palette = _mapArea.Find("BuildingPalette");
             _paletteRoot = Palette.gameObject;
             UnityEngine.UI.ScrollRect Scroll = Palette.GetComponent<UnityEngine.UI.ScrollRect>();
@@ -1154,6 +1223,10 @@ namespace VaticanDefendor.Client.Shell
             _forgeWeaponButton = MakeStructureAction(ConstructionOperation.ForgeWeapon, "↑", "Оружие");
             _forgeHealthButton = MakeStructureAction(ConstructionOperation.ForgeHealth, "+", "Здоровье");
             _sellButton = MakeStructureAction(ConstructionOperation.Sell, "−", "Продать");
+            _archersButton = MakeStructureAction(ConstructionOperation.UpgradeArchers, "↑", "Лучники");
+            _cannonButton = MakeStructureAction(ConstructionOperation.UpgradeCannon, "↑", "Пушка");
+            _archersCost = AddActionCost(_archersButton);
+            _cannonCost = AddActionCost(_cannonButton);
             UpgradeCost = AddActionCost(_upgradeButton);
             ForgeWeaponCost = AddActionCost(_forgeWeaponButton);
             ForgeHealthCost = AddActionCost(_forgeHealthButton);
@@ -1205,6 +1278,14 @@ namespace VaticanDefendor.Client.Shell
             }
             ResourceAmounts Upgrade = Actions.UpgradeCost;
             _structureLabel.text = BuildingName(Selected.Kind);
+            if (Selected.Branch == Combat.TowerBranch.Archers)
+            {
+                _structureLabel.text = "Лучники";
+            }
+            else if (Selected.Branch == Combat.TowerBranch.Cannon)
+            {
+                _structureLabel.text = "Пушка";
+            }
             if (Selected.bSupportsUpgrades)
             {
                 int Level = Selected.Level;
@@ -1233,14 +1314,18 @@ namespace VaticanDefendor.Client.Shell
             }
             ResourceAmounts Weapon = Actions.ForgeWeaponCost;
             ResourceAmounts Health = Actions.ForgeHealthCost;
+            bool bChoose = bUpgrade && Actions.bChooseBranch;
+            bUpgrade &= !bChoose;
+            _archersCost.SetAmounts(Upgrade);
+            _cannonCost.SetAmounts(Upgrade);
             UpgradeCost.SetAmounts(Upgrade);
             ForgeWeaponCost.SetAmounts(Weapon);
             ForgeHealthCost.SetAmounts(Health);
             ResourceAmounts Resources = _model.Gameplay.Resources;
-            bool bLayoutChanged = bChangedStructure || _upgradeButton.gameObject.activeSelf != bUpgrade ||
+            bool bLayoutChanged = bChangedStructure || _archersButton.gameObject.activeSelf != bChoose || _upgradeButton.gameObject.activeSelf != bUpgrade ||
                 _forgeWeaponButton.gameObject.activeSelf != bForgeWeapon || _forgeHealthButton.gameObject.activeSelf != bForgeHealth ||
                 _sellButton.gameObject.activeSelf != bSell;
-            _upgradeButton.interactable = Resources.Covers(Upgrade);
+            _upgradeButton.interactable = _archersButton.interactable = _cannonButton.interactable = Resources.Covers(Upgrade);
             _forgeWeaponButton.interactable = Selected.UpgradeSecondsRemaining == 0 && Resources.Covers(Weapon);
             _forgeHealthButton.interactable = Selected.UpgradeSecondsRemaining == 0 && Resources.Covers(Health);
             if (!bLayoutChanged)
@@ -1248,6 +1333,8 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
             float Top = 50;
+            PositionStructureAction(_archersButton, bChoose, ref Top);
+            PositionStructureAction(_cannonButton, bChoose, ref Top);
             PositionStructureAction(_upgradeButton, bUpgrade, ref Top);
             PositionStructureAction(_forgeWeaponButton, bForgeWeapon, ref Top);
             PositionStructureAction(_forgeHealthButton, bForgeHealth, ref Top);
@@ -1439,9 +1526,8 @@ namespace VaticanDefendor.Client.Shell
         {
             switch (Outcome)
             {
-                case ConstructionOutcome.Built: return "Выполнено";
+                case ConstructionOutcome.Built: return string.Empty;
                 case ConstructionOutcome.InsufficientResources: return "Недостаточно ресурсов";
-                case ConstructionOutcome.HeroTooClose: return "Здесь находится герой";
                 case ConstructionOutcome.HeroTooFar: return "Вне зоны действия";
                 case ConstructionOutcome.UpgradeInProgress: return "Улучшение уже идёт";
                 case ConstructionOutcome.Occupied: return "Место занято";

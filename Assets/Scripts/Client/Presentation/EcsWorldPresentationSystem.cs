@@ -26,6 +26,7 @@ public struct WorldVisualChild : ICleanupBufferElementData
 public struct WorldVisualFeedback : IComponentData
 {
     public uint HitSequence;
+    public uint BlockSequence;
     public uint AttackSequence;
     public uint SpecialSequence;
     public byte Dead;
@@ -43,14 +44,17 @@ public struct WorldDamageNumber : IComponentData
 
 public struct WorldProjectileVisual : IComponentData
 {
+    public float3 Landing;
+    public float BlastRadius;
     public float2 Direction;
     public byte Friendly;
 }
 
 public struct WorldCombatEffect : IComponentData
 {
+    public const byte Collapse = 3;
+    public const byte Masonry = 4;
     public byte Kind;
-    public int WeaponZone;
     public float Age;
     public float Duration;
     public float3 Scale;
@@ -126,8 +130,13 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
     {
         DisposeAttackSurfaces();
         DisposeBloodEffects();
+        DisposeBattleLighting();
         DisposeImportedCombatEffects();
         _meshes.Release();
+        foreach (Material Fade in _translucentBuildings)
+        {
+            UnityEngine.Object.Destroy(Fade);
+        }
         EntitiesGraphicsSystem Graphics = _characterGraphics;
         if (Graphics != null)
         {
@@ -187,6 +196,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         }
         _catalog = Catalog;
         InitializeAttackZones(Catalog);
+        InitializeSiegeModels(Catalog);
         _presentation = Presentation;
         _gatheringShovelModel = System.Array.FindIndex(Catalog.Models, Model => Model.Name == "GatheringShovel");
         _archerBowModel = System.Array.FindIndex(Catalog.Models, Model => Model.Name == "RecurveBow");
@@ -204,22 +214,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             throw new System.InvalidOperationException("The obstructing building material is required.");
         }
         var Materials = new List<Material>(Catalog.Materials);
-        _obstructingBuildingMaterialIndex = MaterialMeshInfo.ArrayIndexToStaticIndex(Materials.Count);
-        Materials.Add(Presentation.ObstructingBuildingMaterial);
-        RiverWorldMaterials RiverMaterials = Resources.Load<RiverWorldMaterials>("RiverWorldMaterials");
-        if (RiverMaterials != null)
-        {
-            foreach (RiverTreeOcclusionMaterial Pair in RiverMaterials.OcclusionMaterials)
-            {
-                int OpaqueIndex = System.Array.IndexOf(Catalog.Materials, Pair.Opaque);
-                if (OpaqueIndex >= 0)
-                {
-                    _buildingFadeMaterials.Add(MaterialMeshInfo.ArrayIndexToStaticIndex(OpaqueIndex),
-                        MaterialMeshInfo.ArrayIndexToStaticIndex(Materials.Count));
-                    Materials.Add(Pair.Translucent);
-                }
-            }
-        }
+        PrepareBuildingTransparency(Materials);
         _meshes = new RenderMeshArray(Materials.ToArray(), Catalog.Meshes);
         _meshes.Retain();
         foreach (CombatStaticDefinition Static in Catalog.StaticObjects)
@@ -247,18 +242,6 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         }
     }
 
-    public void ReadEnemyPositions(List<Vector3> Positions)
-    {
-        Positions.Clear();
-        foreach (var (Health, Transform) in SystemAPI.Query<RefRO<CombatHealth>, RefRO<LocalTransform>>().WithAll<EnemyAgentTag>())
-        {
-            if (Health.ValueRO.Dead == 0 && Health.ValueRO.Current > 0)
-            {
-                Positions.Add(Transform.ValueRO.Position);
-            }
-        }
-    }
-
     public void ReadDamageNumbers(List<ClientDamageNumber> Numbers)
     {
         Numbers.Clear();
@@ -276,12 +259,6 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         }
     }
 
-    public float BuildingTop(StructureKind Kind)
-    {
-        var Building = _buildingModels[Kind];
-        return Building.HeightMeters;
-    }
-
     protected override void OnUpdate()
     {
         if (_catalog == null)
@@ -296,6 +273,11 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         {
             foreach (Entity Owner in Removed)
             {
+                if (EntityManager.HasComponent<BuildingVisualState>(Owner))
+                {
+                    CollapseBuilding(Owner);
+                    EntityManager.RemoveComponent<BuildingVisualState>(Owner);
+                }
                 using NativeArray<WorldVisualChild> Children = EntityManager.GetBuffer<WorldVisualChild>(Owner).ToNativeArray(Allocator.Temp);
                 foreach (WorldVisualChild Child in Children)
                 {
@@ -313,8 +295,6 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             foreach (Entity Owner in Logical)
             {
                 int Model = 4;
-                Matrix4x4 ModelTransform = Matrix4x4.identity;
-                ShadowCastingMode Shadows = ShadowCastingMode.Off;
                 ResourceKind InfiniteDeposit = ResourceKind.None;
                 if (EntityManager.HasComponent<HeroActionState>(Owner))
                 {
@@ -323,7 +303,16 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 else if (EntityManager.HasComponent<EnemyCombatTuning>(Owner))
                 {
                     EnemyCombatTuning Enemy = EntityManager.GetComponentData<EnemyCombatTuning>(Owner);
-                    Model = 4 + Enemy.Kind * 4 + Enemy.ArmorTier;
+                    if (Enemy.Kind == EnemyCombatConfiguration.Catapult)
+                    {
+                        EntityManager.AddBuffer<WorldVisualChild>(Owner);
+                        AddModel(Owner, _siegeModels["Mangonel"], Matrix4x4.identity, Shadows: ShadowCastingMode.On);
+                        AddModel(Owner, _siegeModels["ThrowingArm"], Matrix4x4.identity, Shadows: ShadowCastingMode.On);
+                        AddModel(Owner, _siegeModels["SlingStone"], Matrix4x4.identity);
+                        EntityManager.AddComponent<WorldVisualAttached>(Owner);
+                        continue;
+                    }
+                    Model = 4 + math.select(Enemy.Kind, 0, Enemy.Kind == EnemyCombatConfiguration.ShieldBearer) * 4 + Enemy.ArmorTier;
                 }
                 else if (EntityManager.HasComponent<StructureInstance>(Owner))
                 {
@@ -337,23 +326,14 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     {
                         continue;
                     }
-                    if (_buildingModels.TryGetValue(Kind, out var Building))
+                    if (_buildingModels.ContainsKey(Kind))
                     {
-                        Model = Building.Index;
-                        Shadows = ShadowCastingMode.On;
-                        float2 Extents = ConstructionGeometry.HalfExtents(Kind, Structure.HalfExtent);
-                        Vector3 Size = Building.Bounds.size;
-                        Vector3 Center = Building.Bounds.center;
-                        Vector3 Scale = new Vector3(2 * Extents.x / Size.x, Building.HeightMeters / Size.y, 2 * Extents.y / Size.z);
-                        ModelTransform = Matrix4x4.TRS(Vector3.zero, Quaternion.Euler(0, Structure.RotationRadians * Mathf.Rad2Deg, 0), Scale) *
-                            Matrix4x4.Translate(new Vector3(-Center.x, -Building.Bounds.min.y, -Center.z));
-                        EntityManager.AddComponentData(Owner, new BuildingOcclusion
-                        {
-                            Extents = new float3(Extents.x, Building.HeightMeters * 0.5f, Extents.y),
-                            CenterHeight = Building.HeightMeters * 0.5f,
-                            Rotation = Structure.RotationRadians,
-                            Opacity = 1
-                        });
+                        EntityManager.AddBuffer<WorldVisualChild>(Owner);
+                        EntityManager.AddComponent<WorldVisualAttached>(Owner);
+                        EntityManager.AddComponent<BuildingVisualState>(Owner);
+                        EntityManager.AddComponent<BuildingOcclusion>(Owner);
+                        BuildStructureVisual(Owner, Structure);
+                        continue;
                     }
                     else if (Kind == StructureKind.Artillery)
                     {
@@ -390,6 +370,11 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     {
                         Kind = EntityManager.GetComponentData<EnemyCombatTuning>(Owner).Kind + 1;
                     }
+                    if (Kind == EnemyCombatConfiguration.ShieldBearer + 1)
+                    {
+                        Kind = 1;
+                        AddModel(Owner, _siegeModels["BastionShield"], Matrix4x4.identity, Shadows: ShadowCastingMode.On);
+                    }
                     AddCharacter(Owner, Kind);
                     AddModel(Owner, Model, Matrix4x4.identity, true);
                     if (Kind == 0)
@@ -409,7 +394,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 {
                     if (Model >= 0)
                     {
-                        AddModel(Owner, Model, ModelTransform, Shadows: Shadows);
+                        AddModel(Owner, Model, Matrix4x4.identity);
                     }
                     if (InfiniteDeposit != ResourceKind.None)
                     {
@@ -426,6 +411,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         UpdateEffects();
         UpdateProjectiles();
         UpdateBuildingOcclusion();
+        UpdateBattleLighting();
     }
 
     private void UpdateProjectiles()
@@ -450,20 +436,48 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     {
                         Model = _fireArrowModel;
                     }
+                    if (Projectile.BlastRadius > 0)
+                    {
+                        Model = _siegeModels["Cannonball"];
+                    }
                     AddModel(Visual, Model, Matrix4x4.identity);
                     _projectileVisuals.Add(Key, Visual);
                 }
                 float Height = 0.9f;
+                float2 Destination = Projectile.Position + Projectile.Direction * Projectile.Remaining;
+                float3 Landing = VaticanDefendor.Maps.RiverMapAccess.Position(Map, Destination);
                 if (Projectile.Friendly == 0)
                 {
                     Height = 1.04f;
-                    if (Map != null)
+                }
+                if (Projectile.BlastRadius > 0 || Projectile.Friendly != 0 && Projectile.FlightDistance > 0)
+                {
+                    float Progress = math.saturate(1 - Projectile.Remaining / math.max(0.001f, Projectile.FlightDistance));
+                    float2 Origin = Destination - Projectile.Direction * Projectile.FlightDistance;
+                    float Start = VaticanDefendor.Maps.RiverMapAccess.Position(Map, Origin).y;
+                    float Arc = 0.45f;
+                    if (Projectile.Friendly == 0)
                     {
-                        Height += Map.Height(Projectile.Position.x, Projectile.Position.y);
+                        Start += 2.45f;
+                        Arc = Projectile.FlightDistance * 0.36f;
+                        DrawLandingZone(Map, Destination, Projectile.BlastRadius, 1);
                     }
+                    else
+                    {
+                        Start += _presentation.BuildingHeightMeters(StructureKind.Tower) * 0.89f;
+                    }
+                    Height = math.lerp(Start, Landing.y + 0.36f, Progress) + 4 * Arc * Progress * (1 - Progress);
+                }
+                else if (Map != null)
+                {
+                    Height += Map.Height(Projectile.Position.x, Projectile.Position.y);
                 }
                 EntityManager.SetComponentData(Visual, LocalTransform.FromPosition(new float3(Projectile.Position.x, Height, Projectile.Position.y)));
-                EntityManager.SetComponentData(Visual, new WorldProjectileVisual { Direction = Projectile.Direction, Friendly = Projectile.Friendly });
+                EntityManager.SetComponentData(Visual, new WorldProjectileVisual
+                {
+                    Direction = Projectile.Direction, Friendly = Projectile.Friendly,
+                    Landing = Landing, BlastRadius = Projectile.BlastRadius
+                });
             }
         }
         _removedProjectiles.Clear();
@@ -472,6 +486,11 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             if (!_activeProjectiles.Contains(Pair.Key))
             {
                 Entity Visual = Pair.Value;
+                WorldProjectileVisual Shot = EntityManager.GetComponentData<WorldProjectileVisual>(Visual);
+                if (Shot.BlastRadius > 0 && _importedEffectInstances.Count < EnemyEffectLimit)
+                {
+                    PlayImportedEffect(CombatEffectAssets().GroundPound, Shot.Landing, Shot.Direction, Shot.BlastRadius / 2.9f, 0.83f);
+                }
                 using NativeArray<WorldVisualChild> Children = EntityManager.GetBuffer<WorldVisualChild>(Visual).ToNativeArray(Allocator.Temp);
                 foreach (WorldVisualChild Child in Children)
                 {
@@ -508,7 +527,13 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             foreach (Entity EffectEntity in Effects)
             {
                 WorldCombatEffect Effect = EntityManager.GetComponentData<WorldCombatEffect>(EffectEntity);
-                Effect.Age += Delta;
+                float Elapsed = Delta;
+                if (Effect.Kind == WorldCombatEffect.Collapse && !ActivityQuery.IsEmptyIgnoreFilter &&
+                    ActivityQuery.GetSingleton<VaticanDefendor.Session.RunActivityState>().Terminal != 0)
+                {
+                    Elapsed = UnityEngine.Time.deltaTime;
+                }
+                Effect.Age += Elapsed;
                 if (Effect.Age >= Effect.Duration)
                 {
                     using NativeArray<WorldVisualChild> Children = EntityManager.GetBuffer<WorldVisualChild>(EffectEntity).ToNativeArray(Allocator.Temp);
@@ -521,12 +546,8 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     continue;
                 }
                 LocalTransform Position = EntityManager.GetComponentData<LocalTransform>(EffectEntity);
-                if (Effect.Kind == 0)
-                {
-                    DrawWeaponZone(Position.Position, Effect, Map);
-                }
                 Position.Position += Effect.Velocity * Delta;
-                if (Effect.Kind == 1)
+                if (Effect.Kind == 1 || Effect.Kind == WorldCombatEffect.Masonry)
                 {
                     Effect.Velocity.y -= 8 * Delta;
                 }
@@ -556,11 +577,15 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             {
                 Action = EntityManager.GetComponentData<HeroActionState>(Actor);
             }
+            if (EntityManager.HasComponent<BuildingVisualState>(Actor))
+            {
+                UpdateStructureVisual(Actor, Health);
+            }
             if (!EntityManager.HasComponent<WorldVisualFeedback>(Actor))
             {
                 EntityManager.AddComponentData(Actor, new WorldVisualFeedback
                 {
-                    HitSequence = Health.HitSequence, AttackSequence = Action.AttackSequence, SpecialSequence = Action.SpecialSequence,
+                    HitSequence = Health.HitSequence, BlockSequence = Health.BlockSequence, AttackSequence = Action.AttackSequence, SpecialSequence = Action.SpecialSequence,
                     Dead = Health.Dead, NextDefensePulse = Action.GuardRemaining - Action.DefensePulseRemaining
                 });
                 continue;
@@ -574,6 +599,16 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             if (bHasImpact)
             {
                 Impact = EntityManager.GetComponentData<CombatImpactState>(Actor);
+            }
+            if (Health.BlockSequence > Previous.BlockSequence)
+            {
+                Previous.BlockSequence = Health.BlockSequence;
+                float2 Facing = math.normalizesafe(Attack.Direction, new float2(0, 1));
+                PlayImportedEffect(CombatEffectAssets().ContactSparks, Position + new float3(Facing.x, 1, Facing.y) * 0.84f, Facing, 1.2f, 0.32f);
+            }
+            if (Health.HitSequence > Previous.HitSequence && EntityManager.HasComponent<BuildingVisualState>(Actor))
+            {
+                ShedMasonry(EntityManager.GetComponentData<BuildingVisualState>(Actor), Health.HitSequence);
             }
             if (Health.HitSequence > Previous.HitSequence && bHasImpact)
             {
@@ -599,7 +634,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 {
                     EnemyHit(Actor, Position, Health, Impact, Map);
                 }
-                else
+                else if (!EntityManager.HasComponent<BuildingVisualState>(Actor))
                 {
                     for (int Index = 0; Index < 4; Index++)
                     {
@@ -613,24 +648,10 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     }
                 }
             }
-            if (bHero && Action.AttackSequence > Previous.AttackSequence && Action.MotionKind == 0 &&
-                Action.SpecialRecoveryRemaining <= 0)
+            if (bHero && Health.Dead == 0 && ClientCombatDisplaySettings.HeroAttackArea &&
+                EntityManager.HasComponent<GhostOwnerIsLocal>(Actor) && EntityManager.IsComponentEnabled<GhostOwnerIsLocal>(Actor))
             {
-                DynamicBuffer<EquippedWeapon> Weapons = EntityManager.GetBuffer<EquippedWeapon>(Actor);
-                EquippedWeapon Weapon = Weapons[Action.ActiveSlot];
-                float Radius = Weapon.Range;
-                float Width = Radius;
-                if (Weapon.ModelIndex == 1)
-                {
-                    Width = Weapon.HalfWidth;
-                }
-                float4 Tint = WeaponColor(Weapon.ModelIndex);
-                Tint.w *= 0.42f;
-                SpawnEffect(Position, new WorldCombatEffect
-                {
-                    Duration = 0.16f, WeaponZone = Weapon.ModelIndex, Scale = new float3(Width, 1, Radius),
-                    Color = Tint, Direction = Action.Facing
-                });
+                DrawHeroAttackArea(Actor, Position, Action, Map);
             }
             if (bHero && Health.Dead == 0 && Delta > 0)
             {
@@ -674,12 +695,12 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
         EntityManager.SetComponentData(EffectEntity, LocalTransform.FromPosition(Position));
         EntityManager.SetComponentData(EffectEntity, Effect);
         EntityManager.AddBuffer<WorldVisualChild>(EffectEntity);
-        if (Effect.Kind == 0)
+        int Model = 34;
+        if (Effect.Kind == WorldCombatEffect.Masonry)
         {
-            DrawWeaponZone(Position, Effect, Surface);
-            return;
+            Model = _siegeModels["Masonry"];
         }
-        AddModel(EffectEntity, 34, Matrix4x4.identity);
+        AddModel(EffectEntity, Model, Matrix4x4.identity);
     }
 
     private void AddCharacter(Entity Owner, int Kind)
@@ -828,11 +849,13 @@ public partial class WorldVisualPartSystem : SystemBase
             Impacts = GetComponentLookup<CombatImpactState>(true),
             Effects = GetComponentLookup<WorldCombatEffect>(true),
             Projectiles = GetComponentLookup<WorldProjectileVisual>(true),
+            CannonIntervalMultiplier = Feel.CannonIntervalMultiplier,
             FlashDuration = Feel.HitFlashDuration,
             SwingDuration = Feel.SwingDuration,
             ChargeDuration = SystemAPI.GetSingleton<HeroActionTuning>().ChargeSeconds,
             Weapons = GetBufferLookup<EquippedWeapon>(true),
             Nodes = GetComponentLookup<ResourceNode>(true),
+            Structures = GetComponentLookup<StructureCombatState>(true),
             EnemyAttacks = GetComponentLookup<EnemyCombatAttackState>(true),
             EnemyTuning = GetComponentLookup<EnemyCombatTuning>(true),
             bLinear = QualitySettings.activeColorSpace == ColorSpace.Linear
@@ -859,11 +882,13 @@ public partial struct WorldVisualAnimationJob : IJobEntity
     [ReadOnly] public ComponentLookup<HeroActionState> Actions;
     [ReadOnly] public BufferLookup<EquippedWeapon> Weapons;
     [ReadOnly] public ComponentLookup<ResourceNode> Nodes;
+    [ReadOnly] public ComponentLookup<StructureCombatState> Structures;
     [ReadOnly] public ComponentLookup<EnemyCombatAttackState> EnemyAttacks;
     [ReadOnly] public ComponentLookup<EnemyCombatTuning> EnemyTuning;
     [ReadOnly] public ComponentLookup<CombatImpactState> Impacts;
     [ReadOnly] public ComponentLookup<WorldCombatEffect> Effects;
     [ReadOnly] public ComponentLookup<WorldProjectileVisual> Projectiles;
+    public float CannonIntervalMultiplier;
     public float FlashDuration;
     public float SwingDuration;
     public float ChargeDuration;
@@ -912,7 +937,7 @@ public partial struct WorldVisualAnimationJob : IJobEntity
                 WorldProjectileVisual Projectile = Projectiles[Part.Owner];
                 Rotation = quaternion.LookRotationSafe(new float3(Projectile.Direction.x, 0, Projectile.Direction.y), math.up());
                 Tint = new float4(1);
-                if (Projectile.Friendly != 0)
+                if (Projectile.Friendly != 0 && Projectile.BlastRadius == 0)
                 {
                     Tint = new float4(1, 0.9f, 0.5f, 1);
                 }
@@ -921,11 +946,24 @@ public partial struct WorldVisualAnimationJob : IJobEntity
             {
                 WorldCombatEffect Effect = Effects[Part.Owner];
                 float Progress = math.saturate(Effect.Age / Effect.Duration);
+                if (Effect.Kind == WorldCombatEffect.Collapse)
+                {
+                    float Seed = Part.PartIndex * 2.39996f;
+                    float Fall = math.saturate(Progress * 1.26f - 0.22f * math.frac(Seed));
+                    float2 Outward = new float2(math.cos(Seed), math.sin(Seed));
+                    float3 Offset = new float3(Outward.x, 0, Outward.y) * Fall * Effect.Scale.x;
+                    Offset.y = 0.26f * math.sin(math.PI * Fall) - Effect.Scale.y * Fall * Fall;
+                    quaternion Tumble = quaternion.AxisAngle(new float3(Outward.y, 0, -Outward.x), Fall * 0.55f);
+                    Transform.Value = math.mul(float4x4.TRS(Position + Offset, Tumble, new float3(1)), Local);
+                    Tint.xyz *= 0.69f - Fall * 0.29f;
+                    Color.Value = math.select(Tint, CombatRenderColor.ToLinear(Tint), bLinear);
+                    return;
+                }
                 Tint = Effect.Color;
                 Tint.w *= 1 - Progress;
                 BodyScale = Effect.Scale * (1 + Progress * Effect.Expansion);
                 Rotation = quaternion.LookRotationSafe(new float3(Effect.Direction.x, 0, Effect.Direction.y), math.up());
-                if (Effect.Kind == 1)
+                if (Effect.Kind == 1 || Effect.Kind == WorldCombatEffect.Masonry)
                 {
                     BodyScale *= 1 - Progress;
                 }
@@ -969,7 +1007,38 @@ public partial struct WorldVisualAnimationJob : IJobEntity
             else if (EnemyAttacks.HasComponent(Part.Owner))
             {
                 EnemyCombatAttackState Attack = EnemyAttacks[Part.Owner];
-                if (Attack.Phase == 1 || Attack.Phase == 3)
+                EnemyCombatTuning Enemy = EnemyTuning[Part.Owner];
+                if (Enemy.Kind == EnemyCombatConfiguration.ShieldBearer || Enemy.Kind == EnemyCombatConfiguration.Catapult)
+                {
+                    float2 Facing = math.normalizesafe(Attack.Direction, new float2(0, 1));
+                    Rotation = quaternion.LookRotationSafe(new float3(Facing.x, 0, Facing.y), math.up());
+                    if (Enemy.Kind == EnemyCombatConfiguration.ShieldBearer && Instances.TryGetComponent(Part.Owner, out CharacterVisualInstance Bearer) &&
+                        Hands.TryGetComponent(Bearer.Root, out CharacterHandPose Pose))
+                    {
+                        Position.y += math.clamp((Pose.Left.c3.y - Position.y - 0.6f) * 0.42f, -0.1f, 0.19f);
+                        Position.xz += Facing * math.select(0, 0.1f, Attack.Phase == 1);
+                    }
+                    if (Part.Animation == 10 || Part.Animation == 11)
+                    {
+                        float Draw = 0;
+                        if (Attack.Phase == 1)
+                        {
+                            Draw = math.saturate(1 - Attack.Remaining / Enemy.WindupSeconds);
+                        }
+                        float Angle = math.lerp(0.37f, -0.22f, Draw) + math.smoothstep(0.84f, 1, Draw) * 1.95f;
+                        if (Attack.Phase == 2)
+                        {
+                            float Recovery = 1 - math.saturate(Attack.Remaining / Enemy.RecoverySeconds);
+                            Angle = math.lerp(1.73f, 0.37f, math.smoothstep(0.08f, 0.68f, Recovery));
+                            if (Part.Animation == 11 && Recovery < 0.68f)
+                            {
+                                bVisible = false;
+                            }
+                        }
+                        Local = float4x4.TRS(new float3(0, 1.26f, 0.24f), quaternion.RotateX(Angle), new float3(1));
+                    }
+                }
+                else if (Attack.Phase == 1 || Attack.Phase == 3)
                 {
                     Rotation = quaternion.LookRotationSafe(new float3(Attack.Direction.x, 0, Attack.Direction.y), math.up());
                 }
@@ -980,6 +1049,18 @@ public partial struct WorldVisualAnimationJob : IJobEntity
                 if (Attack.Phase == 1)
                 {
                     Tint = math.lerp(Tint, new float4(1, 0.2f, 0.1f, 1), 0.6f);
+                }
+            }
+            if (Structures.TryGetComponent(Part.Owner, out StructureCombatState Structure) && Health.HasComponent(Part.Owner))
+            {
+                CombatHealth Integrity = Health[Part.Owner];
+                float Damage = 1 - math.saturate(Integrity.Current / math.max(1, Integrity.Maximum));
+                Tint.xyz *= math.lerp(new float3(1), new float3(0.46f, 0.36f, 0.32f), Damage);
+                if (Part.Animation == 12 && math.lengthsq(Structure.Aim) > 0)
+                {
+                    Rotation = quaternion.LookRotationSafe(new float3(Structure.Aim.x, 0, Structure.Aim.y), math.up());
+                    float Recoil = math.saturate((Structure.Remaining - Structure.Interval * CannonIntervalMultiplier + 0.28f) / 0.28f);
+                    Position.xz -= Structure.Aim * Recoil * 0.28f;
                 }
             }
             if (Impacts.HasComponent(Part.Owner))

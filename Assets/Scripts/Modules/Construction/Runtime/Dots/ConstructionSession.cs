@@ -111,8 +111,8 @@ namespace VaticanDefendor.Construction
                     bool bLevelGround = ConstructionGeometry.UsesLeveledFoundation(definition.Kind);
                     var FoundationHeights = new float[cells.Count];
                     using var ClearedScenery = new NativeList<Entity>(Allocator.Temp);
-                    result.Outcome = ValidatePlacement(entities, runEntity, navigationEntity,
-                        navigation, hero, rules, definition, cells, Rotation, economy.Resources, ClearedScenery, FoundationHeights);
+                    result.Outcome = ResolvePlacement(entities, runEntity, navigationEntity, navigation, hero,
+                        rules, definition, cells, Rotation, economy.Resources, ClearedScenery, FoundationHeights);
                     if (result.Outcome == ConstructionOutcome.Built)
                     {
                         ResourceAmounts cost = new ResourceAmounts(definition.WoodPrice, definition.StonePrice, definition.IronPrice) * cells.Count;
@@ -244,8 +244,71 @@ namespace VaticanDefendor.Construction
             }
         }
 
+        private static ConstructionOutcome ResolvePlacement(EntityManager Entities, Entity Run, Entity NavigationEntity,
+            NavigationFlowSystem Navigation, Entity Hero, ConstructionRunRules Rules, ConstructionDefinitionRuntime Definition,
+            List<float2> Cells, float Rotation, ResourceAmounts Resources, NativeList<Entity> ClearedScenery, float[] FoundationHeights)
+        {
+            float2 HeroPosition = Entities.GetComponentData<LocalTransform>(Hero).Position.xz;
+            float2 Extents = ConstructionGeometry.HalfExtents(Definition.Kind, Definition.HalfExtentMeters);
+            bool bHeroBlocks = Cells.Exists(Center => ConstructionGeometry.DistanceSquaredToFootprint(
+                HeroPosition, Center, Extents, Rotation) < math.square(Rules.HeroClearanceMeters));
+            if (!bHeroBlocks)
+            {
+                return ValidatePlacement(Entities, Run, NavigationEntity, Navigation, Rules, Definition,
+                    Cells, Rotation, Resources, ClearedScenery, FoundationHeights);
+            }
+
+            float2 Span = Cells[Cells.Count - 1] - Cells[0];
+            float LengthSquared = math.lengthsq(Span);
+            float2 Away = Cells[0] - HeroPosition;
+            float2 Fallback = new float2(0, -1);
+            if (LengthSquared > 0.0001f)
+            {
+                float Along = math.saturate(math.dot(-Away, Span) / LengthSquared);
+                Away += Span * Along;
+                Fallback = math.normalize(new float2(Span.y, -Span.x));
+            }
+            else if (Entities.HasComponent<HeroActionState>(Hero))
+            {
+                Fallback = math.normalizesafe(-Entities.GetComponentData<HeroActionState>(Hero).Facing, Fallback);
+            }
+            float2 Direction = math.normalizesafe(Away, Fallback);
+            float Step = math.clamp(Rules.CellSizeMeters * 0.5f, 0.15f, 0.5f);
+            float MaximumOffset = math.length(Extents) + Rules.HeroClearanceMeters + 2;
+            float2[] Original = Cells.ToArray();
+            ConstructionOutcome Outcome = ConstructionOutcome.Blocked;
+            for (float Offset = Step; Offset <= MaximumOffset; Offset += Step)
+            {
+                bool bClearOfHero = true;
+                for (int Index = 0; Index < Cells.Count; Index++)
+                {
+                    float2 Candidate = math.round((Original[Index] + Direction * Offset) * 100) / 100;
+                    Cells[Index] = Candidate;
+                    if (ConstructionGeometry.DistanceSquaredToFootprint(HeroPosition, Candidate, Extents, Rotation) <
+                        math.square(Rules.HeroClearanceMeters))
+                    {
+                        bClearOfHero = false;
+                    }
+                }
+                if (!bClearOfHero)
+                {
+                    continue;
+                }
+
+                ClearedScenery.Clear();
+                Outcome = ValidatePlacement(Entities, Run, NavigationEntity, Navigation, Rules, Definition,
+                    Cells, Rotation, Resources, ClearedScenery, FoundationHeights);
+                if (Outcome != ConstructionOutcome.Blocked && Outcome != ConstructionOutcome.Occupied &&
+                    Outcome != ConstructionOutcome.OutOfBounds)
+                {
+                    return Outcome;
+                }
+            }
+            return Outcome;
+        }
+
         private static ConstructionOutcome ValidatePlacement(EntityManager entities, Entity runEntity,
-            Entity navigationEntity, NavigationFlowSystem navigation, Entity hero,
+            Entity navigationEntity, NavigationFlowSystem navigation,
             ConstructionRunRules rules, ConstructionDefinitionRuntime definition,
             List<float2> cells, float Rotation, ResourceAmounts resources, NativeList<Entity> ClearedScenery, float[] FoundationHeights)
         {
@@ -256,12 +319,15 @@ namespace VaticanDefendor.Construction
                 entities.GetComponentData<ConstructionRunState>(runEntity).NextStructureId >
                 int.MaxValue - cells.Count)
                 return ConstructionOutcome.CapacityReached;
-            float3 heroPosition = entities.GetComponentData<LocalTransform>(hero).Position;
             float2 HalfExtents = ConstructionGeometry.HalfExtents(definition.Kind, definition.HalfExtentMeters);
             bool bLevelGround = ConstructionGeometry.UsesLeveledFoundation(definition.Kind);
             for (int Index = 0; Index < cells.Count; Index++)
             {
                 float2 center = CellCenter(cells[Index], rules);
+                if (!InBounds(center.x, center.y, rules))
+                {
+                    return ConstructionOutcome.OutOfBounds;
+                }
                 if (navigation.Map != null)
                 {
                     bool bSupported;
@@ -282,11 +348,6 @@ namespace VaticanDefendor.Construction
                 else if (!navigation.IsStaticWalkable(center))
                 {
                     return ConstructionOutcome.Blocked;
-                }
-                float HeroDistanceSquared = ConstructionGeometry.DistanceSquaredToFootprint(heroPosition.xz, center, HalfExtents, Rotation);
-                if (HeroDistanceSquared < math.square(rules.HeroClearanceMeters))
-                {
-                    return ConstructionOutcome.HeroTooClose;
                 }
             }
             using (EntityQuery Structures = entities.CreateEntityQuery(typeof(StructureInstance), typeof(CombatHealth), typeof(LocalTransform)))
@@ -322,27 +383,6 @@ namespace VaticanDefendor.Construction
                     {
                         if (ConstructionGeometry.Overlaps(CellCenter(Cell, rules), HalfExtents, Rotation,
                             StructurePosition, StructureExtents, Structure.RotationRadians))
-                        {
-                            return ConstructionOutcome.Occupied;
-                        }
-                    }
-                }
-            }
-            using (EntityQuery enemies = entities.CreateEntityQuery(
-                ComponentType.ReadOnly<CombatTargetRole>(), ComponentType.ReadOnly<CombatHealth>(),
-                ComponentType.ReadOnly<LocalTransform>()))
-            using (NativeArray<Entity> enemyEntities = enemies.ToEntityArray(Allocator.Temp))
-            {
-                foreach (Entity enemy in enemyEntities)
-                {
-                    if (entities.GetComponentData<CombatHealth>(enemy).Dead != 0) continue;
-                    float3 enemyPosition = entities.GetComponentData<LocalTransform>(enemy).Position;
-                    foreach (float2 cell in cells)
-                    {
-                        float2 center = CellCenter(cell, rules);
-                        const float EnemyClearance = 0.4f;
-                        float EnemyDistanceSquared = ConstructionGeometry.DistanceSquaredToFootprint(enemyPosition.xz, center, HalfExtents, Rotation);
-                        if (EnemyDistanceSquared < math.square(EnemyClearance))
                         {
                             return ConstructionOutcome.Occupied;
                         }

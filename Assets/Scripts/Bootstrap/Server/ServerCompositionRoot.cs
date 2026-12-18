@@ -346,6 +346,7 @@ namespace VaticanDefendor.Server
                 SpawnIntervalSeconds = waves.SpawnIntervalSeconds,
                 MaximumSpawnsPerTick = waves.MaximumSpawnsPerTick,
                 WaveDelaySeconds = waves.WaveDelaySeconds,
+                RemainingEnemiesBeforeNextWave = Configuration.RemainingEnemiesBeforeNextWave,
                 MaximumSimultaneousEnemies = waves.MaximumSimultaneousEnemies,
                 MaximumWaves = waves.MaximumWaves,
                 SpawnRadiusMeters = waves.SpawnRadiusMeters

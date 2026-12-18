@@ -9,6 +9,8 @@ using UnityEngine;
 using VaticanDefendor.Agents;
 using VaticanDefendor.Combat;
 using VaticanDefendor.Content;
+using VaticanDefendor.Construction;
+using VaticanDefendor.RunEconomy;
 using VaticanDefendor.Movement;
 using VaticanDefendor.Navigation;
 using VaticanDefendor.Session;
@@ -46,7 +48,13 @@ namespace VaticanDefendor.Editor
                 VerifyEnemy(Flags, 2, false);
                 VerifyEnemy(Flags, 3, false);
                 VerifyEnemy(Flags, 3, true);
+                VerifyEnemy(Flags, EnemyCombatConfiguration.ShieldBearer, false);
+                VerifyEnemy(Flags, EnemyCombatConfiguration.Catapult, false);
+                VerifyEnemy(Flags, EnemyCombatConfiguration.Catapult, true);
             }
+            VerifyShield();
+            VerifyTower(ConstructionOperation.UpgradeCannon);
+            VerifyTower(ConstructionOperation.UpgradeArchers);
             VerifyClientPartialReplay();
             VerifyUntrustedDirections();
             VerifySpecialThrustAndSteering();
@@ -54,19 +62,20 @@ namespace VaticanDefendor.Editor
             VerifyDefenseProjectileInterception(1);
             var Checkpoint = new VaticanDefendor.Server.RunCheckpointData
             {
-                Projectiles = new[] { new CombatProjectileState { Position = new float2(1, 2), Remaining = 5, Damage = 9, Speed = 11 } },
+                Projectiles = new[] { new CombatProjectileState { Position = new float2(1, 2), Remaining = 5, Damage = 9, Speed = 11, BlastRadius = 2.4f, FlightDistance = 18 } },
                 hero = new VaticanDefendor.Server.CheckpointActor
                 {
                     Impact = new CombatImpactState { PushRemaining = 0.3f, Velocity = new float2(8, 0) },
                     Action = new HeroActionState { MotionKind = 2, MotionElapsed = 0.4f, ComboRequired = 12 }
                 },
-                targets = new[] { new VaticanDefendor.Server.CheckpointActor { AttackDirection = new float2(0, 1), EnemyAttackSequence = 7, AttackVictims = new[] { -1, 42 } } }
+                targets = new[] { new VaticanDefendor.Server.CheckpointActor { AttackDirection = new float2(0, 1), AimDistance = 18, EnemyAttackSequence = 7, AttackVictims = new[] { -1, 42 } } }
             };
             var Restored = JsonUtility.FromJson<VaticanDefendor.Server.RunCheckpointData>(JsonUtility.ToJson(Checkpoint));
             Require(Restored.Projectiles.Length == 1 && Restored.Projectiles[0].Position.y == 2 &&
                 Restored.hero.Impact.Velocity.x == 8 && Restored.hero.Action.MotionKind == 2 &&
-                Restored.targets[0].AttackVictims[1] == 42, "Combat checkpoint serialization lost live combat state.");
-            return "Combat feel passed: 46 authority/prediction cases plus client partial replay, weapon areas, recoil, push integration and interruption, swept dash damage, special movement/finish, enemy archetypes, telegraph dodge, projectile travel/dodge, checkpoint serialization.";
+                Restored.Projectiles[0].BlastRadius == 2.4f && Restored.Projectiles[0].FlightDistance == 18 &&
+                Restored.targets[0].AimDistance == 18 && Restored.targets[0].AttackVictims[1] == 42, "Combat checkpoint serialization lost live combat state.");
+            return "Combat feel passed: 52 authority/prediction cases, directional shield and both tower branches plus client partial replay, weapon areas, recoil, push integration and interruption, swept dash damage, special movement/finish, enemy archetypes, telegraph dodge, projectile travel/dodge, checkpoint serialization.";
         }
 
         private static void VerifySkeletalImpact()
@@ -431,12 +440,25 @@ namespace VaticanDefendor.Editor
         {
             using var Fixture = new CombatFixture(Flags, 0);
             float Distance = 2;
-            if (Kind == 2 || Kind == 3)
+            if (Kind == EnemyCombatConfiguration.Catapult)
+            {
+                Distance = 10;
+            }
+            else if (Kind == 2 || Kind == 3)
             {
                 Distance = 8;
             }
-            Fixture.Entities.SetComponentData(Fixture.Hero, LocalTransform.FromPosition(new float3(0, 0, Distance)));
             Entity Enemy = Fixture.CreateEnemy(float2.zero, Kind);
+            if (Kind == EnemyCombatConfiguration.Catapult)
+            {
+                Fixture.Entities.SetComponentData(Fixture.Hero, LocalTransform.FromPosition(new float3(0, 0, 11)));
+                Fixture.Entities.GetBuffer<EnemyAttackIntent>(Enemy).Add(new EnemyAttackIntent { Target = Fixture.Hero });
+                Fixture.TickClock();
+                Fixture.World.GetOrCreateSystemManaged<EnemyCombatResolutionSystem>().Update();
+                Require(Fixture.Entities.GetComponentData<EnemyCombatAttackState>(Enemy).Phase == 0,
+                    "Catapult started an attack beyond its reduced range.");
+            }
+            Fixture.Entities.SetComponentData(Fixture.Hero, LocalTransform.FromPosition(new float3(0, 0, Distance)));
             Fixture.Entities.GetBuffer<EnemyAttackIntent>(Enemy).Add(new EnemyAttackIntent { Target = Fixture.Hero });
             Fixture.TickClock();
             Fixture.World.GetOrCreateSystemManaged<EnemyCombatResolutionSystem>().Update();
@@ -452,16 +474,16 @@ namespace VaticanDefendor.Editor
                 Fixture.TickClock();
                 Fixture.World.GetOrCreateSystemManaged<EnemyCombatResolutionSystem>().Update();
             }
-            if (Kind == 3)
+            if (Kind == 3 || Kind == EnemyCombatConfiguration.Catapult)
             {
                 Require(Fixture.Health(Fixture.Hero) == 100 && Fixture.Entities.GetBuffer<CombatProjectileState>(Fixture.Church).Length == (Fixture.World.IsServer() ? 1 : 0),
-                    "Archer dealt instant damage instead of launching a projectile.");
+                    "Ranged enemy dealt instant damage instead of launching a projectile.");
                 if (bDodge)
                 {
                     Fixture.Entities.SetComponentData(Fixture.Hero, LocalTransform.FromPosition(new float3(5, 0, Distance)));
                 }
             }
-            for (int Step = 0; Step < 75; Step++)
+            for (int Step = 0; Step < 105; Step++)
             {
                 Fixture.TickClock();
                 Fixture.World.GetOrCreateSystemManaged<EnemyCombatResolutionSystem>().Update();
@@ -474,6 +496,78 @@ namespace VaticanDefendor.Editor
             else
             {
                 Require(math.abs(Fixture.Health(Fixture.Hero) - (100 - Tuning.Damage)) < 0.001f, "Enemy attack missed or repeated its damage.");
+            }
+        }
+
+        private static void VerifyShield()
+        {
+            using var Fixture = new CombatFixture(WorldFlags.GameServer, 0);
+            Entity Enemy = Fixture.CreateEnemy(new float2(0, 3.4f), EnemyCombatConfiguration.ShieldBearer);
+            Fixture.Entities.SetComponentData(Enemy, new EnemyCombatAttackState { Direction = new float2(0, -1), Phase = 1, Remaining = 0.9f });
+            HeroMoveInput Input = default;
+            Input.Dash.Set();
+            Fixture.SetInput(Input);
+            Fixture.Step();
+            Fixture.SetInput(default);
+            for (int Step = 0; Step < 16; Step++)
+            {
+                Fixture.Step();
+            }
+            Require(Fixture.Health(Enemy) == 1000 && Fixture.Entities.GetComponentData<CombatHealth>(Enemy).BlockSequence == 1 &&
+                Fixture.Entities.GetComponentData<CombatImpactState>(Enemy).PushRemaining == 0 &&
+                Fixture.Entities.GetComponentData<EnemyCombatAttackState>(Enemy).Phase == 1 &&
+                Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero).Combo == 0, "Front dash bypassed the shield or generated combo.");
+            CombatDamage.Hit(Fixture.Entities, Enemy, 10, new float2(0, -1), 2, 0.2f, 0, false, Fixture.Feel);
+            Require(Fixture.Health(Enemy) == 990 && Fixture.Entities.GetComponentData<CombatImpactState>(Enemy).PushRemaining > 0,
+                "Shield blocked a rear hit.");
+        }
+
+        private static void VerifyTower(ConstructionOperation Operation)
+        {
+            using var Fixture = new CombatFixture(WorldFlags.GameServer, 0);
+            EntityManager Entities = Fixture.Entities;
+            Entity Run = Entities.CreateEntity(typeof(ConstructionEconomyTuning));
+            Entities.SetComponentData(Run, new ConstructionEconomyTuning
+            {
+                MaximumLevel = 3, HealthMultiplier = 1.6f, DamageMultiplier = 1.3f,
+                ArmamentCost = new ResourceAmounts(20, 0, 8), InteractionRange = 3
+            });
+            Entity Tower = Entities.CreateEntity(typeof(StructureInstance), typeof(StructureCombatState), typeof(CombatHealth),
+                typeof(LocalTransform), typeof(Simulate));
+            Entities.SetComponentData(Tower, LocalTransform.Identity);
+            Entities.SetComponentData(Tower, new StructureInstance { StructureId = 7, Kind = StructureKind.Tower, Level = 2 });
+            Entities.SetComponentData(Tower, new StructureCombatState { Range = 7, Damage = 15, Interval = 0.8f, Level = 2 });
+            Entities.SetComponentData(Tower, new CombatHealth { Current = 200, Maximum = 200 });
+            RunEconomyState Balance = new RunEconomyState { Wood = 100, Iron = 16 };
+            ConstructionRequest Request = new ConstructionRequest { Operation = ConstructionOperation.Upgrade, TargetStructureId = 7 };
+            Require(StructureActionRules.Apply(Entities, Run, Fixture.Hero, Request, default, ref Balance) == ConstructionOutcome.InvalidDefinition,
+                "The final upgrade silently picked a branch.");
+            Request.Operation = Operation;
+            Require(StructureActionRules.Apply(Entities, Run, Fixture.Hero, Request, default, ref Balance) == ConstructionOutcome.Built &&
+                StructureActionRules.Apply(Entities, Run, Fixture.Hero, Request, default, ref Balance) != ConstructionOutcome.Built &&
+                Balance.Iron == 8 && Balance.Wood == 80, "Tower upgrade was not atomic.");
+            Entity First = Fixture.CreateEnemy(new float2(0, 5), 0);
+            Entity Second = Fixture.CreateEnemy(new float2(1.4f, 5), 0);
+            Fixture.TickClock();
+            Fixture.World.GetOrCreateSystemManaged<StructureCombatSystem>().Update();
+            StructureCombatState Weapon = Entities.GetComponentData<StructureCombatState>(Tower);
+            Require(Entities.GetBuffer<CombatProjectileState>(Fixture.Church).Length == 1 && Fixture.Health(First) == 1000,
+                "Tower failed to launch a projectile.");
+            for (int Step = 0; Step < 40; Step++)
+            {
+                Fixture.TickClock();
+                Fixture.World.GetOrCreateSystemManaged<CombatProjectileSystem>().Update();
+            }
+            Require(Fixture.Health(First) < 1000, "Tower missed a stationary target.");
+            if (Operation == ConstructionOperation.UpgradeCannon)
+            {
+                Require(Weapon.Branch == TowerBranch.Cannon && Fixture.Health(Second) < 1000 &&
+                    Entities.GetComponentData<CombatImpactState>(Second).PushRemaining > 0, "Cannon splash or impulse is missing.");
+            }
+            else
+            {
+                Require(Weapon.Branch == TowerBranch.Archers && Fixture.Health(Second) == 1000 &&
+                    Weapon.Remaining < Weapon.Interval, "Archer specialization failed.");
             }
         }
 
@@ -608,7 +702,7 @@ namespace VaticanDefendor.Editor
                     Kind = Kind, Damage = Profile.Damage, AttackRadiusMeters = Profile.Range, HalfWidth = Profile.HalfWidth,
                     WindupSeconds = Profile.Windup, RecoverySeconds = Profile.Recovery, DashDistance = Profile.DashDistance,
                     DashDuration = Profile.DashDuration, ThrustLength = Profile.ThrustLength, ProjectileSpeed = Profile.ProjectileSpeed,
-                    MinimumRange = Profile.MinimumRange
+                    ShieldCosine = math.cos(math.radians(Feel.ShieldHalfAngleDegrees)), MinimumRange = Profile.MinimumRange
                 });
                 Entities.AddBuffer<EnemyAttackIntent>(Enemy);
                 Entities.AddBuffer<CombatAttackVictim>(Enemy);

@@ -157,7 +157,15 @@ namespace VaticanDefendor.Client
                 if (!Application.isBatchMode)
                 {
                     World.DefaultGameObjectInjectionWorld = world;
-                    SceneManager.LoadSceneAsync("ActiveCombat", LoadSceneMode.Additive);
+                    const string CombatScene = "ActiveCombat";
+                    SceneManager.LoadSceneAsync(CombatScene, LoadSceneMode.Additive).completed += Operation =>
+                    {
+                        Scene Scene = SceneManager.GetSceneByName(CombatScene);
+                        if (Scene.isLoaded)
+                        {
+                            SceneManager.SetActiveScene(Scene);
+                        }
+                    };
                 }
 
                 Debug.Log($"[Client] Ready for {launch.Host}:{launch.Port}, run={launch.RunId}, expected content={expectedContent}.");

@@ -158,3 +158,25 @@ cd /opt/vatican-defendor/dedicated
 docker compose --env-file /etc/vatican-defendor/dedicated.env -p vatican-dedicated-prod \
   -f compose.yaml -f compose.sacura.yaml up -d --build
 ```
+
+### Обновление 18 декабря 2026 года
+
+На Sacura развёрнут Linux Dedicated Server Unity 6000.6.6f1 с протоколом 18 и выпуском `sha256-c67f77fb1d2ae32ceff8c7811cf039130a70c4628e149623dfa58684b6f5596c`. Источник сборки — текущее рабочее состояние `feature/map-swipe` с незакоммиченными изменениями. Сетевой код, игровые модули, bootstrap, сетевые prefab, выбранный ContentRelease, Packages и ProjectSettings совпадали с `feature/tap-construction`. Сохранённая вершина `feature/map-swipe` использует протокол 17 и с этим сервером несовместима.
+
+Контент опубликован через внутренний API; прежние правила прогрессии и наград скопированы для нового выпуска без изменения баланса. Игровые API и workers обновлены образом `vatican-game:20261218-protocol18`, применена миграция `0004_infernal_circles`. HTTPS readiness и загрузка нового контента вернули 200. Образ dedicated server — `vatican-dedicated-server:20261218-protocol18`, также назначенный тегу `production`.
+
+Backend обновлён локальным образом без Git push. При ручном обслуживании до следующего согласованного Git-развёртывания обязательно добавлять `/opt/vatican-defendor/updates/20261218-protocol18/backend-image.yaml` после основных Compose-файлов: активный Git-релиз сам по себе ещё содержит прежние исходники backend.
+
+```sh
+cd /opt/vatican-defendor/current/backend/infra
+docker compose --env-file /etc/vatican-defendor/backend.env -p vatican-prod \
+  -f compose.yaml -f compose.sacura.yaml \
+  -f /opt/vatican-defendor/updates/20261218-protocol18/backend-image.yaml \
+  up -d --no-build --no-deps game_backend game_rewards game_rating_results
+```
+
+Резервные копии обоих env-файлов, прежний Linux output, исходные файлы упаковки и дамп игровой БД находятся в `/opt/vatican-defendor/updates/20261218-protocol18`; прежние образы сохранены тегами `before-20261218`. Старый backend ожидает схему 0003, поэтому один лишь возврат его образа после миграции не является проверенным откатом. Данные и тома при обновлении не удалялись.
+
+Реальный клиент текущего проекта в Unity Editor подключился через публичный HTTPS backend и DTLS, получил `InGame`, 189 ghost-сущностей и 5 противников. Перемещение героя на 13,7 м подтвердили клиентское состояние и серверный журнал. NetCode один раз сообщил `Large serverTick prediction error` с коррекцией примерно на 10 тиков; соединение сохранилось. Проверка не подтверждает плавность игры без замечаний. Физическое Android-устройство не было подключено, APK отдельно не запускался. Тестовый забег закрыт через серверный abandon без наград, Play Mode остановлен, временные настройки Editor восстановлены. Последующий другой забег не изменялся.
+
+Локальные артефакты сборки и итоговая серверная сверка сохранены в `M:/Prototypes/VaticanDefendor-Sacura-20261218`. Для работы прочитаны Unity skills `build-multiplayer-game`, `unity-cli`, `unity-pipeline`, а также локальные страницы `network-connection.md`, `scripts.md`, `editor-lifecycle-and-observability.md`, `build-and-compilation.md` и `runtime.md` соответствующих установленных пакетов.

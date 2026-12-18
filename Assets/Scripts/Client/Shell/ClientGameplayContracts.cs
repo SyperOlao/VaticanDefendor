@@ -1,4 +1,6 @@
 #if !UNITY_SERVER || UNITY_EDITOR
+using System.Collections.Generic;
+using UnityEngine;
 using VaticanDefendor.Construction;
 
 namespace VaticanDefendor.Client.Shell
@@ -46,6 +48,7 @@ namespace VaticanDefendor.Client.Shell
     {
         public readonly ClientStructureSnapshot Selected;
         public readonly bool bCanUpgrade;
+        public readonly bool bChooseBranch;
         public readonly ResourceAmounts UpgradeCost;
         public readonly ResourceAmounts ForgeWeaponCost;
         public readonly ResourceAmounts ForgeHealthCost;
@@ -55,10 +58,11 @@ namespace VaticanDefendor.Client.Shell
 
         public ClientStructureActions(ClientStructureSnapshot Selected, bool bCanUpgrade, ResourceAmounts UpgradeCost,
             ResourceAmounts ForgeWeaponCost, ResourceAmounts ForgeHealthCost, float WallSectionLength,
-            int UpgradeLevel, int WallSectionLevel)
+            int UpgradeLevel, int WallSectionLevel, bool bChooseBranch)
         {
             this.Selected = Selected;
             this.bCanUpgrade = bCanUpgrade;
+            this.bChooseBranch = bChooseBranch;
             this.UpgradeCost = UpgradeCost;
             this.ForgeWeaponCost = ForgeWeaponCost;
             this.ForgeHealthCost = ForgeHealthCost;
@@ -75,6 +79,7 @@ namespace VaticanDefendor.Client.Shell
         public readonly ResourceAmounts Resources;
         public readonly ClientActionSnapshot Action;
         public readonly ClientWeaponSnapshot[] Weapons;
+        public readonly IReadOnlyList<Vector3> EnemyPositions;
         public readonly bool bNearGatheringSource;
         public readonly float ChargeSeconds;
         public readonly float Stamina;
@@ -87,13 +92,15 @@ namespace VaticanDefendor.Client.Shell
         public ClientGameplaySnapshot(ResourceAmounts Resources, ClientActionSnapshot Action,
             ClientWeaponSnapshot[] Weapons, bool bNearGatheringSource, float ChargeSeconds,
             int WaveNumber, byte WavePhase, float WaveCountdown,
-            float Stamina, float MaximumStamina, float FlashRemaining, float ComboIdleSeconds, float InitialWaveDelaySeconds)
+            float Stamina, float MaximumStamina, float FlashRemaining, float ComboIdleSeconds, float InitialWaveDelaySeconds,
+            IReadOnlyList<Vector3> EnemyPositions)
         {
             this.FlashRemaining = FlashRemaining;
             this.ComboIdleSeconds = ComboIdleSeconds;
             this.Resources = Resources;
             this.Action = Action;
             this.Weapons = Weapons;
+            this.EnemyPositions = EnemyPositions;
             this.bNearGatheringSource = bNearGatheringSource;
             this.ChargeSeconds = ChargeSeconds;
             this.WaveNumber = WaveNumber;

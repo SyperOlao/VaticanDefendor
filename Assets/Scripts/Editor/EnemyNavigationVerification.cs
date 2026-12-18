@@ -30,6 +30,9 @@ namespace VaticanDefendor.Editor
                 VerifySelectedTarget(Flags, true);
             }
             VerifyClientRouteAndConfirmation();
+            VerifyHeroAttackReach(0, 3.65f);
+            VerifyHeroAttackReach(1, 3.35f);
+            VerifyHeroAttackReach(2, 9.45f);
             foreach (WorldFlags Flags in new[] { WorldFlags.GameServer, WorldFlags.GameClient })
             {
                 VerifyCrowd(Flags);
@@ -39,7 +42,7 @@ namespace VaticanDefendor.Editor
                 VerifyUnreachableHero(Flags);
                 VerifyArcherStructureRange(Flags);
             }
-            return "Enemy AI passed: siege, target routing, crowd separation/avoidance, swept dash/knockback, cover, unreachable hero fallback and client prediction without authority.";
+            return "Enemy AI passed: hero attack reach, siege, target routing, crowd separation/avoidance, swept dash/knockback, cover, unreachable hero fallback and client prediction without authority.";
         }
 
         private static void VerifyStaticRaster()
@@ -135,6 +138,20 @@ namespace VaticanDefendor.Editor
                 AttackRadiusMeters = 3.2f, Damage = 7, WindupSeconds = 0.7f, RecoverySeconds = 1.3f
             });
             Entities.SetComponentData(Enemy, new EnemyAgentTuning { SpeedMetersPerSecond = 2.55f });
+            if ((Entities.WorldUnmanaged.Flags & WorldFlags.GameClient) == WorldFlags.GameClient)
+            {
+                using EntityQuery Churches = Entities.CreateEntityQuery(typeof(ChurchTag), typeof(LocalTransform));
+                if (!Churches.IsEmptyIgnoreFilter)
+                {
+                    Entity Church = Churches.GetSingletonEntity();
+                    Entities.SetComponentData(Enemy, new NavigationGoal
+                    {
+                        Active = 1, Target = Church,
+                        Position = Entities.GetComponentData<LocalTransform>(Church).Position.xz,
+                        StoppingDistanceMeters = 3.65f
+                    });
+                }
+            }
             return Enemy;
         }
 
@@ -196,6 +213,11 @@ namespace VaticanDefendor.Editor
             NavigationFlowSystem Navigation = Initialize(World);
             Entity Church = CreateStructure(Entities, 1000, StructureKind.Church, new float2(0, -3), 600);
             Entity Enemy = CreateEnemy(Entities, new float2(0, 16.8f));
+            Entities.SetComponentData(Enemy, new NavigationGoal
+            {
+                Active = 1, Target = Church, Position = new float2(0, -3),
+                StoppingDistanceMeters = 3.65f
+            });
             if (bWall && !bDelayed)
             {
                 CreateWallRow(Entities, bOpening);
@@ -228,7 +250,7 @@ namespace VaticanDefendor.Editor
                     CreateWallRow(Entities, false);
                     InitialWalls = 15;
                 }
-                Tick(World, TickNumber, true);
+                Tick(World, TickNumber, false);
                 float2 Position = Entities.GetComponentData<LocalTransform>(Enemy).Position.xz;
                 Require(Navigation.IsWalkable(Position), Name + ": enemy entered an occupied cell.");
                 if (Entities.GetComponentData<CombatHealth>(Church).Current < 600)
@@ -423,6 +445,48 @@ namespace VaticanDefendor.Editor
                 "A dead enemy still blocked movement.");
         }
 
+        private static void VerifyHeroAttackReach(int Kind, float InitialDistance)
+        {
+            using var World = new World("Hero attack reach verification", WorldFlags.GameServer);
+            EntityManager Entities = World.EntityManager;
+            Initialize(World);
+            Entity Hero = Entities.CreateEntity(typeof(CombatHealth), typeof(HeroCombatStamina), typeof(LocalTransform));
+            Entities.SetComponentData(Hero, new CombatHealth { Current = 100, Maximum = 100 });
+            Entities.SetComponentData(Hero, LocalTransform.Identity);
+            Entity Enemy = CreateEnemy(Entities, new float2(0, InitialDistance));
+            EnemyCombatTuning Tuning = Entities.GetComponentData<EnemyCombatTuning>(Enemy);
+            Tuning.Kind = Kind;
+            if (Kind == 1)
+            {
+                Tuning.AttackRadiusMeters = 2.9f;
+            }
+            if (Kind == 2)
+            {
+                Tuning.AttackRadiusMeters = 9;
+                Tuning.DashDistance = 6;
+                Tuning.DashDuration = 0.45f;
+                Tuning.ThrustLength = 2.5f;
+            }
+            Entities.SetComponentData(Enemy, Tuning);
+
+            for (int TickNumber = 0; TickNumber < 180; TickNumber++)
+            {
+                Tick(World, TickNumber, true);
+                EnemyCombatAttackState Attack = Entities.GetComponentData<EnemyCombatAttackState>(Enemy);
+                if (Attack.Sequence == 1 && Attack.Phase == 1)
+                {
+                    Require(math.length(Attack.Origin) <= Tuning.AttackStartDistance(true),
+                        $"Enemy kind {Kind} started an attack beyond its reach.");
+                }
+                if (Entities.GetComponentData<CombatHealth>(Hero).Current < 100)
+                {
+                    return;
+                }
+            }
+
+            throw new InvalidOperationException($"Enemy kind {Kind} did not hit the stationary hero after approaching.");
+        }
+
         private static void VerifyCoveredTarget(WorldFlags Flags)
         {
             using var World = new World("Covered target verification", Flags);
@@ -432,7 +496,8 @@ namespace VaticanDefendor.Editor
             Entities.SetComponentData(Hero, new CombatHealth { Current = 1000, Maximum = 1000 });
             Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(2.4f, 0, 0)));
             Entity Enemy = CreateEnemy(Entities, new float2(-2.4f, 0));
-            Entities.SetComponentData(Enemy, new NavigationGoal { Active = 1, Target = Hero, Position = new float2(2.4f, 0), StoppingDistanceMeters = 3.65f });
+            float Stop = Entities.GetComponentData<EnemyCombatTuning>(Enemy).ApproachDistance(true);
+            Entities.SetComponentData(Enemy, new NavigationGoal { Active = 1, Target = Hero, Position = new float2(2.4f, 0), StoppingDistanceMeters = Stop });
             for (int TickNumber = 0; TickNumber < 600; TickNumber++)
             {
                 Tick(World, TickNumber, false);
@@ -461,6 +526,11 @@ namespace VaticanDefendor.Editor
             Entities.SetComponentData(Hero, new CombatHealth { Current = 1000, Maximum = 1000 });
             Entities.SetComponentData(Hero, LocalTransform.FromPosition(new float3(2.4f, 0, 7.2f)));
             Entity Enemy = CreateEnemy(Entities, new float2(-2.4f, 7.2f));
+            Entities.SetComponentData(Enemy, new NavigationGoal
+            {
+                Active = 1, Target = Hero, Position = new float2(2.4f, 7.2f),
+                StoppingDistanceMeters = 3.65f
+            });
             for (int TickNumber = 0; TickNumber < 900; TickNumber++)
             {
                 Tick(World, TickNumber, true);

@@ -125,6 +125,7 @@ namespace VaticanDefendor.Server
                 EntityManager.SetComponentData(enemy, new EnemyCombatTuning
                 {
                     Kind = Selected.Kind,
+                    ShieldCosine = math.cos(math.radians(Configuration.Combat.ShieldHalfAngleDegrees)),
                     ArmorTier = math.clamp(request.WaveNumber / 3, 0, 3),
                     HalfWidth = Selected.HalfWidth,
                     MinimumRange = Selected.MinimumRange,

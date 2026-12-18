@@ -99,6 +99,7 @@ namespace VaticanDefendor.Client.Shell
         public readonly StructureKind Kind;
         public readonly Vector3 Position;
         public readonly float Health;
+        public readonly uint HitSequence;
         public readonly float MaximumHealth;
         public readonly float HalfExtent;
         public readonly float RotationRadians;
@@ -109,16 +110,18 @@ namespace VaticanDefendor.Client.Shell
         public readonly ResourceKind DepositKind;
         public readonly bool bCanInteract;
         public readonly bool bSupportsUpgrades;
+        public readonly Combat.TowerBranch Branch;
 
         public ClientStructureSnapshot(int StructureId, StructureKind Kind, Vector3 Position,
             float Health, float MaximumHealth, float HalfExtent, int Level, float RotationRadians,
             int UpgradeSecondsRemaining, bool InfiniteResource, ResourceKind DepositKind,
-            bool bCanInteract, bool bSupportsUpgrades, float UpgradeDurationSeconds)
+            bool bCanInteract, bool bSupportsUpgrades, float UpgradeDurationSeconds, uint HitSequence, Combat.TowerBranch Branch)
         {
             this.StructureId = StructureId;
             this.Kind = Kind;
             this.Position = Position;
             this.Health = Health;
+            this.HitSequence = HitSequence;
             this.MaximumHealth = MaximumHealth;
             this.HalfExtent = HalfExtent;
             this.RotationRadians = RotationRadians;
@@ -129,6 +132,7 @@ namespace VaticanDefendor.Client.Shell
             this.DepositKind = DepositKind;
             this.bCanInteract = bCanInteract;
             this.bSupportsUpgrades = bSupportsUpgrades;
+            this.Branch = Branch;
         }
     }
 
@@ -210,13 +214,15 @@ namespace VaticanDefendor.Client.Shell
         public readonly bool ShowWheel;
         public readonly byte TrainingPage;
         public readonly bool AwaitAcknowledge;
+        public readonly byte MoveHint;
+        public readonly bool Approach;
         public readonly int FocusFirstId;
         public readonly int FocusCount;
         public readonly Vector2 Marker;
 
         public ClientTutorialSnapshot(int Chapter, int Step, int Progress, int Goal, bool Completed, bool Failed,
             bool ShowMarker, bool ShowGather, byte PaletteKind, bool ShowArtillery, byte ActionMask, bool ShowWheel,
-            byte TrainingPage, bool AwaitAcknowledge, int FocusFirstId, int FocusCount, Vector2 Marker)
+            byte TrainingPage, bool AwaitAcknowledge, byte MoveHint, bool Approach, int FocusFirstId, int FocusCount, Vector2 Marker)
         {
             Active = true;
             this.Chapter = Chapter;
@@ -233,6 +239,8 @@ namespace VaticanDefendor.Client.Shell
             this.ShowWheel = ShowWheel;
             this.TrainingPage = TrainingPage;
             this.AwaitAcknowledge = AwaitAcknowledge;
+            this.MoveHint = MoveHint;
+            this.Approach = Approach;
             this.FocusFirstId = FocusFirstId;
             this.FocusCount = FocusCount;
             this.Marker = Marker;
@@ -319,9 +327,7 @@ namespace VaticanDefendor.Client.Shell
     public interface IClientWorldPresentation
     {
         RiverMapConfiguration Surface { get; }
-        void ReadEnemyPositions(List<Vector3> Positions);
         void ReadDamageNumbers(List<ClientDamageNumber> Numbers);
-        float BuildingTop(StructureKind Kind);
         void ConfigureOcclusionCameras(Camera Battle, Camera Map);
         void SetOcclusionTarget(Camera Battle, Vector3 Hero);
         void ClearOcclusionTarget();
@@ -349,7 +355,7 @@ namespace VaticanDefendor.Client.Shell
         void SubmitMovement(Vector2 direction, bool run);
         void SubmitAttack(Vector2 aim);
         void SubmitPause(bool pause);
-        void SubmitConstruction(string definitionId, float startX, float startZ, float endX, float endZ);
+        uint SubmitConstruction(string definitionId, float startX, float startZ, float endX, float endZ);
         void SubmitTutorialAcknowledge(int Chapter, int Step);
         void Exit();
     }

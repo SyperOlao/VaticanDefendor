@@ -39,6 +39,23 @@ namespace VaticanDefendor.Combat
             {
                 return false;
             }
+            if (Entities.HasComponent<EnemyCombatTuning>(Victim))
+            {
+                EnemyCombatTuning Enemy = Entities.GetComponentData<EnemyCombatTuning>(Victim);
+                if (Enemy.Kind == EnemyCombatConfiguration.ShieldBearer)
+                {
+                    float2 Facing = math.normalizesafe(Entities.GetComponentData<EnemyCombatAttackState>(Victim).Direction, new float2(0, 1));
+                    if (math.dot(Facing, math.normalizesafe(-Direction)) >= Enemy.ShieldCosine)
+                    {
+                        if (Entities.World.IsServer())
+                        {
+                            Health.BlockSequence++;
+                            Entities.SetComponentData(Victim, Health);
+                        }
+                        return true;
+                    }
+                }
+            }
             // Client contact checks drive the attacker's predicted phase/recoil only.
             // Never mutate another ghost: its HP, impacts and hit ledger may be on a
             // different rollback tick. Confirmed hit/knockback arrives from the server.
@@ -84,7 +101,8 @@ namespace VaticanDefendor.Combat
             {
                 CombatImpactState Impact = Entities.GetComponentData<CombatImpactState>(Victim);
                 bool bSkeletalEnemy = Entities.HasComponent<CombatTargetRole>(Victim) &&
-                    Entities.GetComponentData<CombatTargetRole>(Victim).AgentControlled != 0;
+                    Entities.GetComponentData<CombatTargetRole>(Victim).AgentControlled != 0 &&
+                    Entities.GetComponentData<EnemyCombatTuning>(Victim).Kind != EnemyCombatConfiguration.Catapult;
                 if (Amount >= Health.Current)
                 {
                     Impact.StopMotion();
@@ -475,7 +493,8 @@ namespace VaticanDefendor.Combat
             }
             if (Nearest != Entity.Null)
             {
-                bHit = Hit(Hero, Nearest, ref Action, Weapon.Damage, Action.Facing, Feel.AutoPush, Feel.AutoPushDuration, 0, true, Feel);
+                float2 Incoming = math.normalizesafe(EntityManager.GetComponentData<LocalTransform>(Nearest).Position.xz - Position, Action.Facing);
+                bHit = Hit(Hero, Nearest, ref Action, Weapon.Damage, Incoming, Feel.AutoPush, Feel.AutoPushDuration, 0, true, Feel);
             }
             if (bHit)
             {
@@ -653,7 +672,8 @@ namespace VaticanDefendor.Combat
                     continue;
                 }
                 float2 Direction = Action.AttackDirection;
-                if (Weapon.ModelIndex == 2 || bSpecial)
+                if (bSpecial || Weapon.ModelIndex == 2 && (!EntityManager.HasComponent<EnemyCombatTuning>(Target) ||
+                    EntityManager.GetComponentData<EnemyCombatTuning>(Target).Kind != EnemyCombatConfiguration.ShieldBearer))
                 {
                     Direction = math.normalizesafe(Candidate - Previous, Action.Facing);
                 }
@@ -727,8 +747,9 @@ namespace VaticanDefendor.Combat
                 Damage *= 1 + Action.DamageBonusPercent / 100;
             }
             Damage = math.round(Damage * Feel.HeroDamageMultiplier);
-            float ActualDamage = math.min(Damage, EntityManager.GetComponentData<CombatHealth>(Target).Current);
+            float PreviousHealth = EntityManager.GetComponentData<CombatHealth>(Target).Current;
             bool bHit = CombatDamage.Hit(EntityManager, Target, Damage, Direction, Push, Duration, Height, bKeepStronger, Feel, MatchDamageSource.Hero);
+            float ActualDamage = PreviousHealth - math.max(0, EntityManager.GetComponentData<CombatHealth>(Target).Current);
             if (bHit && ActualDamage > 0 && World.IsServer())
             {
                 Action.Combo = math.min(Action.ComboRequired, Action.Combo + ActualDamage / Feel.ComboDamagePerPoint);

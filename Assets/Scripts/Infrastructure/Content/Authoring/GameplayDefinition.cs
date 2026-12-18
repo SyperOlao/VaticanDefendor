@@ -11,6 +11,7 @@ namespace VaticanDefendor.Content
         public RiverMapConfiguration RiverMap;
         public int CombatRevision;
         public float EnemyDamageMultiplier = 2;
+        public int RemainingEnemiesBeforeNextWave = 2;
         public CombatFeelConfiguration Combat = new CombatFeelConfiguration();
         public EnemyCombatConfiguration[] Enemies = EnemyCombatConfiguration.CreateDefaults();
         public ResourceAmounts InitialResources;
@@ -81,14 +82,18 @@ namespace VaticanDefendor.Content
                 throw new InvalidOperationException("Combat feel configuration is required.");
             }
             Combat.Validate();
+            if (RemainingEnemiesBeforeNextWave < 0)
+            {
+                throw new InvalidOperationException("The remaining enemy threshold must be non-negative.");
+            }
             if (!float.IsFinite(ForgeWeaponSeconds) || ForgeWeaponSeconds <= 0 ||
                 !float.IsFinite(ForgeWeaponTimeMultiplier) || ForgeWeaponTimeMultiplier < 1)
             {
                 throw new InvalidOperationException("Forge duration must be positive and its level multiplier must be at least one.");
             }
-            if (Enemies == null || Enemies.Length != 4)
+            if (Enemies == null || Enemies.Length != 6 && (CombatRevision >= 2 || Enemies.Length != 4))
             {
-                throw new InvalidOperationException("Four enemy combat profiles are required.");
+                throw new InvalidOperationException("Invalid enemy profile count for this combat revision.");
             }
             var EnemyKinds = new System.Collections.Generic.HashSet<int>();
             foreach (EnemyCombatConfiguration Enemy in Enemies)

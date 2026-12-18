@@ -198,6 +198,10 @@ public partial class EnemyCorpseRagdollSystem : SystemBase
         Root.PreviousPosition = Location.Position;
 
         int Kind = EntityManager.GetComponentData<EnemyCombatTuning>(Owner).Kind;
+        if (Kind == VaticanDefendor.EnemyCombatConfiguration.ShieldBearer)
+        {
+            Kind = 0;
+        }
         if (_templates[Kind] == null)
         {
             _templates[Kind] = Resources.Load<GameObject>("EnemyRagdolls/" + TemplateNames[Kind]);
