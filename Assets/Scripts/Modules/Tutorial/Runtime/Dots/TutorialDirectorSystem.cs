@@ -82,7 +82,7 @@ namespace VaticanDefendor.Tutorial
 
             DynamicBuffer<TutorialTrackedEnemy> Tracked = EntityManager.GetBuffer<TutorialTrackedEnemy>(Mission);
             DynamicBuffer<WaveSpawnRequest> Pending = EntityManager.GetBuffer<WaveSpawnRequest>(SystemAPI.GetSingletonEntity<WaveState>());
-            bool bDashHit = TrackHits(Tracked, Enemies, Action, ref State, out bool bAnyHit);
+            bool bDashHit = TrackHits(Tracked, Enemies, Action, ref State);
             if (bAcknowledged)
             {
                 SkipLesson(ref State, Tracked, Enemies, Pending, Time, Resources);
@@ -96,7 +96,7 @@ namespace VaticanDefendor.Tutorial
                 ChurchHealth.Current = ChurchHealth.Maximum;
                 EntityManager.SetComponentData(Church, ChurchHealth);
                 bool bRestartChurch = State.Chapter == (byte)TutorialChapter.ChurchFirst;
-                bool bRestartWave = State.Chapter == (byte)TutorialChapter.Wave && State.Step == 1;
+                bool bRestartWave = State.Chapter == (byte)TutorialChapter.Training && State.Step == 4;
                 if (bRestartChurch || bRestartWave)
                 {
                     RemoveEnemies(Tracked, Enemies, Pending);
@@ -238,20 +238,14 @@ namespace VaticanDefendor.Tutorial
                         }
                     }
                     break;
-                case TutorialChapter.Enemies:
-                    RunEnemies(ref State, Tracked, Pending, Time, Tuning, Alive, Defeated, Resources);
-                    break;
                 case TutorialChapter.Resources:
                     RunResources(ref State, Hero, Time, Tuning, Resources, Tracked);
                     break;
                 case TutorialChapter.Buildings:
-                    RunBuildings(ref State, Time, Tuning, Resources, Tracked, Pending, Enemies);
-                    break;
-                case TutorialChapter.Wave:
-                    RunWave(ref State, Tracked, Pending, Time, Tuning, Alive, Defeated, Resources);
+                    RunBuildings(ref State, Time, Tuning, Resources, Tracked);
                     break;
                 case TutorialChapter.Training:
-                    RunTraining(ref State, Hero, Tracked, Pending, Enemies, Time, Tuning, Alive, bAnyHit, bDashHit);
+                    RunTraining(ref State, Hero, Tracked, Pending, Time, Tuning, Alive, Defeated);
                     break;
             }
 
@@ -319,8 +313,7 @@ namespace VaticanDefendor.Tutorial
 
         private void UpdateProtection(Entity Mission, TutorialMissionState State, NativeHashMap<int, Entity> Enemies)
         {
-            bool bWanted = State.Chapter == (byte)TutorialChapter.Special && State.Step == 0 ||
-                State.Chapter == (byte)TutorialChapter.Training && (State.Step == 3 || State.Step == 4);
+            bool bWanted = State.Chapter == (byte)TutorialChapter.Special && State.Step == 0;
             using var Targets = new NativeList<Entity>(Allocator.Temp);
             foreach (TutorialTrackedEnemy Enemy in EntityManager.GetBuffer<TutorialTrackedEnemy>(Mission))
             {
@@ -353,13 +346,12 @@ namespace VaticanDefendor.Tutorial
         }
 
         private bool TrackHits(DynamicBuffer<TutorialTrackedEnemy> Tracked, NativeHashMap<int, Entity> Enemies,
-            HeroActionState Action, ref TutorialMissionState State, out bool bAnyHit)
+            HeroActionState Action, ref TutorialMissionState State)
         {
             // A dash may end in the same tick it connects, so the previous tick's motion also counts.
             bool bDashing = Action.MotionKind == 1 || State.DashedLastTick != 0;
             State.DashedLastTick = (byte)(Action.MotionKind == 1 ? 1 : 0);
             bool bDashHit = false;
-            bAnyHit = false;
             for (int Index = 0; Index < Tracked.Length; Index++)
             {
                 TutorialTrackedEnemy Enemy = Tracked[Index];
@@ -370,7 +362,6 @@ namespace VaticanDefendor.Tutorial
                 uint Sequence = EntityManager.GetComponentData<CombatHealth>(Target).HitSequence;
                 if (Sequence != Enemy.LastHitSequence)
                 {
-                    bAnyHit = true;
                     bDashHit |= bDashing;
                     Enemy.LastHitSequence = Sequence;
                     Tracked[Index] = Enemy;

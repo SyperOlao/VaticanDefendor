@@ -11,11 +11,9 @@ namespace VaticanDefendor.Tutorial
         Dash = 3,
         Special = 4,
         ChurchFirst = 5,
-        Enemies = 6,
-        Resources = 7,
-        Buildings = 8,
-        Wave = 9,
-        Training = 10
+        Resources = 6,
+        Buildings = 7,
+        Training = 8
     }
 
     public static class TutorialMission
@@ -34,9 +32,9 @@ namespace VaticanDefendor.Tutorial
 
         // Steps per chapter, in TutorialChapter order. The director owns what each step waits for;
         // TutorialPresentation tells the client which control to reveal.
-        // 1 road, 2 attack, 3 dash, 4 special, 5 church, 6 four enemies, 7 resources,
-        // 8 buildings, 9 one wave, 10 training screens.
-        public static readonly int[] StepCounts = { 1, 2, 2, 2, 3, 4, 3, 14, 2, 6 };
+        // 1 road, 2 attack, 3 dash, 4 special, 5 church, 6 resources,
+        // 7 wall and tower, 8 training screens and the practice wave.
+        public static readonly int[] StepCounts = { 1, 2, 2, 2, 3, 3, 2, 6 };
 
         public static int ChapterCount => StepCounts.Length;
     }
