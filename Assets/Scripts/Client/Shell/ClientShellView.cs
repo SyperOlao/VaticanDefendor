@@ -73,6 +73,7 @@ namespace VaticanDefendor.Client.Shell
         private UnityEngine.UI.Button OpenConstructionButton;
         private UnityEngine.UI.Button CancelSelectionButton;
         private RectTransform SelectedBuildingIcon;
+        private ResourceCostView SelectedBuildingCost;
         private StructureKind _selectedKind;
         private int _buildPointer = int.MinValue;
         private Unity.Mathematics.float2 _buildStart;
@@ -89,6 +90,12 @@ namespace VaticanDefendor.Client.Shell
         private RectTransform _stockBar;
         private bool _bound;
         private int _selectedStructure;
+        private readonly List<(UnityEngine.UI.Button Button, TMP_Text Caption)> VisibleActions = new();
+        private bool bCombinedDock;
+        private bool bActionsOpen;
+        private bool bConfirmSale;
+        private TMP_Text SellCaption;
+        private RectTransform ActionFrame;
         private RectTransform _structureActions;
         private TMP_Text _structureLabel;
         private UnityEngine.UI.Image _structureProgress;
@@ -229,6 +236,7 @@ namespace VaticanDefendor.Client.Shell
             ClientWeaponSnapshot[] Weapons = Model.Gameplay.Weapons;
             bool bHasWeapon = Weapons != null && Model.Gameplay.Action.ActiveSlot < Weapons.Length;
             _weaponDock.gameObject.SetActive(bActive && bHasWeapon && (!Model.Tutorial.Active || Model.Tutorial.ShowWheel));
+            RenderStructureActions(bActive);
             if (bHasWeapon)
             {
                 _weaponDockGraphic.Render(Weapons[Model.Gameplay.Action.ActiveSlot]);
@@ -245,6 +253,12 @@ namespace VaticanDefendor.Client.Shell
             OpenConstructionButton.gameObject.SetActive(bActive && UsesTacticalMap && !_palette.gameObject.activeSelf &&
                 _buildingButtons.Count > 0 && (!Model.Tutorial.Active || Model.Tutorial.PaletteKind != 0));
             CancelSelectionButton.gameObject.SetActive(OpenConstructionButton.gameObject.activeSelf && _selectedKind != 0);
+            if (CancelSelectionButton.gameObject.activeSelf && _buildPointer == int.MinValue &&
+                TryOffer(out ClientConstructionOfferModel SelectedOffer))
+            {
+                SelectedBuildingCost.SetAmounts(new ResourceAmounts(SelectedOffer.WoodPrice, SelectedOffer.StonePrice, SelectedOffer.IronPrice));
+                SelectedBuildingCost.SetAvailableResources(Stock);
+            }
             if (Model.Construction.LastOperationId != _lastConstructionOperation)
             {
                 _lastConstructionOperation = Model.Construction.LastOperationId;
@@ -259,7 +273,6 @@ namespace VaticanDefendor.Client.Shell
                     }
                 }
             }
-            RenderStructureActions();
             if (showBattle || bControlModeChanged)
             {
                 ApplyControlLayout();
@@ -782,6 +795,7 @@ namespace VaticanDefendor.Client.Shell
                 return false;
             }
             _combatPointer.CancelInput();
+            CloseStructureActions();
             CancelBuildGesture();
             SetCharging(false);
             _presenter.SubmitMovement(Vector2.zero, false);
@@ -1063,7 +1077,7 @@ namespace VaticanDefendor.Client.Shell
             var Dock = new GameObject("WeaponDock", typeof(RectTransform), typeof(ClientWeaponDockGraphic));
             Dock.transform.SetParent(_split, false);
             _weaponDockGraphic = Dock.GetComponent<ClientWeaponDockGraphic>();
-            _weaponDockGraphic.Initialize(_font, _presentation.MaximumViewportAspect);
+            _weaponDockGraphic.Initialize(_font, _presentation.MaximumViewportAspect, SelectDockAction);
             ConfigureSurface(Dock.transform, PointerRegion.Wheel);
             _weaponDock = Dock.GetComponent<ClientPointerSurface>();
             GameObject Selection = new GameObject("WeaponSelection", typeof(RectTransform), typeof(ClientWeaponWheel));
@@ -1094,9 +1108,11 @@ namespace VaticanDefendor.Client.Shell
             CombatUIFactory.Stretch(Hammer, Vector2.one * 12, Vector2.one * -12);
             Hammer.localRotation = Quaternion.Euler(0, 0, -34);
             CancelSelectionButton = MakeButton(_mapArea, "CancelSelection", "×", Vector2.right,
-                new Vector2(-110, 26), new Vector2(104, 84), CancelConstruction, combat: true);
+                new Vector2(-110, 26), new Vector2(136, 84), CancelConstruction, combat: true);
             SiegeUiTheme.Place(CancelSelectionButton.transform.Find("Label").GetComponent<RectTransform>(),
-                Vector2.right, Vector2.one, new Vector2(-40, 0), new Vector2(-8, 0));
+                Vector2.right, Vector2.one, new Vector2(-40, 26), new Vector2(-8, -4));
+            SelectedBuildingCost = ResourceCostView.Create(CancelSelectionButton.transform, _font,
+                new Vector2(0, -23), new Vector2(120, 24));
             CancelSelectionButton.gameObject.SetActive(false);
             CreateStructureActions();
             BindSettingsControls();
@@ -1216,7 +1232,7 @@ namespace VaticanDefendor.Client.Shell
             if (_selectedKind != 0)
             {
                 SelectedBuildingIcon = CombatHudRelief.BuildingIcon(CancelSelectionButton.transform, _selectedKind);
-                SiegeUiTheme.Place(SelectedBuildingIcon, Vector2.zero, Vector2.one, new Vector2(6, 6), new Vector2(-36, -6));
+                SiegeUiTheme.Place(SelectedBuildingIcon, Vector2.zero, Vector2.one, new Vector2(14, 28), new Vector2(-36, -4));
             }
         }
 
@@ -1225,7 +1241,7 @@ namespace VaticanDefendor.Client.Shell
             _structureActions = (RectTransform)CombatUIFactory.Panel(_battleArea, "StructureActions",
                 Color.clear, new Vector2(1, 0.58f), new Vector2(-14, 0), new Vector2(176, 240)).transform;
             _structureActions.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
-            CombatHudRelief.AddPanelFace(_structureActions);
+            ActionFrame = CombatHudRelief.AddPanelFace(_structureActions);
             _structureLabel = CombatUIFactory.Text(_structureActions, "Structure", "", new Vector2(0.5f, 1),
                 new Vector2(0, -6), new Vector2(154, 44), 17, _font);
             _structureLabel.color = SiegeUiTheme.Ink;
@@ -1244,6 +1260,7 @@ namespace VaticanDefendor.Client.Shell
             _forgeWeaponButton = MakeStructureAction(ConstructionOperation.ForgeWeapon, "↑", "Оружие");
             _forgeHealthButton = MakeStructureAction(ConstructionOperation.ForgeHealth, "+", "Здоровье");
             _sellButton = MakeStructureAction(ConstructionOperation.Sell, "−", "Продать");
+            SellCaption = _sellButton.transform.Find("Label").GetComponent<TMP_Text>();
             _archersButton = MakeStructureAction(ConstructionOperation.UpgradeArchers, "↑", "Лучники");
             _cannonButton = MakeStructureAction(ConstructionOperation.UpgradeCannon, "↑", "Пушка");
             _archersCost = AddActionCost(_archersButton);
@@ -1258,7 +1275,7 @@ namespace VaticanDefendor.Client.Shell
         {
             UnityEngine.UI.Button Button = MakeButton(_structureActions, Operation.ToString(), Caption,
                 new Vector2(0.5f, 1), Vector2.zero, new Vector2(162, 76),
-                () => _presenter.SubmitStructureAction(Operation, _selectedStructure), combat: true);
+                () => SelectStructureAction(Operation), combat: true);
             TMP_Text Symbol = CombatUIFactory.Text(Button.transform, "Icon", Icon, new Vector2(0, 0.5f),
                 new Vector2(7, 0), new Vector2(21, 34), 23, _font);
             Symbol.alignment = TextAlignmentOptions.Center;
@@ -1270,19 +1287,61 @@ namespace VaticanDefendor.Client.Shell
             return Button;
         }
 
-        private void RenderStructureActions()
+        private void SelectStructureAction(ConstructionOperation Operation)
+        {
+            if (bCombinedDock && Operation == ConstructionOperation.Sell && !bConfirmSale)
+            {
+                bConfirmSale = true;
+                SellCaption.text = "Продать?";
+                return;
+            }
+            CloseStructureActions();
+            _presenter.SubmitStructureAction(Operation, _selectedStructure);
+        }
+
+        private void SelectDockAction()
+        {
+            if (VisibleActions.Count == 1)
+            {
+                VisibleActions[0].Button.onClick.Invoke();
+                return;
+            }
+            if (bActionsOpen)
+            {
+                CloseStructureActions();
+                return;
+            }
+            CloseConstructionMenu();
+            bActionsOpen = true;
+        }
+
+        public void CloseStructureActions()
+        {
+            bActionsOpen = false;
+            if (bConfirmSale)
+            {
+                bConfirmSale = false;
+                SellCaption.text = "Продать";
+            }
+        }
+
+        private void RenderStructureActions(bool bActive)
         {
             ClientStructureActions Actions = _model.Construction.Actions;
             ClientStructureSnapshot Selected = Actions.Selected;
-            if (_model.Screen != ClientShellScreen.Game)
+            if (!bActive)
             {
                 Selected = default;
             }
-            bool bChangedStructure = _selectedStructure != Selected.StructureId;
+            bool bCombined = Selected.StructureId != 0 && _weaponDock.gameObject.activeSelf && ClientControlSettings.CombinedDock;
+            bool bChangedStructure = _selectedStructure != Selected.StructureId || bCombinedDock != bCombined;
             _selectedStructure = Selected.StructureId;
-            _structureActions.gameObject.SetActive(_selectedStructure != 0);
+            bCombinedDock = bCombined;
+            _weaponDockGraphic.SetCombined(bCombined);
             if (_selectedStructure == 0)
             {
+                CloseStructureActions();
+                _structureActions.gameObject.SetActive(false);
                 return;
             }
             bool bUpgrade = Actions.bCanUpgrade;
@@ -1322,10 +1381,15 @@ namespace VaticanDefendor.Client.Shell
                 {
                     _structureLabel.text += " → " + RomanLevel(Actions.UpgradeLevel);
                 }
-                _structureLabel.text += "\n" + Actions.WallSectionLength.ToString("0.#") + " м";
+                string Spacing = "\n";
+                if (bCombined)
+                {
+                    Spacing = "   ";
+                }
+                _structureLabel.text += Spacing + Actions.WallSectionLength.ToString("0.#") + " м";
             }
             bool bUpgrading = Selected.UpgradeSecondsRemaining > 0 && Selected.UpgradeDurationSeconds > 0;
-            _structureProgress.gameObject.SetActive(bUpgrading);
+            _structureProgress.gameObject.SetActive(bUpgrading && !bCombined);
             _structureLabel.rectTransform.sizeDelta = new Vector2(154, 44);
             if (bUpgrading)
             {
@@ -1354,27 +1418,105 @@ namespace VaticanDefendor.Client.Shell
             _upgradeButton.interactable = _archersButton.interactable = _cannonButton.interactable = Resources.Covers(Upgrade);
             _forgeWeaponButton.interactable = Selected.UpgradeSecondsRemaining == 0 && Resources.Covers(Weapon);
             _forgeHealthButton.interactable = Selected.UpgradeSecondsRemaining == 0 && Resources.Covers(Health);
-            if (!bLayoutChanged)
+            if (bLayoutChanged)
             {
-                return;
+                CloseStructureActions();
+                VisibleActions.Clear();
+                AddStructureAction(_archersButton, bChoose);
+                AddStructureAction(_cannonButton, bChoose);
+                AddStructureAction(_upgradeButton, bUpgrade);
+                AddStructureAction(_forgeWeaponButton, bForgeWeapon);
+                AddStructureAction(_forgeHealthButton, bForgeHealth);
+                AddStructureAction(_sellButton, bSell);
+                LayoutStructureActions();
             }
-            float Top = 50;
-            PositionStructureAction(_archersButton, bChoose, ref Top);
-            PositionStructureAction(_cannonButton, bChoose, ref Top);
-            PositionStructureAction(_upgradeButton, bUpgrade, ref Top);
-            PositionStructureAction(_forgeWeaponButton, bForgeWeapon, ref Top);
-            PositionStructureAction(_forgeHealthButton, bForgeHealth, ref Top);
-            PositionStructureAction(_sellButton, bSell, ref Top);
-            _structureActions.sizeDelta = new Vector2(_structureActions.sizeDelta.x, Top + 3);
+            _structureActions.gameObject.SetActive(!bCombined || bActionsOpen);
+            if (bCombined)
+            {
+                string Caption = "Действия";
+                bool bEnabled = !_wheel.gameObject.activeSelf && VisibleActions.Count > 0;
+                ResourceAmounts Price = default;
+                float Progress = -1;
+                if (bUpgrading)
+                {
+                    Progress = _structureProgressFill.anchorMax.x;
+                }
+                if (VisibleActions.Count == 0)
+                {
+                    Caption = "Макс. уровень";
+                    if (bUpgrading)
+                    {
+                        Caption = "Улучшение";
+                    }
+                }
+                else if (VisibleActions.Count == 1)
+                {
+                    UnityEngine.UI.Button Action = VisibleActions[0].Button;
+                    Caption = VisibleActions[0].Caption.text;
+                    bEnabled &= Action.interactable;
+                    if (Action == _upgradeButton)
+                    {
+                        Price = Upgrade;
+                    }
+                    else if (Action == _forgeWeaponButton)
+                    {
+                        Price = Weapon;
+                    }
+                    else if (Action == _forgeHealthButton)
+                    {
+                        Price = Health;
+                    }
+                }
+                else if (bActionsOpen)
+                {
+                    Caption = "Закрыть";
+                }
+                _weaponDockGraphic.RenderStructure(Selected.Kind, _structureLabel.text, Caption, bEnabled, Price, Resources, Progress);
+            }
         }
 
-        private static void PositionStructureAction(UnityEngine.UI.Button Button, bool bVisible, ref float Top)
+        private void AddStructureAction(UnityEngine.UI.Button Button, bool bVisible)
         {
             Button.gameObject.SetActive(bVisible);
             if (bVisible)
             {
-                ((RectTransform)Button.transform).anchoredPosition = new Vector2(0, -Top);
-                Top += ((RectTransform)Button.transform).sizeDelta.y + 4;
+                VisibleActions.Add((Button, Button.transform.Find("Label").GetComponent<TMP_Text>()));
+            }
+        }
+
+        private void LayoutStructureActions()
+        {
+            ActionFrame.gameObject.SetActive(!bCombinedDock);
+            _structureLabel.gameObject.SetActive(!bCombinedDock);
+            Vector2 Anchor = new Vector2(1, 0.58f);
+            Vector2 Position = new Vector2(-14, 0);
+            float Scale = 1;
+            if (bCombinedDock)
+            {
+                Anchor = new Vector2(0.5f, 0);
+                float RightEdge = _joystick.DefaultCenter.x - _presentation.RunRadius - 16;
+                float Width = VisibleActions.Count * 170;
+                Scale = Mathf.Min(1, (RightEdge - _battleArea.rect.xMin - 12) / Mathf.Max(1, Width));
+                Position = new Vector2(RightEdge - Width * Scale * 0.5f, 114);
+            }
+            _structureActions.anchorMin = _structureActions.anchorMax = _structureActions.pivot = Anchor;
+            _structureActions.anchoredPosition = Position;
+            _structureActions.localScale = Vector3.one * Scale;
+            _structureActions.sizeDelta = new Vector2(176, 53 + VisibleActions.Count * 80);
+            for (int Index = 0; Index < VisibleActions.Count; Index++)
+            {
+                RectTransform Bounds = (RectTransform)VisibleActions[Index].Button.transform;
+                if (bCombinedDock)
+                {
+                    float Offset = Index - (VisibleActions.Count - 1) * 0.5f;
+                    Bounds.anchorMin = Bounds.anchorMax = new Vector2(0.5f, 0);
+                    Bounds.anchoredPosition = new Vector2(Offset * 170, 104 - Offset * Offset * 12);
+                }
+                else
+                {
+                    Bounds.anchorMin = Bounds.anchorMax = TopCenter;
+                    Bounds.anchoredPosition = new Vector2(0, -50 - Index * 80);
+                }
             }
         }
 
@@ -1401,9 +1543,14 @@ namespace VaticanDefendor.Client.Shell
             ResourceAmounts Cost = new ResourceAmounts(Offer.WoodPrice, Offer.StonePrice, Offer.IronPrice) * Cells.Count;
             bool bAvailable = _model.Gameplay.Resources.Covers(Cost);
             _buildStatus.text = string.Empty;
-            BuildCost.gameObject.SetActive(true);
-            BuildCost.SetAmounts(Cost);
-            BuildCost.SetAvailableResources(_model.Gameplay.Resources);
+            ResourceCostView PreviewCost = SelectedBuildingCost;
+            if (!UsesTacticalMap)
+            {
+                PreviewCost = BuildCost;
+                BuildCost.gameObject.SetActive(true);
+            }
+            PreviewCost.SetAmounts(Cost);
+            PreviewCost.SetAvailableResources(_model.Gameplay.Resources);
             while (_previews.Count < Cells.Count)
             {
                 GameObject Preview = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -1495,6 +1642,10 @@ namespace VaticanDefendor.Client.Shell
             _height = Screen.height;
             ConfigureSurface(_combatPointer.transform, PointerRegion.Combat);
             Canvas.ForceUpdateCanvases();
+            if (bCombinedDock)
+            {
+                LayoutStructureActions();
+            }
             LayoutBuildingPalette();
             if (UsesTacticalMap)
             {

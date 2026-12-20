@@ -40,13 +40,14 @@ namespace VaticanDefendor.Combat
             CombatFeelConfiguration Feel = SystemAPI.ManagedAPI.GetSingleton<CombatFeelSettings>().Configuration;
             NavigationFlowSystem Navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
             using NativeArray<Entity> Actors = _actors.ToEntityArray(Allocator.Temp);
+            float Delta = SystemAPI.Time.DeltaTime * Activity.Speed;
             foreach (DynamicBuffer<CombatProjectileState> ProjectileBuffer in SystemAPI.Query<DynamicBuffer<CombatProjectileState>>().WithAll<ChurchTag, Simulate>())
             {
                 DynamicBuffer<CombatProjectileState> Projectiles = ProjectileBuffer;
                 for (int Index = Projectiles.Length - 1; Index >= 0; Index--)
                 {
                     CombatProjectileState Projectile = Projectiles[Index];
-                    float Travel = math.min(Projectile.Remaining, Projectile.Speed * SystemAPI.Time.DeltaTime);
+                    float Travel = math.min(Projectile.Remaining, Projectile.Speed * Delta);
                     float2 Previous = Projectile.Position;
                     float2 Next = Previous + Projectile.Direction * Travel;
                     if (Projectile.BlastRadius > 0)

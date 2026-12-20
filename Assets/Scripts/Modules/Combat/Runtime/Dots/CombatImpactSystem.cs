@@ -27,7 +27,7 @@ namespace VaticanDefendor.Combat
             {
                 return;
             }
-            float Delta = SystemAPI.Time.DeltaTime;
+            float Delta = SystemAPI.Time.DeltaTime * Activity.Speed;
             CombatFeelConfiguration Feel = SystemAPI.ManagedAPI.GetSingleton<CombatFeelSettings>().Configuration;
             NavigationFlowSystem Navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
             bool bServer = World.IsServer();

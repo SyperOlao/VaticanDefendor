@@ -6,7 +6,7 @@ namespace VaticanDefendor.Network
 {
     public static class JoinProtocol
     {
-        public const int Version = 18;
+        public const int Version = 19;
     }
 
     public struct JoinApproval : IApprovalRpcCommand
@@ -38,6 +38,18 @@ namespace VaticanDefendor.Network
     public struct RunPauseRequestRpc : IRpcCommand
     {
         public byte Pause;
+    }
+
+    public struct MapExpansionRpc : IRpcCommand
+    {
+        public byte Expanded;
+    }
+
+    public struct RunClockRpc : IRpcCommand
+    {
+        public uint SnapshotTick;
+        public uint MapOpenedAt;
+        public double SimulationSeconds;
     }
 
     public struct RunSnapshotRpc : IRpcCommand

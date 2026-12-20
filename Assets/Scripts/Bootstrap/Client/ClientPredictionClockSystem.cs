@@ -19,17 +19,34 @@ namespace VaticanDefendor.Client
         protected override void OnUpdate()
         {
             ClientRunStatus Status = SystemAPI.GetSingleton<ClientRunStatus>();
-            SystemAPI.SetSingleton(new RunActivityState
+            NetworkTime Network = SystemAPI.GetSingleton<NetworkTime>();
+            int TickRate = SystemAPI.GetSingleton<ClientServerTickRate>().SimulationTickRate;
+            var Activity = new RunActivityState
             {
                 Started = 1,
                 Paused = Status.Paused,
-                Terminal = (byte)(Status.Phase != RunPhase.Active ? 1 : 0)
-            });
-            SystemAPI.SetSingleton(new RunSimulationTime
+                Terminal = System.Convert.ToByte(Status.Phase != RunPhase.Active)
+            };
+            if (Status.MapOpenedAt.IsValid && Network.ServerTick.IsValid && Network.ServerTick.TicksSince(Status.MapOpenedAt) >= 0)
             {
-                ElapsedSeconds = SystemAPI.Time.ElapsedTime,
-                DeltaSeconds = SystemAPI.Time.DeltaTime
-            });
+                Activity.MapOpenedAt = Status.MapOpenedAt.SerializedData;
+            }
+            SystemAPI.SetSingleton(Activity);
+            var Clock = new RunSimulationTime { ElapsedSeconds = Status.ClockSeconds };
+            if (Activity.Paused == 0 && Activity.Terminal == 0 && Status.SnapshotTick.IsValid && Network.ServerTick.IsValid)
+            {
+                double Ticks = Network.ServerTick.TicksSince(Status.SnapshotTick) + (double)Network.ServerTickFraction - 1;
+                if (Status.MapOpenedAt.IsValid)
+                {
+                    // The snapshot includes its own tick. A prediction rollback can cross the opening tick in reverse.
+                    int Completed = Status.SnapshotTick.TicksSince(Status.MapOpenedAt) + 1;
+                    double SlowedTicks = System.Math.Max(Ticks, -Completed);
+                    Ticks -= SlowedTicks * (1 - RunActivityState.MapSlowMotionSpeed);
+                }
+                Clock.ElapsedSeconds += Ticks / TickRate;
+                Clock.DeltaSeconds = SystemAPI.Time.DeltaTime * Activity.Speed;
+            }
+            SystemAPI.SetSingleton(Clock);
         }
     }
 }

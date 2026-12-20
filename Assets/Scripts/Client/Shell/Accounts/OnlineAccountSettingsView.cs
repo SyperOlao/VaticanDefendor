@@ -9,7 +9,8 @@ namespace VaticanDefendor.Client.Accounts
 {
     public sealed partial class OnlineAccountView
     {
-        public const float SettingsControlsHeight = 870;
+        private const float ChoiceSectionHeight = 174;
+        public const float SettingsControlsHeight = 3 * ChoiceSectionHeight + 486;
 
         public static void StyleSettingsDialog(RectTransform window, Button close, Button done)
         {
@@ -60,10 +61,30 @@ namespace VaticanDefendor.Client.Accounts
             container.GetComponent<LayoutElement>().preferredHeight = SettingsControlsHeight;
 
             RectTransform Controls = ReliefPanel(content, "Control settings");
-            Place(Controls, TopLeft, TopRight, 0, -178, 0, 0);
+            Place(Controls, TopLeft, TopRight, 0, 12 - ChoiceSectionHeight, 0, 0);
             AddSettingsSectionTitle(Controls, "Управление", SettingsIcon.Settings);
+            RectTransform Actions = ReliefPanel(content, "Structure action settings");
+            Place(Actions, TopLeft, TopRight, 0, 12 - 2 * ChoiceSectionHeight, 0, -ChoiceSectionHeight);
+            AddSettingsSectionTitle(Actions, "Действия построек", SettingsIcon.Hammer);
+            var DockChoices = new AccountReliefGraphic[2];
+            void RefreshDock()
+            {
+                DockChoices[0].ConfigurePlate(active: ClientControlSettings.CombinedDock);
+                DockChoices[1].ConfigurePlate(active: !ClientControlSettings.CombinedDock);
+            }
+            DockChoices[0] = AddControlChoice(Actions, "CombinedDock", "Снизу", 0, () =>
+            {
+                ClientControlSettings.CombinedDock = true;
+                RefreshDock();
+            });
+            DockChoices[1] = AddControlChoice(Actions, "SidePanel", "Справа", 1, () =>
+            {
+                ClientControlSettings.CombinedDock = false;
+                RefreshDock();
+            });
+            RefreshDock();
             RectTransform map = ReliefPanel(content, "Map settings");
-            Place(map, TopLeft, TopRight, 0, -370, 0, -192);
+            Place(map, TopLeft, TopRight, 0, 12 - 3 * ChoiceSectionHeight, 0, -2 * ChoiceSectionHeight);
             AddSettingsSectionTitle(map, "Размер карты", SettingsIcon.Map);
 
             int count = ClientMapSettings.Presets.Count;
@@ -87,7 +108,7 @@ namespace VaticanDefendor.Client.Accounts
                 });
                 RectTransform rect = (RectTransform)choice.transform;
                 Place(rect, new Vector2((float)index / count, 0), new Vector2((float)(index + 1) / count, 0),
-                    index == 0 ? 18 : 6, 17, index == count - 1 ? -18 : -6, 89);
+                    index == 0 ? 18 : 6, 13, index == count - 1 ? -18 : -6, 81);
                 Text label = SettingsButtonCaption(rect, percent);
                 label.fontSize = 29;
                 choices[index] = (AccountReliefGraphic)choice.targetGraphic;
@@ -111,10 +132,10 @@ namespace VaticanDefendor.Client.Accounts
                 ControlChoices[0].ConfigurePlate(active: bMap);
                 ControlChoices[1].ConfigurePlate(active: !bMap);
                 map.gameObject.SetActive(bMap);
-                float EffectsTop = 192;
+                float EffectsTop = 2 * ChoiceSectionHeight;
                 if (bMap)
                 {
-                    EffectsTop = 384;
+                    EffectsTop += ChoiceSectionHeight;
                 }
                 float Height = EffectsTop + 486;
                 Place(effects, TopLeft, TopRight, 0, -Height + 4, 0, -EffectsTop);
@@ -136,28 +157,30 @@ namespace VaticanDefendor.Client.Accounts
             for (int Index = 0; Index < ControlChoices.Length; Index++)
             {
                 ClientControlMode Mode = (ClientControlMode)Index;
-                Button Choice = ReliefButton(Controls, Mode.ToString(), () =>
+                ControlChoices[Index] = AddControlChoice(Controls, Mode.ToString(), ControlCaptions[Index], Index, () =>
                 {
                     ClientControlSettings.Mode = Mode;
                     RefreshControlMode();
                 });
-                RectTransform Bounds = (RectTransform)Choice.transform;
-                float Left = 6;
-                float Right = -6;
-                if (Index == 0)
-                {
-                    Left = 18;
-                }
-                else
-                {
-                    Right = -18;
-                }
-                Place(Bounds, new Vector2(Index * 0.5f, 0), new Vector2((Index + 1) * 0.5f, 0), Left, 17, Right, 89);
-                SettingsButtonCaption(Bounds, ControlCaptions[Index]);
-                ControlChoices[Index] = (AccountReliefGraphic)Choice.targetGraphic;
             }
             RefreshControlMode();
             return HighlightMapPreset;
+        }
+
+        private static AccountReliefGraphic AddControlChoice(RectTransform Parent, string Name, string Caption, int Index, Action Select)
+        {
+            Button Choice = ReliefButton(Parent, Name, Select);
+            RectTransform Bounds = (RectTransform)Choice.transform;
+            if (Index == 0)
+            {
+                Place(Bounds, Vector2.zero, new Vector2(0.5f, 0), 18, 13, -6, 81);
+            }
+            else
+            {
+                Place(Bounds, new Vector2(0.5f, 0), Vector2.right, 6, 13, -18, 81);
+            }
+            SettingsButtonCaption(Bounds, Caption);
+            return (AccountReliefGraphic)Choice.targetGraphic;
         }
 
         private static void AddSettingsSectionTitle(RectTransform panel, string caption, SettingsIcon symbol)

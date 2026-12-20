@@ -56,9 +56,13 @@ public partial class EnemyCorpseRagdollSystem : SystemBase
         }
 
         float Delta = math.min(UnityEngine.Time.deltaTime, 0.1f);
-        if (SystemAPI.TryGetSingleton(out RunActivityState Activity) && (Activity.Paused != 0 || Activity.Terminal != 0))
+        if (SystemAPI.TryGetSingleton(out RunActivityState Activity))
         {
-            Delta = 0;
+            Delta *= Activity.Speed;
+            if (Activity.Paused != 0 || Activity.Terminal != 0)
+            {
+                Delta = 0;
+            }
         }
 
         foreach (var Entry in _corpses)

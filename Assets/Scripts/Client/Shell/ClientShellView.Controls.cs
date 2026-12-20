@@ -31,14 +31,9 @@ namespace VaticanDefendor.Client.Shell
                 (Point - Center).sqrMagnitude > Radius * Radius;
         }
 
-        public void SetMapExpanded(bool bExpanded)
+        public void SwipeMap(bool bExpand)
         {
-            float Fraction = ClientMapSettings.Presets[0];
-            if (bExpanded)
-            {
-                Fraction = ClientMapSettings.Presets[ClientMapSettings.Presets.Count - 1];
-            }
-            MapRatioRequested?.Invoke(Fraction);
+            _presenter.SwipeMap(bExpand);
         }
 
         public void AdjustCameraZoom(float Scale)
@@ -86,6 +81,7 @@ namespace VaticanDefendor.Client.Shell
 
         private void OpenConstructionMenu()
         {
+            CloseStructureActions();
             CancelBuildGesture();
             _buildStatus.text = string.Empty;
             _palette.gameObject.SetActive(true);

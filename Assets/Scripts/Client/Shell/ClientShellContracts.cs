@@ -355,6 +355,7 @@ namespace VaticanDefendor.Client.Shell
         void SubmitMovement(Vector2 direction, bool run);
         void SubmitAttack(Vector2 aim);
         void SubmitPause(bool pause);
+        void SubmitMapExpansion(bool bExpanded);
         uint SubmitConstruction(string definitionId, float startX, float startZ, float endX, float endZ);
         void SubmitTutorialAcknowledge(int Chapter, int Step);
         void Exit();

@@ -27,15 +27,12 @@ public partial class CharacterAnimationSystem : SystemBase
     protected override void OnUpdate()
     {
         float Delta = UnityEngine.Time.deltaTime;
-        using (EntityQuery Activity = EntityManager.CreateEntityQuery(typeof(RunActivityState)))
+        if (SystemAPI.TryGetSingleton(out RunActivityState Activity))
         {
-            if (!Activity.IsEmptyIgnoreFilter)
+            Delta *= Activity.Speed;
+            if (Activity.Paused != 0 || Activity.Terminal != 0)
             {
-                RunActivityState State = Activity.GetSingleton<RunActivityState>();
-                if (State.Paused != 0 || State.Terminal != 0)
-                {
-                    Delta = 0;
-                }
+                Delta = 0;
             }
         }
         CombatFeelConfiguration Feel = SystemAPI.ManagedAPI.GetSingleton<CombatFeelSettings>().Configuration;

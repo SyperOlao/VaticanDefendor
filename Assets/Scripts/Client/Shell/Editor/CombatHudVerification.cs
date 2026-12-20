@@ -15,6 +15,7 @@ using VaticanDefendor.Client.Shell;
 using VaticanDefendor.Combat;
 using VaticanDefendor.Maps;
 using VaticanDefendor.Movement;
+using VaticanDefendor.Session;
 
 public static class CombatHudVerification
 {
@@ -122,6 +123,9 @@ public static class CombatHudVerification
             float SplitBottom = RectTransformUtility.WorldToScreenPoint(null, Split.TransformPoint(Split.rect.min)).y;
             float SplitTop = RectTransformUtility.WorldToScreenPoint(null, Split.TransformPoint(Split.rect.max)).y;
             float OriginalFraction = 1 - Divider.anchorMin.y;
+            using var ServerClock = _server.EntityManager.CreateEntityQuery(typeof(RunSimulationTime), typeof(RunActivityState));
+            var Client = (World)typeof(RiverNetworkPlayVerification).GetField("_client", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+            using var ClientClock = Client.EntityManager.CreateEntityQuery(typeof(RunActivityState));
             Touch(1, UnityEngine.InputSystem.TouchPhase.Began, DividerPoint);
             yield return new WaitForSecondsRealtime(0.1f);
             foreach (float Fraction in new[] { 0.4f, 0.35f, 0.7f, 0.1f, OriginalFraction })
@@ -131,10 +135,14 @@ public static class CombatHudVerification
                 yield return new WaitForSecondsRealtime(0.15f);
                 Require(Mathf.Abs(1 - Divider.anchorMin.y - Mathf.Clamp(Fraction, 0.2f, 0.5f)) < 0.005f,
                     "The divider lost continuous touch capture or ignored its bounds.");
+                Require(!ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion &&
+                    !ClientClock.GetSingleton<RunActivityState>().bMapSlowMotion,
+                    "Dragging the divider started slow motion without a swipe.");
             }
             Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, DividerPoint);
             yield return new WaitForSecondsRealtime(0.1f);
             Check("Divider follows one continuous touch in both directions and clamps to 20-50 percent");
+            Check("The divider alone never starts slow motion");
             Transform TacticalMap = Split.Find("TacticalMap");
             Transform Palette = TacticalMap.Find("BuildingPalette");
             Transform Hammer = TacticalMap.Find("OpenConstruction");
@@ -146,6 +154,11 @@ public static class CombatHudVerification
             yield return Tap(Palette.Find("CloseConstruction"));
             Require(!Palette.gameObject.activeSelf && !Selection.gameObject.activeSelf, "Closing the catalog selected a building.");
             Check("Hammer opens the construction grid and close returns to the map without selecting");
+            const float CustomFraction = 0.35f;
+            _view.DragDivider(new Vector2(DividerPoint.x, Mathf.Lerp(SplitBottom, SplitTop, 1 - CustomFraction)));
+            yield return new WaitForSecondsRealtime(0.2f);
+            using var NetworkRate = _server.EntityManager.CreateEntityQuery(typeof(Unity.NetCode.ClientServerTickRate));
+            int TickRate = NetworkRate.GetSingleton<Unity.NetCode.ClientServerTickRate>().SimulationTickRate;
             foreach (bool bExpanded in new[] { true, false })
             {
                 Vector2 SwipeLocal = Joystick.DefaultCenter + Vector2.right * 90;
@@ -170,6 +183,20 @@ public static class CombatHudVerification
                     _view.Gameplay.Action.ChargeProgress < 0.01f, "The map swipe missed its target size or leaked combat input.");
                 Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, SwipeEnd);
                 yield return new WaitForSecondsRealtime(0.1f);
+                if (bExpanded)
+                {
+                    Require(ServerClock.GetSingleton<RunActivityState>().Speed == 0.2f &&
+                        ClientClock.GetSingleton<RunActivityState>().Speed == 0.2f,
+                        "Map slow motion did not reach both peers.");
+                    RunSimulationTime BeforeWait = ServerClock.GetSingleton<RunSimulationTime>();
+                    yield return new WaitForSecondsRealtime(2.5f);
+                    RunSimulationTime AfterWait = ServerClock.GetSingleton<RunSimulationTime>();
+                    double Unscaled = (AfterWait.Tick - BeforeWait.Tick) / (double)TickRate;
+                    Require(Unscaled > 2 && Math.Abs(AfterWait.ElapsedSeconds - BeforeWait.ElapsedSeconds - Unscaled * 0.2) < 0.001 &&
+                        ClientClock.GetSingleton<RunActivityState>().Speed == 0.2f,
+                        "The map slowdown expired before movement.");
+                    Check("Swipe holds both peers at 20 percent beyond the previous timeout");
+                }
                 yield return Tap(Hammer);
                 var Grid = Palette.GetComponent<UnityEngine.UI.GridLayoutGroup>();
                 Require(Grid.constraintCount == 4 && Palette.GetComponentsInChildren<UnityEngine.UI.Button>().Length == 8,
@@ -191,8 +218,42 @@ public static class CombatHudVerification
                 Require(!Selection.gameObject.activeSelf && Hammer.gameObject.activeInHierarchy, "Cancel did not clear the selection.");
             }
             Check("All offers fit at both map limits and the last offer can be selected and canceled");
-            _view.DragDivider(new Vector2(DividerPoint.x, Mathf.Lerp(SplitBottom, SplitTop, 1 - OriginalFraction)));
             Check("Swipe down above the joystick expands the map; swipe up beside it collapses without movement or charging");
+            _view.DragDivider(new Vector2(DividerPoint.x, Mathf.Lerp(SplitBottom, SplitTop, 0.6f)));
+            yield return new WaitForSecondsRealtime(0.2f);
+            Require(ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion &&
+                ClientClock.GetSingleton<RunActivityState>().bMapSlowMotion,
+                "The building catalog, upward swipe or divider canceled slow motion.");
+            _view.SwipeMap(true);
+            Vector2 StickCenter = RectTransformUtility.WorldToScreenPoint(null, Area.TransformPoint(Joystick.DefaultCenter));
+            Vector2 StickWalk = StickCenter + Vector2.left * 36 * Scale;
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, StickCenter);
+            yield return new WaitForSecondsRealtime(0.2f);
+            Require(ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion && Mathf.Abs(Divider.anchorMin.y - 0.5f) < 0.005f,
+                "Touching the stick without movement canceled slow motion.");
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, StickWalk);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Require(!ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion &&
+                !ClientClock.GetSingleton<RunActivityState>().bMapSlowMotion &&
+                Mathf.Abs(1 - Divider.anchorMin.y - CustomFraction) < 0.005f &&
+                _server.EntityManager.GetComponentData<HeroMoveInput>(_hero).Direction.x < -0.2f,
+                "First movement did not restore the previous map size and normal speed while walking.");
+            Check("Only stick movement ends slow motion and restores the original split without losing input");
+            _view.SwipeMap(true);
+            yield return new WaitForSecondsRealtime(0.2f);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, StickWalk);
+            yield return new WaitForSecondsRealtime(0.2f);
+            Require(ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion,
+                "Movement held before activation or its release ended slow motion.");
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, StickCenter);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, StickWalk);
+            yield return new WaitForSecondsRealtime(0.2f);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, StickWalk);
+            yield return new WaitForSecondsRealtime(0.2f);
+            Require(!ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion, "A new movement failed to resume gameplay.");
+            Check("The swipe waits for new movement after activation");
+            _view.DragDivider(new Vector2(DividerPoint.x, Mathf.Lerp(SplitBottom, SplitTop, 1 - OriginalFraction)));
             HeroActionState Action = _server.EntityManager.GetComponentData<HeroActionState>(_hero);
             Action.Combo = Action.ComboRequired;
             Action.ComboIdle = 0;
@@ -218,7 +279,7 @@ public static class CombatHudVerification
             yield return new WaitForSecondsRealtime(1.1f);
 
             ClientWeaponWheel Wheel = _view.GetComponentInChildren<ClientWeaponWheel>(true);
-            RectTransform Dock = _view.GetComponentInChildren<ClientWeaponDockGraphic>().rectTransform;
+            RectTransform Dock = (RectTransform)_view.GetComponentInChildren<ClientWeaponDockGraphic>().transform.Find("EquippedWeapon");
             Vector2 DockPoint = RectTransformUtility.WorldToScreenPoint(null, Dock.TransformPoint(Dock.rect.center));
             Rect Bounds = Wheel.rectTransform.rect;
             Vector2 WheelCenter = new Vector2(Bounds.center.x, Mathf.Lerp(Bounds.yMin, Bounds.yMax, 0.30f));

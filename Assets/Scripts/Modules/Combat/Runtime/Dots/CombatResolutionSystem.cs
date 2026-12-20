@@ -256,7 +256,7 @@ namespace VaticanDefendor.Combat
             {
                 return;
             }
-            float Delta = SystemAPI.Time.DeltaTime;
+            float Delta = SystemAPI.Time.DeltaTime * Activity.Speed;
             HeroActionTuning Tuning = SystemAPI.GetSingleton<HeroActionTuning>();
             CombatRunTuning Combat = SystemAPI.GetSingleton<CombatRunTuning>();
             CombatFeelConfiguration Feel = SystemAPI.ManagedAPI.GetSingleton<CombatFeelSettings>().Configuration;

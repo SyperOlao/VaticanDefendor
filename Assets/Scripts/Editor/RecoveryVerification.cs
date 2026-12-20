@@ -125,8 +125,12 @@ namespace VaticanDefendor.Editor
             RunSession run = entities.GetComponentData<RunSession>(session);
             run.Connection = old; run.Hero = hero; run.Occupied = 1;
             entities.SetComponentData(session, run);
+            using var Clock = entities.CreateEntityQuery(typeof(RunActivityState));
+            Clock.SetSingleton(new RunActivityState { Started = 1, MapOpenedAt = 1 });
             Entity current = Approval(world);
             world.GetOrCreateSystemManaged<ServerApprovalSystem>().Update();
+            RunActivityState Activity = Clock.GetSingleton<RunActivityState>();
+            Require(Activity.MapOpenedAt == 0 && Activity.Speed == 1f, "New connection inherited the previous map slowdown");
             Require(entities.GetComponentData<RunSession>(session).Connection == current, "New connection not selected");
             Require(!entities.HasComponent<NetworkStreamInGame>(old) && !entities.HasComponent<JoinValidated>(old), "Old connection remained in-game during takeover");
         }

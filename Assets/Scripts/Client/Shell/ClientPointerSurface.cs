@@ -93,6 +93,7 @@ namespace VaticanDefendor.Client.Shell
 
             if (_region == PointerRegion.Combat)
             {
+                _view.CloseStructureActions();
                 _activePointer = eventData.pointerId;
                 _origin = eventData.position;
                 _primaryTouch = bTouch;
@@ -178,7 +179,7 @@ namespace VaticanDefendor.Client.Shell
                     Mathf.Abs(Offset.y) > Mathf.Abs(Offset.x))
                 {
                     bMapSwipeCommitted = true;
-                    _view.SetMapExpanded(Offset.y < 0);
+                    _view.SwipeMap(Offset.y < 0);
                 }
                 return;
             }

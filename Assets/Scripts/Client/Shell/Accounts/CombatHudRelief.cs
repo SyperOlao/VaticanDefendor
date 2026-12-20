@@ -18,11 +18,12 @@ namespace VaticanDefendor.Client.Accounts
             return surface.rectTransform;
         }
 
-        public static void AddPanelFace(RectTransform panel)
+        public static RectTransform AddPanelFace(RectTransform panel)
         {
             RectTransform plate = Plate(panel, "Bevel");
             plate.SetAsFirstSibling();
             CombatUIFactory.Stretch(plate, Vector2.zero, Vector2.zero);
+            return plate;
         }
 
         public static void StyleButton(Button button, bool primary = false)

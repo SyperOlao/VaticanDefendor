@@ -60,6 +60,7 @@ namespace VaticanDefendor.Server
     {
         private Entity _sentConnection;
         private byte _lastPaused = 255;
+        private uint LastMapOpenedAt;
 
         protected override void OnCreate()
         {
@@ -73,9 +74,27 @@ namespace VaticanDefendor.Server
             RunSession session = SystemAPI.GetSingleton<RunSession>();
             if (session.Connection == Entity.Null || !EntityManager.Exists(session.Connection) ||
                 !EntityManager.HasComponent<NetworkStreamInGame>(session.Connection)) return;
-            byte paused = SystemAPI.GetSingleton<RunActivityState>().Paused;
-            if (_sentConnection == session.Connection && _lastPaused == paused) return;
+            RunActivityState Activity = SystemAPI.GetSingleton<RunActivityState>();
+            byte paused = Activity.Paused;
+            bool bSendSnapshot = _sentConnection != session.Connection || _lastPaused != paused;
+            if (!bSendSnapshot && LastMapOpenedAt == Activity.MapOpenedAt)
+            {
+                return;
+            }
             RunSimulationTime time = SystemAPI.GetSingleton<RunSimulationTime>();
+            Entity Clock = EntityManager.CreateEntity(typeof(RunClockRpc), typeof(SendRpcCommandRequest));
+            EntityManager.SetComponentData(Clock, new RunClockRpc
+            {
+                SnapshotTick = SystemAPI.GetSingleton<NetworkTime>().ServerTick.SerializedData,
+                MapOpenedAt = Activity.MapOpenedAt,
+                SimulationSeconds = time.ElapsedSeconds
+            });
+            EntityManager.SetComponentData(Clock, new SendRpcCommandRequest { TargetConnection = session.Connection });
+            LastMapOpenedAt = Activity.MapOpenedAt;
+            if (!bSendSnapshot)
+            {
+                return;
+            }
             ConstructionRunState construction = SystemAPI.GetSingleton<ConstructionRunState>();
             Entity rpc = EntityManager.CreateEntity(typeof(RunSnapshotRpc),
                 typeof(SendRpcCommandRequest));

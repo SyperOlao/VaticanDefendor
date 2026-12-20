@@ -28,6 +28,9 @@ namespace VaticanDefendor.Client
         public int ExpectedStructures;
         public double SimulationSeconds;
         public ulong SimulationTick;
+        public NetworkTick SnapshotTick;
+        public NetworkTick MapOpenedAt;
+        public double ClockSeconds;
     }
 
     // A read model of the existing authenticated run-status endpoint; no local award is applied.
@@ -94,6 +97,13 @@ namespace VaticanDefendor.Client
                         $"lastConstruction={data.LastConstructionOperationId}.");
                 }
                 commands.DestroyEntity(rpc);
+            }
+            foreach (var (Clock, Message) in SystemAPI.Query<RefRO<RunClockRpc>>().WithEntityAccess())
+            {
+                current.SnapshotTick = new NetworkTick { SerializedData = Clock.ValueRO.SnapshotTick };
+                current.MapOpenedAt = new NetworkTick { SerializedData = Clock.ValueRO.MapOpenedAt };
+                current.ClockSeconds = Clock.ValueRO.SimulationSeconds;
+                commands.DestroyEntity(Message);
             }
             commands.Playback(EntityManager);
             commands.Dispose();

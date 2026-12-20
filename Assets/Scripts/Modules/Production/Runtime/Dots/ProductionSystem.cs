@@ -53,13 +53,14 @@ namespace VaticanDefendor.Production
 
         protected override void OnUpdate()
         {
-            if (SystemAPI.GetSingleton<RunActivityState>().Paused != 0 || SystemAPI.GetSingleton<RunActivityState>().Terminal != 0)
+            RunActivityState Activity = SystemAPI.GetSingleton<RunActivityState>();
+            if (Activity.Paused != 0 || Activity.Terminal != 0)
             {
                 return;
             }
             GatheringTuning Tuning = SystemAPI.GetSingleton<GatheringTuning>();
             bool bServer = World.IsServer();
-            float Delta = SystemAPI.Time.DeltaTime;
+            float Delta = SystemAPI.Time.DeltaTime * Activity.Speed;
             ComponentLookup<CombatImpactState> Impacts = GetComponentLookup<CombatImpactState>(true);
             using NativeArray<Entity> Nodes = _nodes.ToEntityArray(Allocator.Temp);
             foreach (var (Action, Position, Health, Input, Hero) in
@@ -196,7 +197,7 @@ namespace VaticanDefendor.Production
                 {
                     BaseCycleSeconds *= UnassistedCycleMultiplier;
                 }
-                Source.ValueRW.ProgressSeconds = math.min(BaseCycleSeconds, Source.ValueRO.ProgressSeconds + SystemAPI.Time.DeltaTime);
+                Source.ValueRW.ProgressSeconds = math.min(BaseCycleSeconds, Source.ValueRO.ProgressSeconds + SystemAPI.Time.DeltaTime * Activity.Speed);
                 if (Source.ValueRO.ProgressSeconds < Source.ValueRO.CycleSeconds)
                 {
                     continue;

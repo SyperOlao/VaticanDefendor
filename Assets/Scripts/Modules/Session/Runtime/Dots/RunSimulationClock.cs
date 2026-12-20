@@ -19,9 +19,26 @@ namespace VaticanDefendor.Session
 
     public struct RunActivityState : IComponentData
     {
+        public const float MapSlowMotionSpeed = 0.2f;
+
         public byte Started;
         public byte Paused;
         public byte Terminal;
+        public uint MapOpenedAt;
+        public bool bMapSlowMotion => MapOpenedAt != 0;
+
+        public float Speed
+        {
+            get
+            {
+                if (bMapSlowMotion)
+                {
+                    return MapSlowMotionSpeed;
+                }
+                return 1f;
+            }
+        }
+
     }
 
     public struct ChurchTag : IComponentData { }
@@ -99,7 +116,7 @@ namespace VaticanDefendor.Session
                 SystemAPI.SetSingleton(time);
                 return;
             }
-            time.DeltaSeconds = SystemAPI.Time.DeltaTime;
+            time.DeltaSeconds = SystemAPI.Time.DeltaTime * activity.Speed;
             time.ElapsedSeconds += time.DeltaSeconds;
             time.Tick++;
             SystemAPI.SetSingleton(time);

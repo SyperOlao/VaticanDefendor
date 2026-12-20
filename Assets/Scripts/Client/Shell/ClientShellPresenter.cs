@@ -1,6 +1,7 @@
 #if !UNITY_SERVER || UNITY_EDITOR
 using System;
 using UnityEngine;
+using VaticanDefendor.Client.Presentation;
 using VaticanDefendor.Network;
 using VaticanDefendor.RunRules;
 using VaticanDefendor.Construction;
@@ -18,6 +19,8 @@ namespace VaticanDefendor.Client.Shell
         private bool _suspended;
         private bool _resumeConnection;
         private float _mapFraction;
+        private float? MapFractionBeforeSwipe;
+        private Vector2 PreviousMovement;
 
         public ClientShellPresenter(IClientShellView view, IClientSessionPort session, float initialMapFraction)
         {
@@ -50,6 +53,11 @@ namespace VaticanDefendor.Client.Shell
                 snapshot = _session.Read();
             }
             ClientShellScreen screen = ResolveScreen(snapshot.Phase);
+            if (MapFractionBeforeSwipe.HasValue && (snapshot.Phase != ClientConnectionPhase.InGame ||
+                snapshot.Run.Phase != RunPhase.Active || ClientControlSettings.Mode != ClientControlMode.MapSwipe))
+            {
+                RestoreMap();
+            }
             if (screen != ClientShellScreen.Game)
             {
                 _session.SubmitMovement(Vector2.zero, false);
@@ -130,10 +138,20 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
 
-            ClientShellScreen screen = ResolveScreen(_session.Read().Phase);
-            bool active = screen == ClientShellScreen.Game &&
-                _session.Read().Run.Phase == RunPhase.Active && _session.Read().Run.Paused == 0;
-            _session.SubmitMovement(active ? direction : Vector2.zero, active && run);
+            ClientSessionSnapshot Snapshot = _session.Read();
+            if (ResolveScreen(Snapshot.Phase) != ClientShellScreen.Game ||
+                Snapshot.Run.Phase != RunPhase.Active || Snapshot.Run.Paused != 0)
+            {
+                _session.SubmitMovement(Vector2.zero, false);
+                return;
+            }
+            if (MapFractionBeforeSwipe.HasValue && direction != Vector2.zero && direction != PreviousMovement)
+            {
+                RestoreMap();
+                Tick();
+            }
+            PreviousMovement = direction;
+            _session.SubmitMovement(direction, run);
         }
 
         public void SubmitAttack(Vector2 aim)
@@ -324,9 +342,35 @@ namespace VaticanDefendor.Client.Shell
             _session.Exit();
         }
 
+        public void SwipeMap(bool bExpand)
+        {
+            if (!bExpand)
+            {
+                SetMapRatio(ClientMapSettings.Presets[0]);
+                return;
+            }
+            if (!MapFractionBeforeSwipe.HasValue)
+            {
+                MapFractionBeforeSwipe = _mapFraction;
+                _session.SubmitMapExpansion(true);
+            }
+            SetMapRatio(ClientMapSettings.Presets[ClientMapSettings.Presets.Count - 1]);
+        }
+
+        private void RestoreMap()
+        {
+            _mapFraction = MapFractionBeforeSwipe.Value;
+            MapFractionBeforeSwipe = null;
+            _session.SubmitMapExpansion(false);
+        }
+
         private void SetMapRatio(float fraction)
         {
             _mapFraction = Mathf.Clamp(fraction, 0.2f, 0.5f);
+            if (_overlay == ClientShellScreen.Settings && MapFractionBeforeSwipe.HasValue)
+            {
+                MapFractionBeforeSwipe = _mapFraction;
+            }
             Tick();
         }
     }

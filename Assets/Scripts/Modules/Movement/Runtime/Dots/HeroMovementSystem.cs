@@ -34,7 +34,7 @@ namespace VaticanDefendor.Movement
             {
                 return;
             }
-            float Delta = SystemAPI.Time.DeltaTime;
+            float Delta = SystemAPI.Time.DeltaTime * Activity.Speed;
             NavigationFlowSystem Navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
             foreach (var (Transform, Input, Tuning, Hero) in SystemAPI.Query<RefRW<LocalTransform>, RefRO<HeroMoveInput>,
                 RefRO<HeroMovementTuning>>().WithAll<Simulate>().WithEntityAccess())

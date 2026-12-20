@@ -76,6 +76,7 @@ namespace VaticanDefendor.Server
                     SystemAPI.SetSingleton(connectionState);
                     RunActivityState activity = SystemAPI.GetSingleton<RunActivityState>();
                     activity.Paused = connectionState.ManualPaused;
+                    activity.MapOpenedAt = default;
                     SystemAPI.SetSingleton(activity);
                     commandBuffer.AddComponent<ConnectionApproved>(connection);
                     commandBuffer.AddComponent<JoinValidated>(connection);
@@ -186,6 +187,9 @@ namespace VaticanDefendor.Server
             }
             session.Connection = Entity.Null;
             session.Occupied = 0;
+            RunActivityState Activity = SystemAPI.GetSingleton<RunActivityState>();
+            Activity.MapOpenedAt = default;
+            SystemAPI.SetSingleton(Activity);
             if (session.Hero != Entity.Null && EntityManager.Exists(session.Hero))
             {
                 EntityManager.SetComponentData(session.Hero, new HeroMoveInput());
@@ -238,6 +242,47 @@ namespace VaticanDefendor.Server
             activity.Paused = (byte)(state.ManualPaused != 0 || state.AutomaticPaused != 0 ? 1 : 0);
             SystemAPI.SetSingleton(state);
             SystemAPI.SetSingleton(activity);
+        }
+    }
+
+    [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateInGroup(typeof(SimulationSystemGroup), OrderFirst = true)]
+    [UpdateBefore(typeof(RunSimulationClockSystem))]
+    public partial class ServerMapExpansionSystem : SystemBase
+    {
+        protected override void OnCreate()
+        {
+            RequireForUpdate<RunSession>();
+            RequireForUpdate<MapExpansionRpc>();
+        }
+
+        protected override void OnUpdate()
+        {
+            RunSession Session = SystemAPI.GetSingleton<RunSession>();
+            RunActivityState Activity = SystemAPI.GetSingleton<RunActivityState>();
+            using var Commands = new EntityCommandBuffer(Allocator.Temp);
+            foreach (var (Request, Source, Message) in SystemAPI.Query<RefRO<MapExpansionRpc>, RefRO<ReceiveRpcCommandRequest>>()
+                .WithEntityAccess())
+            {
+                Commands.DestroyEntity(Message);
+                Entity Connection = Source.ValueRO.SourceConnection;
+                if (Session.Occupied == 0 || Session.Connection != Connection ||
+                    !EntityManager.HasComponent<NetworkStreamInGame>(Connection) ||
+                    Activity.Started == 0 || Activity.Terminal != 0 || Request.ValueRO.Expanded > 1)
+                {
+                    continue;
+                }
+                if (Request.ValueRO.Expanded == 0)
+                {
+                    Activity.MapOpenedAt = default;
+                }
+                else if (Activity.MapOpenedAt == 0)
+                {
+                    Activity.MapOpenedAt = SystemAPI.GetSingleton<NetworkTime>().ServerTick.SerializedData;
+                }
+            }
+            SystemAPI.SetSingleton(Activity);
+            Commands.Playback(EntityManager);
         }
     }
 

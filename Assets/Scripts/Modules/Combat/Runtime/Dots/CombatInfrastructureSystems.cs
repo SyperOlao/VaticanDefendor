@@ -26,7 +26,7 @@ namespace VaticanDefendor.Combat
                 return;
             }
             HeroActionTuning Tuning = SystemAPI.GetSingleton<HeroActionTuning>();
-            float Delta = SystemAPI.Time.DeltaTime;
+            float Delta = SystemAPI.Time.DeltaTime * Activity.Speed;
             float3 ChurchPosition = float3.zero;
             bool bChurchAlive = false;
             foreach (var (Health, Position) in SystemAPI.Query<RefRW<CombatHealth>, RefRO<LocalTransform>>().WithAll<ChurchTag, Simulate>())
@@ -118,7 +118,7 @@ namespace VaticanDefendor.Combat
                 {
                     continue;
                 }
-                Weapon.ValueRW.Remaining = math.max(0, Weapon.ValueRO.Remaining - SystemAPI.Time.DeltaTime);
+                Weapon.ValueRW.Remaining = math.max(0, Weapon.ValueRO.Remaining - SystemAPI.Time.DeltaTime * Activity.Speed);
                 if (Weapon.ValueRO.Remaining > 0)
                 {
                     continue;

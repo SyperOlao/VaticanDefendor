@@ -38,7 +38,7 @@ namespace VaticanDefendor.Combat
                 return;
             }
             if (_enemies.IsEmpty) return;
-            float Delta = SystemAPI.Time.DeltaTime;
+            float Delta = SystemAPI.Time.DeltaTime * Activity.Speed;
             double Now = SystemAPI.GetSingleton<RunSimulationTime>().ElapsedSeconds;
             CombatFeelConfiguration Feel = null;
             if (!_feel.IsEmptyIgnoreFilter)

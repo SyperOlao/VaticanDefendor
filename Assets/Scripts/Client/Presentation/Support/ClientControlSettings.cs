@@ -11,6 +11,17 @@ namespace VaticanDefendor.Client.Presentation
     public static class ClientControlSettings
     {
         private const string ControlModeKey = "VaticanDefendor.Client.ControlMode";
+        private const string CombinedDockKey = "VaticanDefendor.Client.CombinedDock";
+
+        public static bool CombinedDock
+        {
+            get => PlayerPrefs.GetInt(CombinedDockKey, 1) == 1;
+            set
+            {
+                PlayerPrefs.SetInt(CombinedDockKey, System.Convert.ToInt32(value));
+                PlayerPrefs.Save();
+            }
+        }
 
         public static ClientControlMode Mode
         {

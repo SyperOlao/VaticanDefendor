@@ -655,16 +655,33 @@ namespace VaticanDefendor.Client.Shell
 
         public void SubmitPause(bool pause)
         {
+            SendRunCommand(new RunPauseRequestRpc { Pause = Convert.ToByte(pause) });
+        }
+
+        public void SubmitMapExpansion(bool bExpanded)
+        {
+            SendRunCommand(new MapExpansionRpc { Expanded = Convert.ToByte(bExpanded) });
+        }
+
+        private void SendRunCommand<TCommand>(TCommand Command) where TCommand : unmanaged, IRpcCommand
+        {
             if (_disposed || !_world.IsCreated ||
                 _stateQuery.GetSingleton<ClientConnectionStatus>().Phase != ClientConnectionPhase.InGame)
+            {
                 return;
+            }
             EntityManager entities = _world.EntityManager;
-            if (_connectionQuery.IsEmptyIgnoreFilter) return;
+            if (_connectionQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
             Entity connection = _connectionQuery.GetSingletonEntity();
-            if (!entities.HasComponent<NetworkStreamInGame>(connection)) return;
-            Entity rpc = entities.CreateEntity(typeof(RunPauseRequestRpc),
-                typeof(SendRpcCommandRequest));
-            entities.SetComponentData(rpc, new RunPauseRequestRpc { Pause = (byte)(pause ? 1 : 0) });
+            if (!entities.HasComponent<NetworkStreamInGame>(connection))
+            {
+                return;
+            }
+            Entity rpc = entities.CreateEntity(typeof(TCommand), typeof(SendRpcCommandRequest));
+            entities.SetComponentData(rpc, Command);
             entities.SetComponentData(rpc, new SendRpcCommandRequest
             {
                 TargetConnection = connection
