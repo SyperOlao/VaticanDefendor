@@ -15,6 +15,7 @@ namespace VaticanDefendor.Content
         [SerializeField] private float _joystickRadius = 52;
         [SerializeField] private float _runRadius = 64;
         [SerializeField] private float _centerRadius = 18;
+        [SerializeField, Min(1)] private float MapSwipeThreshold = 64;
         [SerializeField] private float _tapSeconds = 0.18f;
         [SerializeField] private float _wheelRadius = 105;
         [SerializeField] private float _buttonSize = 82;
@@ -79,6 +80,7 @@ namespace VaticanDefendor.Content
         public float JoystickRadius => _joystickRadius;
         public float RunRadius => _runRadius;
         public float CenterRadius => _centerRadius;
+        public float MapSwipeDistance => MapSwipeThreshold;
         public float TapSeconds => _tapSeconds;
         public float WheelRadius => _wheelRadius;
         public float ButtonSize => _buttonSize;

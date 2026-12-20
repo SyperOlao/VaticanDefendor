@@ -47,6 +47,20 @@ public sealed class ResourceCostView : MonoBehaviour
         SetAmounts(Previous);
     }
 
+    public void SetAvailableResources(ResourceAmounts AvailableResources)
+    {
+        for (int ResourceIndex = 0; ResourceIndex < Amounts.Length; ResourceIndex++)
+        {
+            ResourceKind Kind = (ResourceKind)(ResourceIndex + 1);
+            Color Tint = SiegeUiTheme.Health;
+            if (AvailableResources.Get(Kind) >= Previous.Get(Kind))
+            {
+                Tint = SiegeUiTheme.Stamina;
+            }
+            Amounts[ResourceIndex].color = Tint;
+        }
+    }
+
     public void SetAmounts(ResourceAmounts Cost)
     {
         if (bInitialized && Previous.Wood == Cost.Wood && Previous.Stone == Cost.Stone && Previous.Iron == Cost.Iron)

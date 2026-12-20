@@ -9,7 +9,7 @@ namespace VaticanDefendor.Client.Accounts
 {
     public static class CombatHudRelief
     {
-        public enum Emblem { Health, Stamina, Special, Church, Wave, Pause }
+        public enum Emblem { Health, Stamina, Special, Church, Wave, Pause, Hammer }
 
         public static RectTransform Plate(Transform parent, string name)
         {
@@ -58,7 +58,8 @@ namespace VaticanDefendor.Client.Accounts
                 Emblem.Health => Symbol.Health,
                 Emblem.Stamina => Symbol.Energy,
                 Emblem.Church => Symbol.Home,
-                Emblem.Wave => Symbol.Profile,
+                Emblem.Wave => Symbol.Hourglass,
+                Emblem.Hammer => Symbol.Hammer,
                 Emblem.Pause => Symbol.Pause,
                 _ => Symbol.Level
             });

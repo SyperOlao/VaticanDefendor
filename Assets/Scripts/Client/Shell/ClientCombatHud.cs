@@ -15,7 +15,6 @@ namespace VaticanDefendor.Client.Shell
         private const float WaveAnnouncementSeconds = 3f;
         private readonly CombatMeterGraphic[] _meters = new CombatMeterGraphic[3];
         private CombatMeterGraphic _shieldMeter;
-        private TMP_Text _specialCaption;
         private CombatMeterGraphic _comboTimer;
         private CombatMeterGraphic _churchMeter;
         private TMP_Text _wave;
@@ -31,48 +30,34 @@ namespace VaticanDefendor.Client.Shell
         {
             Vector2 Offset = Vector2.down * (Height - _stockHeight);
             ((RectTransform)transform).anchoredPosition += Offset;
-            ((RectTransform)_churchMeter.transform.parent).anchoredPosition += Offset;
-            ((RectTransform)_wave.transform.parent).anchoredPosition += Offset;
             _waveAnnouncement.anchoredPosition += Offset;
             _stockHeight = Height;
         }
 
         public void Initialize(Transform battleArea, TMP_FontAsset font)
         {
-            const float StockHeight = 0;
-            var area = (RectTransform)transform;
-            SiegeUiTheme.Place(area, Vector2.up, Vector2.one, new Vector2(12, -103 - StockHeight), new Vector2(-12, -33 - StockHeight));
-            RectTransform health = AddVital(area, 0, "Health", "Здоровье", Emblem.Health, font);
-            _shieldMeter = CombatMeterGraphic.Create(health, "Shield");
-            Place(_shieldMeter.rectTransform, Vector2.zero, Vector2.right, 12, 4, -12, 9);
-            AddVital(area, 1, "Stamina", "Выносливость", Emblem.Stamina, font);
-            RectTransform special = AddVital(area, 2, "Special", "Спецприём", Emblem.Special, font);
-            _specialCaption = special.Find("Caption").GetComponent<TMP_Text>();
-            _comboTimer = CombatMeterGraphic.Create(special, "ComboTimer");
-            Place(_comboTimer.rectTransform, Vector2.zero, Vector2.right, 12, 4, -12, 9);
-
-            RectTransform church = CombatHudRelief.Plate(battleArea, "ChurchStatus");
-            Place(church, Vector2.up, new Vector2(0.53f, 1), 12, -162 - StockHeight, -4, -109 - StockHeight);
-            Place(CombatHudRelief.Icon(church, Emblem.Church), Vector2.zero, Vector2.up, 10, 9, 48, -8);
-            TMP_Text churchCaption = Readout(church, "Caption", 23, font);
-            churchCaption.text = "Церковь";
-            Place(churchCaption.rectTransform, Vector2.zero, Vector2.right, 52, 22, -11, 49);
-            _churchMeter = CombatMeterGraphic.Create(church, "Church health");
-            Place(_churchMeter.rectTransform, Vector2.zero, Vector2.right, 53, 9, -11, 21);
-
-            RectTransform wave = CombatHudRelief.Plate(battleArea, "Wave");
-            Place(wave, new Vector2(0.53f, 1), Vector2.one, 4, -162 - StockHeight, -12, -109 - StockHeight);
-            Place(CombatHudRelief.Icon(wave, Emblem.Wave), Vector2.zero, Vector2.up, 11, 8, 47, -7);
-            _wave = Readout(wave, "Caption", 22, font);
-            _wave.color = SiegeUiTheme.Brass;
-            Place(_wave.rectTransform, Vector2.zero, Vector2.one, 53, 4, -11, -3);
-            _waveMeter = CombatMeterGraphic.Create(wave, "First wave progress");
-            Place(_waveMeter.rectTransform, Vector2.zero, Vector2.right, 53, 9, -11, 21);
+            var Area = (RectTransform)transform;
+            Place(Area, Vector2.up, Vector2.up, 16, -208, 228, -24);
+            _meters[0] = AddMeter(Area, "Health", Emblem.Health, 0);
+            _shieldMeter = CombatMeterGraphic.Create(Area, "Shield");
+            Place(_shieldMeter.rectTransform, Vector2.up, Vector2.one, 40, -32, 0, -27);
+            _meters[1] = AddMeter(Area, "Stamina", Emblem.Stamina, 34);
+            _meters[2] = AddMeter(Area, "Special", Emblem.Special, 68);
+            _comboTimer = CombatMeterGraphic.Create(Area, "ComboTimer");
+            Place(_comboTimer.rectTransform, Vector2.up, Vector2.one, 40, -100, 0, -95);
+            _churchMeter = AddMeter(Area, "ChurchStatus", Emblem.Church, 113);
+            Place(CombatHudRelief.Icon(Area, Emblem.Wave), Vector2.up, Vector2.up, 0, -182, 36, -146);
+            _wave = Readout(Area, "Wave", 23, font);
+            _wave.color = SiegeUiTheme.Ink;
+            _wave.outlineWidth = 0.18f;
+            _wave.outlineColor = SiegeUiTheme.Background;
+            Place(_wave.rectTransform, Vector2.up, Vector2.one, 40, -182, 0, -146);
+            _waveMeter = CombatMeterGraphic.Create(Area, "First wave progress");
+            Place(_waveMeter.rectTransform, Vector2.up, Vector2.one, 40, -187, 0, -182);
             _waveMeter.gameObject.SetActive(false);
 
-            var CenterTop = new Vector2(0.5f, 1);
             _waveAnnouncement = CombatHudRelief.Plate(battleArea, "WaveAnnouncement");
-            Place(_waveAnnouncement, CenterTop, CenterTop, -185, -222 - StockHeight, 185, -174 - StockHeight);
+            Place(_waveAnnouncement, Vector2.up, Vector2.one, 242, -98, -94, -39);
             _waveAnnouncementCaption = Readout(_waveAnnouncement, "Caption", 26, font);
             _waveAnnouncementCaption.alignment = TextAlignmentOptions.Center;
             _waveAnnouncementCaption.color = SiegeUiTheme.Brass;
@@ -80,22 +65,12 @@ namespace VaticanDefendor.Client.Shell
             _waveAnnouncement.gameObject.SetActive(false);
         }
 
-        private RectTransform AddVital(RectTransform area, int index, string name, string title, Emblem emblem,
-            TMP_FontAsset font)
+        private static CombatMeterGraphic AddMeter(RectTransform Area, string Name, Emblem Icon, float Top)
         {
-            RectTransform panel = CombatHudRelief.Plate(area, name);
-            Place(panel, new Vector2(index / 3f, 0), new Vector2((index + 1) / 3f, 1),
-                index == 0 ? 0 : 4, 0, index == 2 ? 0 : -4, 0);
-            Place(CombatHudRelief.Icon(panel, emblem), Vector2.zero, Vector2.zero, 9, 29, 44, 64);
-            TMP_Text caption = Readout(panel, "Caption", 21, font);
-            caption.text = title;
-            caption.color = SiegeUiTheme.Muted;
-            Place(caption.rectTransform, Vector2.zero, Vector2.right, 46, 29, -10, 64);
-
-            CombatMeterGraphic meter = CombatMeterGraphic.Create(panel, "Meter");
-            Place(meter.rectTransform, Vector2.zero, Vector2.right, 11, 10, -11, 28);
-            _meters[index] = meter;
-            return panel;
+            Place(CombatHudRelief.Icon(Area, Icon), Vector2.up, Vector2.up, 0, -Top - 34, 36, -Top + 2);
+            CombatMeterGraphic Meter = CombatMeterGraphic.Create(Area, Name);
+            Place(Meter.rectTransform, Vector2.up, Vector2.one, 40, -Top - 25, 0, -Top - 7);
+            return Meter;
         }
 
         public void Render(ClientShellViewModel model)
@@ -106,8 +81,6 @@ namespace VaticanDefendor.Client.Shell
             float combo = Fraction(gameplay.Action.Combo, gameplay.Action.ComboRequired);
 
             bool specialReady = combo >= 1 && gameplay.Action.SpecialRemaining <= 0;
-            _specialCaption.text = gameplay.Action.SpecialRemaining > 0 ? "Перезарядка"
-                : specialReady ? "Приём готов" : "Спецприём";
             _meters[0].SetLevel(health, HealthTone(health));
             _shieldMeter.SetLevel(Fraction(gameplay.Action.Shield, model.Combat.HeroMaximumHealth), Tone.Shield);
             _meters[1].SetLevel(stamina, stamina < 0.25f ? Tone.Gold : Tone.Stamina);
@@ -117,19 +90,28 @@ namespace VaticanDefendor.Client.Shell
 
             float churchHealth = Fraction(model.Run.ChurchHealth, model.Run.ChurchMaximumHealth);
             _churchMeter.SetLevel(churchHealth, HealthTone(churchHealth));
-            _wave.text = model.Tutorial.Active ? "Обучение" : gameplay.WavePhase switch
+            if (model.Tutorial.Active)
             {
-                0 => "До первой волны",
-                3 => "До следующей волны",
-                4 => "Волны пройдены",
-                _ => "Волна идёт"
-            };
+                _wave.text = "Обучение";
+            }
+            else if (gameplay.WavePhase == 0 || gameplay.WavePhase == 3)
+            {
+                int Seconds = Mathf.CeilToInt(gameplay.WaveCountdown);
+                _wave.SetText("{0:00}:{1:00}", (float)(Seconds / 60), Seconds % 60);
+            }
+            else if (gameplay.WavePhase == WaveState.Completed)
+            {
+                _wave.text = "Волны пройдены";
+            }
+            else
+            {
+                _wave.SetText("Волна {0}", gameplay.WaveNumber);
+            }
             bool showWaveProgress = !model.Tutorial.Active && gameplay.WavePhase == 0 && gameplay.WaveNumber > 0 &&
                 gameplay.InitialWaveDelaySeconds > 0;
             if (_waveMeter.gameObject.activeSelf != showWaveProgress)
             {
                 _waveMeter.gameObject.SetActive(showWaveProgress);
-                Place(_wave.rectTransform, Vector2.zero, Vector2.one, 53, showWaveProgress ? 22 : 4, -11, -3);
             }
             if (showWaveProgress)
             {

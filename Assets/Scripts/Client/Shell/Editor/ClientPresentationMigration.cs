@@ -83,10 +83,9 @@ public static class ClientPresentationMigration
                 }
             }
             Transform Palette = View.transform.Find("PhoneSafeArea/SplitContainer/TacticalMap/BuildingPalette");
-            UnityEngine.UI.ScrollRect Scroll = Palette.GetComponent<UnityEngine.UI.ScrollRect>();
-            for (int Index = Scroll.content.childCount - 1; Index >= 0; Index--)
+            for (int Index = Palette.childCount - 1; Index >= 0; Index--)
             {
-                UnityEngine.Object.DestroyImmediate(Scroll.content.GetChild(Index).gameObject);
+                UnityEngine.Object.DestroyImmediate(Palette.GetChild(Index).gameObject);
             }
             Transform SettingsWindow = View.transform.Find("PhoneSafeArea/SettingsModal/SettingsWindow");
             RectTransform SettingsBounds = (RectTransform)SettingsWindow;

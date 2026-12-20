@@ -21,6 +21,7 @@ namespace VaticanDefendor.Client.Shell
         private readonly PointerOwnership _pointers = new PointerOwnership();
         private readonly List<(UnityEngine.UI.Button Button, UnityEngine.Events.UnityAction Action)> _bindings = new();
         private readonly Dictionary<StructureKind, UnityEngine.UI.Button> _buildingButtons = new();
+        private readonly List<ResourceCostView> BuildingCosts = new();
         private readonly List<GameObject> _previews = new();
         private ClientShellPresenter _presenter;
         private ClientShellViewModel _model;
@@ -68,11 +69,10 @@ namespace VaticanDefendor.Client.Shell
         private ClientWeaponDockGraphic _weaponDockGraphic;
         private ClientWeaponWheel _wheel;
         private RectTransform _palette;
-        private UnityEngine.UI.ScrollRect BuildingScroll;
-        private UnityEngine.UI.HorizontalLayoutGroup BuildingLayout;
-        private UnityEngine.UI.Button PreviousBuildings;
-        private UnityEngine.UI.Button NextBuildings;
-        private float BuildingCardStride;
+        private UnityEngine.UI.GridLayoutGroup BuildingGrid;
+        private UnityEngine.UI.Button OpenConstructionButton;
+        private UnityEngine.UI.Button CancelSelectionButton;
+        private RectTransform SelectedBuildingIcon;
         private StructureKind _selectedKind;
         private int _buildPointer = int.MinValue;
         private Unity.Mathematics.float2 _buildStart;
@@ -235,6 +235,16 @@ namespace VaticanDefendor.Client.Shell
             }
             BuildPalette();
             RenderTutorial(Model, bFinished, bGame);
+            if (_palette.gameObject.activeSelf)
+            {
+                foreach (ResourceCostView Cost in BuildingCosts)
+                {
+                    Cost.SetAvailableResources(Stock);
+                }
+            }
+            OpenConstructionButton.gameObject.SetActive(bActive && UsesTacticalMap && !_palette.gameObject.activeSelf &&
+                _buildingButtons.Count > 0 && (!Model.Tutorial.Active || Model.Tutorial.PaletteKind != 0));
+            CancelSelectionButton.gameObject.SetActive(OpenConstructionButton.gameObject.activeSelf && _selectedKind != 0);
             if (Model.Construction.LastOperationId != _lastConstructionOperation)
             {
                 _lastConstructionOperation = Model.Construction.LastOperationId;
@@ -250,6 +260,10 @@ namespace VaticanDefendor.Client.Shell
                 }
             }
             RenderStructureActions();
+            if (showBattle || bControlModeChanged)
+            {
+                ApplyControlLayout();
+            }
             if (showBattle || bControlModeChanged || Mathf.Abs(_mapFraction - Model.MapFraction) > 0.001f ||
                 _width != Screen.width || _height != Screen.height || _safeArea != Screen.safeArea)
             {
@@ -333,7 +347,7 @@ namespace VaticanDefendor.Client.Shell
             }
             if (Keyboard != null && Keyboard.escapeKey.wasPressedThisFrame && _model.Screen == ClientShellScreen.Game)
             {
-                if (!UsesTacticalMap && (_paletteRoot.activeSelf || _placingWall))
+                if (_palette.gameObject.activeSelf || _placingWall || _selectedKind != 0)
                 {
                     CancelConstruction();
                 }
@@ -415,7 +429,7 @@ namespace VaticanDefendor.Client.Shell
             UpdateDamageNumbers(Battle);
             UpdateInfiniteResourceLabels(Battle);
             UpdateEdgeIndicators(Battle);
-            if (!UsesTacticalMap && _paletteRoot.activeSelf)
+            if (!UsesTacticalMap && _palette.gameObject.activeSelf)
             {
                 Vector3 Viewport = Battle.WorldToViewportPoint(_constructionPoint);
                 _constructionMarker.anchorMin = _constructionMarker.anchorMax = new Vector2(Viewport.x, Viewport.y);
@@ -799,7 +813,7 @@ namespace VaticanDefendor.Client.Shell
 
         public void BeginBuildGesture(int PointerId, Vector2 ScreenPoint)
         {
-            if (!UsesTacticalMap || !_combatPointer.enabled || _model.Screen != ClientShellScreen.Game ||
+            if (!UsesTacticalMap || _palette.gameObject.activeSelf || !_combatPointer.enabled || _model.Screen != ClientShellScreen.Game ||
                 (_model.Tutorial.Active && _model.Tutorial.PaletteKind == 0 && !_model.Tutorial.ShowArtillery))
             {
                 return;
@@ -857,7 +871,10 @@ namespace VaticanDefendor.Client.Shell
             }
             foreach (GameObject Preview in _previews)
             {
-                Preview.SetActive(false);
+                if (Preview != null)
+                {
+                    Preview.SetActive(false);
+                }
             }
         }
 
@@ -988,24 +1005,20 @@ namespace VaticanDefendor.Client.Shell
             }
             RectTransform stock = CreateStockBar();
             _stockBar = stock;
-            string[] resourceNames = { "Дерево", "Камень", "Железо" };
             float ResourceWidth = 1f / ResourceCounts.Length;
             for (int ResourceIndex = 0; ResourceIndex < ResourceCounts.Length; ResourceIndex++)
             {
-                RectTransform Bounds = CombatHudRelief.Plate(stock, ((ResourceKind)(ResourceIndex + 1)) + "Resource");
+                RectTransform Bounds = new GameObject(((ResourceKind)(ResourceIndex + 1)) + "Resource", typeof(RectTransform)).GetComponent<RectTransform>();
+                Bounds.SetParent(stock, false);
                 SiegeUiTheme.Place(Bounds, new Vector2(ResourceIndex * ResourceWidth, 0), new Vector2((ResourceIndex + 1) * ResourceWidth, 1),
-                    new Vector2(4, 5), new Vector2(-2, -5));
+                    new Vector2(4, 5), new Vector2(-4, -5));
                 var IconObject = new GameObject("Icon", typeof(RectTransform), typeof(CanvasRenderer), typeof(ResourceIconGraphic));
                 IconObject.transform.SetParent(Bounds, false);
                 var Icon = IconObject.GetComponent<ResourceIconGraphic>();
-                Icon.rectTransform.anchorMin = Icon.rectTransform.anchorMax = new Vector2(0, 0.5f);
-                Icon.rectTransform.anchoredPosition = new Vector2(29, 1);
+                Icon.rectTransform.anchorMin = Icon.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+                Icon.rectTransform.anchoredPosition = new Vector2(-40, 0);
                 Icon.rectTransform.sizeDelta = Vector2.one * 42;
                 Icon.SetKind((ResourceKind)(ResourceIndex + 1));
-                TMP_Text name = CombatUIFactory.Text(Bounds, "Resource name", resourceNames[ResourceIndex], Vector2.up,
-                    Vector2.zero, Vector2.zero, 18, _font);
-                name.color = SiegeUiTheme.Muted;
-                SiegeUiTheme.Place(name.rectTransform, Vector2.up, Vector2.one, new Vector2(54, -30), new Vector2(-10, -5));
                 ResourceCounts[ResourceIndex] = CombatUIFactory.Text(Bounds, "Amount", "0", Vector2.zero,
                     Vector2.zero, Vector2.zero, 25, _font);
                 ResourceCounts[ResourceIndex].color = SiegeUiTheme.Ink;
@@ -1014,15 +1027,15 @@ namespace VaticanDefendor.Client.Shell
                 ResourceCounts[ResourceIndex].fontSizeMin = 15;
                 ResourceCounts[ResourceIndex].fontSizeMax = 25;
                 ResourceCounts[ResourceIndex].textWrappingMode = TextWrappingModes.NoWrap;
-                SiegeUiTheme.Place(ResourceCounts[ResourceIndex].rectTransform, Vector2.zero, Vector2.right,
-                    new Vector2(54, 7), new Vector2(-10, 34));
+                SiegeUiTheme.Place(ResourceCounts[ResourceIndex].rectTransform, new Vector2(0.5f, 0), Vector2.one,
+                    new Vector2(-10, 0), new Vector2(-6, 0));
             }
             GameObject Vitals = new GameObject("BattleVitals", typeof(RectTransform), typeof(ClientCombatHud));
             Vitals.transform.SetParent(_battleArea, false);
             _combatHud = Vitals.GetComponent<ClientCombatHud>();
             _combatHud.Initialize(_battleArea, _font);
             CreateTutorialPanel();
-            _buildStatus = CombatUIFactory.Text(_mapArea, "BuildStatus", "", new Vector2(0.5f, 0), new Vector2(0, BuildingPaletteTop + 2), new Vector2(620, 50), 20, _font);
+            _buildStatus = CombatUIFactory.Text(_mapArea, "BuildStatus", "", new Vector2(0.5f, 0), Vector2.zero, new Vector2(620, 50), 20, _font);
             _buildStatus.color = SiegeUiTheme.Ink;
             _buildStatus.alignment = TextAlignmentOptions.Center;
             _buildStatus.outlineWidth = 0.22f;
@@ -1064,48 +1077,27 @@ namespace VaticanDefendor.Client.Shell
             _edgeIndicators = Indicators.GetComponent<CombatEdgeIndicators>();
             _edgeIndicators.raycastTarget = false;
             CombatUIFactory.Stretch(_edgeIndicators.rectTransform, Vector2.zero, Vector2.zero);
-            Transform Palette = _mapArea.Find("BuildingPalette");
-            _paletteRoot = Palette.gameObject;
-            UnityEngine.UI.ScrollRect Scroll = Palette.GetComponent<UnityEngine.UI.ScrollRect>();
-            _palette = Scroll.content;
-            BuildingScroll = Scroll;
-            RectTransform PaletteBounds = (RectTransform)Palette;
-            PaletteBounds.anchorMin = Vector2.zero;
-            PaletteBounds.anchorMax = Vector2.right;
-            PaletteBounds.pivot = new Vector2(0.5f, 0);
-            PaletteBounds.offsetMin = new Vector2(10, BuildingPaletteBottom);
-            PaletteBounds.offsetMax = new Vector2(-10, BuildingPaletteTop);
-            var PaletteBackground = Palette.gameObject.AddComponent<UnityEngine.UI.Image>();
-            PaletteBackground.color = Color.clear;
-            CombatHudRelief.AddPanelFace(PaletteBounds);
-            CombatUIFactory.Stretch(Scroll.viewport, new Vector2(48, 0), new Vector2(-48, 0));
-            Scroll.viewport.GetComponent<UnityEngine.UI.Mask>().showMaskGraphic = false;
-            _palette.anchorMin = Vector2.zero;
-            _palette.anchorMax = Vector2.up;
-            _palette.pivot = Vector2.zero;
-            _palette.anchoredPosition = Vector2.zero;
-            _palette.sizeDelta = new Vector2(0, 0);
-            BuildingLayout = _palette.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            BuildingLayout.childAlignment = TextAnchor.LowerLeft;
-            BuildingLayout.padding = new RectOffset(0, 0, 8, 8);
-            BuildingLayout.spacing = _presentation.BuildingCardSpacing;
-            BuildingLayout.childControlWidth = false;
-            BuildingLayout.childControlHeight = false;
-            BuildingLayout.childForceExpandWidth = false;
-            BuildingLayout.childForceExpandHeight = false;
-            Scroll.horizontal = true;
-            Scroll.vertical = false;
-            Scroll.inertia = false;
-            Scroll.movementType = UnityEngine.UI.ScrollRect.MovementType.Clamped;
-            PreviousBuildings = MakeButton(Palette, "PreviousBuildings", "‹", new Vector2(0, 0.5f), new Vector2(4, 0), new Vector2(40, _presentation.BuildingPaletteHeight - 16), () => MoveBuildingPalette(-1), combat: true);
-            NextBuildings = MakeButton(Palette, "NextBuildings", "›", new Vector2(1, 0.5f), new Vector2(-4, 0), new Vector2(40, _presentation.BuildingPaletteHeight - 16), () => MoveBuildingPalette(1), combat: true);
-            var PaletteEvents = Palette.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
-            var EndDrag = new UnityEngine.EventSystems.EventTrigger.Entry { eventID = UnityEngine.EventSystems.EventTriggerType.EndDrag };
-            EndDrag.callback.AddListener(Event => SnapBuildingPalette());
-            PaletteEvents.triggers.Add(EndDrag);
-            Scroll.onValueChanged.AddListener(Position => UpdateBuildingPaletteArrows());
-            _closeConstructionButton = MakeButton(Palette, "CloseConstruction", "×", Vector2.one,
-                new Vector2(-26, 24), new Vector2(46, 44), CloseConstructionMenu, combat: true);
+            _palette = (RectTransform)_mapArea.Find("BuildingPalette");
+            _palette.gameObject.AddComponent<UnityEngine.UI.Image>().color = SiegeUiTheme.Background;
+            BuildingGrid = _palette.gameObject.AddComponent<UnityEngine.UI.GridLayoutGroup>();
+            BuildingGrid.padding = new RectOffset(6, 6, 6, 6);
+            BuildingGrid.childAlignment = TextAnchor.MiddleCenter;
+            BuildingGrid.constraint = UnityEngine.UI.GridLayoutGroup.Constraint.FixedColumnCount;
+            BuildingGrid.spacing = Vector2.one * _presentation.BuildingCardSpacing;
+            _closeConstructionButton = MakeButton(_palette, "CloseConstruction", "×", Vector2.zero,
+                Vector2.zero, Vector2.zero, CloseConstructionMenu, combat: true);
+            StyleButtonLabel(_closeConstructionButton, SiegeUiTheme.Ink, 54, true);
+            _palette.gameObject.SetActive(false);
+            OpenConstructionButton = MakeButton(_mapArea, "OpenConstruction", "", Vector2.right,
+                new Vector2(-18, 26), Vector2.one * 84, OpenConstructionMenu, combat: true);
+            RectTransform Hammer = CombatHudRelief.Icon(OpenConstructionButton.transform, CombatHudRelief.Emblem.Hammer);
+            CombatUIFactory.Stretch(Hammer, Vector2.one * 12, Vector2.one * -12);
+            Hammer.localRotation = Quaternion.Euler(0, 0, -34);
+            CancelSelectionButton = MakeButton(_mapArea, "CancelSelection", "×", Vector2.right,
+                new Vector2(-110, 26), new Vector2(104, 84), CancelConstruction, combat: true);
+            SiegeUiTheme.Place(CancelSelectionButton.transform.Find("Label").GetComponent<RectTransform>(),
+                Vector2.right, Vector2.one, new Vector2(-40, 0), new Vector2(-8, 0));
+            CancelSelectionButton.gameObject.SetActive(false);
             CreateStructureActions();
             BindSettingsControls();
             _result = (RectTransform)CombatUIFactory.Panel(_battleArea, "MatchResult", SiegeUiTheme.Panel, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(580, 288)).transform;
@@ -1142,111 +1134,73 @@ namespace VaticanDefendor.Client.Shell
                 Destroy(Button.gameObject);
             }
             _buildingButtons.Clear();
+            BuildingCosts.Clear();
             for (int Index = 0; Index < Offers.Length; Index++)
             {
                 ClientConstructionOfferModel Offer = Offers[Index];
-                UnityEngine.UI.Button Button = MakeButton(_palette, Offer.Kind.ToString(), BuildingName(Offer.Kind), new Vector2(0, 0.5f), new Vector2(Index * 150, 0), new Vector2(140, 72), () =>
-                {
-                    if (!UsesTacticalMap)
-                    {
-                        BuildAtSelectedPoint(Offer);
-                        return;
-                    }
-                    if (_selectedKind == Offer.Kind)
-                    {
-                        _selectedKind = 0;
-                    }
-                    else
-                    {
-                        _selectedKind = Offer.Kind;
-                    }
-                    CancelBuildGesture();
-                    RefreshBuildingSelection();
-                }, combat: true);
+                UnityEngine.UI.Button Button = MakeButton(_palette, Offer.Kind.ToString(), BuildingName(Offer.Kind),
+                    Vector2.zero, Vector2.zero, Vector2.zero, () => SelectBuilding(Offer), combat: true);
                 StyleBuildingCard(Button, Offer.Kind);
-                ResourceCostView Cost = ResourceCostView.Create(Button.transform, _font, new Vector2(0, 3), new Vector2(130, 24));
-                var costRect = (RectTransform)Cost.transform;
-                costRect.anchorMin = costRect.anchorMax = new Vector2(0.5f, 0.125f);
+                ResourceCostView Cost = ResourceCostView.Create(Button.transform, _font, Vector2.zero, new Vector2(130, 24));
+                SiegeUiTheme.Place((RectTransform)Cost.transform, Vector2.zero, Vector2.right,
+                    new Vector2(8, 6), new Vector2(-8, 30));
                 Cost.SetAmounts(new ResourceAmounts(Offer.WoodPrice, Offer.StonePrice, Offer.IronPrice));
+                BuildingCosts.Add(Cost);
                 _buildingButtons.Add(Offer.Kind, Button);
             }
+            _closeConstructionButton.transform.SetAsLastSibling();
             LayoutBuildingPalette();
             RefreshBuildingSelection();
         }
 
-        private static void StyleBuildingCard(UnityEngine.UI.Button button, StructureKind kind)
+        private void SelectBuilding(ClientConstructionOfferModel Offer)
         {
-            RectTransform icon = CombatHudRelief.BuildingIcon(button.transform, kind);
-            SiegeUiTheme.Place(icon, new Vector2(0.5f, 0.47f), new Vector2(0.5f, 1),
-                new Vector2(-34, 0), new Vector2(34, -5));
-            var caption = button.transform.Find("Label").GetComponent<TMP_Text>();
-            SiegeUiTheme.Place(caption.rectTransform, new Vector2(0, 0.27f), new Vector2(1, 0.47f),
-                new Vector2(6, 0), new Vector2(-6, 0));
-            caption.fontSizeMin = 13;
-            caption.fontSizeMax = 20;
-            caption.textWrappingMode = TextWrappingModes.NoWrap;
-            caption.overflowMode = TextOverflowModes.Ellipsis;
+            if (!UsesTacticalMap)
+            {
+                BuildAtSelectedPoint(Offer);
+                return;
+            }
+            CancelBuildGesture();
+            _selectedKind = Offer.Kind;
+            RefreshBuildingSelection();
+            CloseConstructionMenu();
+        }
+
+        private static void StyleBuildingCard(UnityEngine.UI.Button Button, StructureKind Kind)
+        {
+            RectTransform Icon = CombatHudRelief.BuildingIcon(Button.transform, Kind);
+            SiegeUiTheme.Place(Icon, Vector2.zero, Vector2.one, new Vector2(6, 52), new Vector2(-6, -4));
+            var Caption = Button.transform.Find("Label").GetComponent<TMP_Text>();
+            SiegeUiTheme.Place(Caption.rectTransform, Vector2.zero, Vector2.right, new Vector2(6, 29), new Vector2(-6, 54));
+            Caption.fontSizeMin = 13;
+            Caption.fontSizeMax = 20;
+            Caption.textWrappingMode = TextWrappingModes.NoWrap;
         }
 
         private void LayoutBuildingPalette()
         {
-            float ViewportWidth = BuildingScroll.viewport.rect.width;
-            if (ViewportWidth <= 0)
+            if (!_palette.gameObject.activeSelf)
             {
                 return;
             }
-            int VisibleCards = Mathf.Min(_presentation.BuildingCardsVisible, Mathf.Max(1, _offerCount));
-            float Spacing = _presentation.BuildingCardSpacing;
-            float CardWidth = (ViewportWidth - Spacing * (VisibleCards - 1)) / VisibleCards;
-            float FirstCard = 0;
-            if (BuildingCardStride > 0)
+            int Count = _buildingButtons.Count + 1;
+            if (_model.Tutorial.Active)
             {
-                FirstCard = Mathf.Round(-_palette.anchoredPosition.x / BuildingCardStride);
+                Count = 2;
             }
-            BuildingCardStride = CardWidth + Spacing;
-            float ContentWidth = Mathf.Max(ViewportWidth, _offerCount * BuildingCardStride - Spacing);
-            _palette.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, ContentWidth);
-            foreach (ClientConstructionOfferModel Offer in _model.Construction.Offers ?? Array.Empty<ClientConstructionOfferModel>())
-            {
-                UnityEngine.UI.Button Button = _buildingButtons[Offer.Kind];
-                RectTransform Bounds = (RectTransform)Button.transform;
-                Bounds.sizeDelta = new Vector2(CardWidth, _presentation.BuildingPaletteHeight - 16);
-                ResourceCostView Cost = Button.GetComponentInChildren<ResourceCostView>(true);
-                ((RectTransform)Cost.transform).sizeDelta = new Vector2(CardWidth - 16, 24);
-                Cost.RefreshLayout();
-            }
+            int Columns = Mathf.Min(Count, _presentation.BuildingCardsVisible);
+            int Rows = Mathf.CeilToInt((float)Count / Columns);
+            float Gap = _presentation.BuildingCardSpacing;
+            float Width = (_palette.rect.width - BuildingGrid.padding.horizontal + Gap) / _presentation.BuildingCardsVisible - Gap;
+            float Height = (_palette.rect.height - BuildingGrid.padding.vertical + Gap) / Rows - Gap;
+            BuildingGrid.constraintCount = Columns;
+            BuildingGrid.cellSize = new Vector2(Width, Mathf.Min(Height, Width));
             UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(_palette);
-            _palette.anchoredPosition = new Vector2(-Mathf.Clamp(FirstCard * BuildingCardStride, 0, ContentWidth - ViewportWidth), 0);
-            UpdateBuildingPaletteArrows();
-        }
-
-        private void MoveBuildingPalette(int Direction)
-        {
-            BuildingScroll.StopMovement();
-            float Maximum = Mathf.Max(0, _palette.rect.width - BuildingScroll.viewport.rect.width);
-            float Position = -_palette.anchoredPosition.x + Direction * BuildingCardStride * _presentation.BuildingCardsVisible;
-            _palette.anchoredPosition = new Vector2(-Mathf.Clamp(Position, 0, Maximum), 0);
-            UpdateBuildingPaletteArrows();
-        }
-
-        private void SnapBuildingPalette()
-        {
-            if (BuildingCardStride <= 0)
+            foreach (ResourceCostView Cost in BuildingCosts)
             {
-                return;
+                Cost.RefreshLayout();
+                Cost.SetAvailableResources(_model.Gameplay.Resources);
             }
-            BuildingScroll.StopMovement();
-            float Maximum = Mathf.Max(0, _palette.rect.width - BuildingScroll.viewport.rect.width);
-            float Position = Mathf.Round(-_palette.anchoredPosition.x / BuildingCardStride) * BuildingCardStride;
-            _palette.anchoredPosition = new Vector2(-Mathf.Clamp(Position, 0, Maximum), 0);
-            UpdateBuildingPaletteArrows();
-        }
-
-        private void UpdateBuildingPaletteArrows()
-        {
-            float Maximum = Mathf.Max(0, _palette.rect.width - BuildingScroll.viewport.rect.width);
-            PreviousBuildings.interactable = -_palette.anchoredPosition.x > 0.5f;
-            NextBuildings.interactable = -_palette.anchoredPosition.x < Maximum - 0.5f;
         }
 
         private void RefreshBuildingSelection()
@@ -1254,6 +1208,15 @@ namespace VaticanDefendor.Client.Shell
             foreach (var Pair in _buildingButtons)
             {
                 CombatHudRelief.SetSelected(Pair.Value, Pair.Key == _selectedKind);
+            }
+            if (SelectedBuildingIcon != null)
+            {
+                Destroy(SelectedBuildingIcon.gameObject);
+            }
+            if (_selectedKind != 0)
+            {
+                SelectedBuildingIcon = CombatHudRelief.BuildingIcon(CancelSelectionButton.transform, _selectedKind);
+                SiegeUiTheme.Place(SelectedBuildingIcon, Vector2.zero, Vector2.one, new Vector2(6, 6), new Vector2(-36, -6));
             }
         }
 
@@ -1380,6 +1343,11 @@ namespace VaticanDefendor.Client.Shell
             ForgeWeaponCost.SetAmounts(Weapon);
             ForgeHealthCost.SetAmounts(Health);
             ResourceAmounts Resources = _model.Gameplay.Resources;
+            UpgradeCost.SetAvailableResources(Resources);
+            _archersCost.SetAvailableResources(Resources);
+            _cannonCost.SetAvailableResources(Resources);
+            ForgeWeaponCost.SetAvailableResources(Resources);
+            ForgeHealthCost.SetAvailableResources(Resources);
             bool bLayoutChanged = bChangedStructure || _archersButton.gameObject.activeSelf != bChoose || _upgradeButton.gameObject.activeSelf != bUpgrade ||
                 _forgeWeaponButton.gameObject.activeSelf != bForgeWeapon || _forgeHealthButton.gameObject.activeSelf != bForgeHealth ||
                 _sellButton.gameObject.activeSelf != bSell;
@@ -1435,6 +1403,7 @@ namespace VaticanDefendor.Client.Shell
             _buildStatus.text = string.Empty;
             BuildCost.gameObject.SetActive(true);
             BuildCost.SetAmounts(Cost);
+            BuildCost.SetAvailableResources(_model.Gameplay.Resources);
             while (_previews.Count < Cells.Count)
             {
                 GameObject Preview = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -1521,12 +1490,9 @@ namespace VaticanDefendor.Client.Shell
             _battleArea.offsetMin = _battleArea.offsetMax = Vector2.zero;
             _divider.anchorMin = new Vector2(0, 1 - MapFraction);
             _divider.anchorMax = new Vector2(1, 1 - MapFraction);
-            ApplyControlLayout();
             UpdateMapSizeStyle();
             _width = Screen.width;
             _height = Screen.height;
-            _combatPointer.CancelInput();
-            _weaponDock.CancelInput();
             ConfigureSurface(_combatPointer.transform, PointerRegion.Combat);
             Canvas.ForceUpdateCanvases();
             LayoutBuildingPalette();

@@ -15,6 +15,9 @@ namespace VaticanDefendor.Client.Shell
         private bool _lesson;
         private Vector2 _lessonOffset;
 
+        public Vector2 DefaultCenter => new Vector2(rectTransform.rect.xMax - _presentation.RunRadius - 46,
+            rectTransform.rect.yMin + _presentation.RunRadius + 122);
+
         public void Configure(ClientPointerSurface surface, ClientShellView view, ClientPresentationDefinition presentation)
         {
             _surface = surface;
@@ -57,12 +60,7 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
 
-            float outerRadius = _presentation.RunRadius;
-            Vector2 center = rectTransform.rect.min + new Vector2(outerRadius + 46, outerRadius + 122);
-            if (!_view.UsesTacticalMap)
-            {
-                center.x = rectTransform.rect.xMax - outerRadius - 46;
-            }
+            Vector2 center = DefaultCenter;
             Vector2 offset = Vector2.zero;
             bool active = _surface.IsGestureActive;
             if (active)

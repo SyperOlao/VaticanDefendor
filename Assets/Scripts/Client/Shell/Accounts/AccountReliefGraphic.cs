@@ -127,6 +127,8 @@ namespace VaticanDefendor.Client.Accounts
                 case Symbol.Wall: DrawWall(art); break;
                 case Symbol.Health: DrawHeart(art); break;
                 case Symbol.Pause: DrawPause(art); break;
+                case Symbol.Hammer: DrawHammer(art); break;
+                case Symbol.Hourglass: DrawHourglass(art); break;
                 case Symbol.Sawmill: DrawSawmill(art); break;
                 case Symbol.Quarry: DrawQuarry(art); break;
                 case Symbol.Mine: DrawMine(art); break;
@@ -312,6 +314,33 @@ namespace VaticanDefendor.Client.Accounts
             art.Face(0xec8c74, 0xa84146, new(-33, 0), new(-33, 20), new(-24, 28), new(-14, 28),
                 new(0, 17), new(0, -27));
             art.Solid(0xffc695, new(-31, 17), new(-23, 25), new(-14, 24), new(-20, 20), new(-29, 11));
+        }
+
+        private static void DrawHammer(IconMesh Art)
+        {
+            Art.Box(-8, -43, 8, 24, 0xbc733d, 0x5d331f);
+            Art.Box(-7, -39, 3, 18, 0xffc271, 0xbc6934);
+            Art.Box(-5, -38, -2, 15, 0xffdf96, 0xe9a351);
+            Art.Box(-9, -42, 9, -36, 0xf3b754, 0x92502a);
+            Art.Box(-10, 4, 10, 13, 0xfdd783, 0xb27334);
+            Art.Face(0xc3d1db, 0x566373, new(-35, 18), new(-35, 35), new(27, 35),
+                new(27, 12), new(-15, 12));
+            Art.Face(0xf8faf7, 0x98aabb, new(-35, 35), new(-28, 41), new(33, 41), new(27, 35));
+            Art.Box(-8, 12, 9, 35, 0xe7edf1, 0x808d9b);
+            Art.Box(18, 10, 34, 37, 0xf1f6fc, 0x718493);
+            Art.Box(30, 10, 36, 37, 0xffffff, 0xc3cdd5);
+            Art.Box(-35, 30, -10, 34, 0xe7eef4, 0xa2b4c7);
+        }
+
+        private static void DrawHourglass(IconMesh Art)
+        {
+            Art.Face(0xf7edd5, 0x90725e, new(-27, 30), new(27, 30), new(19, 13), new(0, -4), new(-19, 13));
+            Art.Face(0xdbcab5, 0x8d7561, new(0, 5), new(20, -14), new(27, -31), new(-27, -31), new(-20, -14));
+            Art.Solid(0xffc662, new(-18, 18), new(18, 18), new(0, 0));
+            Art.Box(-2, -20, 2, 0, 0xffd26c, 0xfab34c);
+            Art.Solid(0xffc662, new(-21, -28), new(0, -15), new(21, -28));
+            Art.Box(-32, 29, 32, 39, 0xffe6a3, 0xb27432);
+            Art.Box(-32, -40, 32, -29, 0xffe6a3, 0xb27432);
         }
 
         private static void DrawPause(IconMesh art)

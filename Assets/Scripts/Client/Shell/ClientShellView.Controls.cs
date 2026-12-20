@@ -2,6 +2,7 @@
 using Unity.Mathematics;
 using UnityEngine;
 using VaticanDefendor.Client.Accounts;
+using VaticanDefendor.Client.Presentation;
 using VaticanDefendor.Construction;
 
 namespace VaticanDefendor.Client.Shell
@@ -14,6 +15,31 @@ namespace VaticanDefendor.Client.Shell
         private Vector3 _constructionPoint;
         private RectTransform _constructionMarker;
         private UnityEngine.UI.Button _closeConstructionButton;
+
+        public float MapSwipeDistance => _presentation.MapSwipeDistance * _joystick.canvas.scaleFactor;
+
+        public bool CanStartMapSwipe(Vector2 ScreenPoint)
+        {
+            if (!UsesTacticalMap || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                _joystick.rectTransform, ScreenPoint, null, out Vector2 Point))
+            {
+                return false;
+            }
+            Vector2 Center = _joystick.DefaultCenter;
+            float Radius = _presentation.RunRadius;
+            return Point.x >= Center.x - Radius && Point.y >= Center.y - Radius &&
+                (Point - Center).sqrMagnitude > Radius * Radius;
+        }
+
+        public void SetMapExpanded(bool bExpanded)
+        {
+            float Fraction = ClientMapSettings.Presets[0];
+            if (bExpanded)
+            {
+                Fraction = ClientMapSettings.Presets[ClientMapSettings.Presets.Count - 1];
+            }
+            MapRatioRequested?.Invoke(Fraction);
+        }
 
         public void AdjustCameraZoom(float Scale)
         {
@@ -55,23 +81,26 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
             _constructionPoint = ConstructionPoint;
+            OpenConstructionMenu();
+        }
+
+        private void OpenConstructionMenu()
+        {
+            CancelBuildGesture();
             _buildStatus.text = string.Empty;
-            _paletteRoot.SetActive(true);
+            _palette.gameObject.SetActive(true);
             LayoutBuildingPalette();
         }
 
         public void CloseConstructionMenu()
         {
-            if (!UsesTacticalMap)
-            {
-                _paletteRoot.SetActive(false);
-            }
+            _palette.gameObject.SetActive(false);
             _constructionMarker.gameObject.SetActive(false);
         }
 
         private void BuildAtSelectedPoint(ClientConstructionOfferModel Offer)
         {
-            if (!_paletteRoot.activeSelf || !_combatPointer.enabled ||
+            if (!_palette.gameObject.activeSelf || !_combatPointer.enabled ||
                 (_model.Tutorial.Active && (byte)Offer.Kind != _model.Tutorial.PaletteKind))
             {
                 return;
@@ -125,29 +154,36 @@ namespace VaticanDefendor.Client.Shell
             _mapArea.gameObject.SetActive(UsesTacticalMap);
             _mapSurface.OutputCamera.enabled = UsesTacticalMap && _split.gameObject.activeInHierarchy;
             _divider.gameObject.SetActive(UsesTacticalMap);
-            _paletteRoot.transform.SetParent(_battleArea, false);
-            _stockBar.SetParent(_battleArea, false);
-            _buildStatus.transform.SetParent(_battleArea, false);
-            float PaletteBottom = 250;
+            RectTransform Parent = _battleArea;
             float StockHeight = StockBarBottom;
             if (UsesTacticalMap)
             {
-                _paletteRoot.transform.SetParent(_mapArea, false);
-                _stockBar.SetParent(_mapArea, false);
-                _buildStatus.transform.SetParent(_mapArea, false);
-                PaletteBottom = BuildingPaletteBottom;
+                Parent = _mapArea;
                 StockHeight = 0;
             }
-            RectTransform PaletteBounds = (RectTransform)_paletteRoot.transform;
-            PaletteBounds.offsetMin = new Vector2(10, PaletteBottom);
-            PaletteBounds.offsetMax = new Vector2(-10, PaletteBottom + _presentation.BuildingPaletteHeight);
-            _buildStatus.rectTransform.anchoredPosition = new Vector2(0, PaletteBottom + _presentation.BuildingPaletteHeight + 2);
+            _palette.SetParent(Parent, false);
+            _stockBar.SetParent(Parent, false);
+            _buildStatus.transform.SetParent(Parent, false);
+
+            if (UsesTacticalMap)
+            {
+                CombatUIFactory.Stretch(_palette, new Vector2(4, 16), new Vector2(-4, -StockBarBottom));
+                _buildStatus.rectTransform.anchoredPosition = new Vector2(0, 25);
+            }
+            else
+            {
+                float Height = _presentation.BuildingPaletteHeight * 2 + _presentation.BuildingCardSpacing + 12;
+                SiegeUiTheme.Place(_palette, Vector2.zero, Vector2.right, new Vector2(6, 250), new Vector2(-6, 250 + Height));
+                _buildStatus.rectTransform.anchoredPosition = new Vector2(0, 252 + Height);
+            }
             _buildStatus.rectTransform.localScale = Vector3.one;
-            _paletteRoot.SetActive(UsesTacticalMap);
-            _closeConstructionButton.gameObject.SetActive(!UsesTacticalMap);
             _combatHud.SetStockHeight(StockHeight);
+            _tutorialPanel.anchoredPosition = new Vector2(0, -330 - StockHeight);
+            RectTransform PauseButton = (RectTransform)_battleArea.Find("Menu");
+            SiegeUiTheme.Place(PauseButton, Vector2.one, Vector2.one,
+                new Vector2(-80, -89 - StockHeight), new Vector2(-16, -25 - StockHeight));
             _stockBar.SetAsLastSibling();
-            _paletteRoot.transform.SetAsLastSibling();
+            _palette.SetAsLastSibling();
             _buildStatus.transform.SetAsLastSibling();
         }
     }

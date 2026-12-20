@@ -28,7 +28,10 @@ namespace VaticanDefendor.Client.Shell
         private ClientShellView _view;
         private readonly HashSet<int> _ownedPointers = new();
 
-        public bool IsGestureActive => _activePointer != int.MinValue && !_gestureSuppressed;
+        private bool bMapSwipe;
+        private bool bMapSwipeCommitted;
+
+        public bool IsGestureActive => _activePointer != int.MinValue && !_gestureSuppressed && !bMapSwipe;
         public Vector2 GestureOrigin => _origin;
         public Vector2 GestureOffset => _offset;
 
@@ -96,10 +99,12 @@ namespace VaticanDefendor.Client.Shell
                 _primaryTouchPosition = eventData.position;
                 _offset = Vector2.zero;
                 _constructionTap = !_view.UsesTacticalMap;
+                bMapSwipe = _view.CanStartMapSwipe(eventData.position);
+                bMapSwipeCommitted = false;
                 _pressedAt = Time.unscaledTime;
                 _attackSelected = false;
                 _dashArmed = true;
-                _view.SetCharging(true);
+                _view.SetCharging(!bMapSwipe);
                 _view.SetTouchMovement(Vector2.zero, false);
             }
             else if (_region == PointerRegion.Map)
@@ -164,6 +169,17 @@ namespace VaticanDefendor.Client.Shell
             }
             if (_activePointer != eventData.pointerId)
             {
+                return;
+            }
+            if (bMapSwipe)
+            {
+                Vector2 Offset = eventData.position - _origin;
+                if (!bMapSwipeCommitted && Mathf.Abs(Offset.y) >= _view.MapSwipeDistance &&
+                    Mathf.Abs(Offset.y) > Mathf.Abs(Offset.x))
+                {
+                    bMapSwipeCommitted = true;
+                    _view.SetMapExpanded(Offset.y < 0);
+                }
                 return;
             }
             _primaryTouchPosition = eventData.position;
@@ -245,6 +261,13 @@ namespace VaticanDefendor.Client.Shell
             }
             if (_activePointer == eventData.pointerId)
             {
+                if (bMapSwipe)
+                {
+                    bMapSwipe = false;
+                    bMapSwipeCommitted = false;
+                    _activePointer = int.MinValue;
+                    return;
+                }
                 _view.SetCharging(false);
                 Vector2 Offset = eventData.position - _origin;
                 bool bPlaceConstruction = _constructionTap && Time.unscaledTime - _pressedAt <= ConstructionTapSeconds &&
@@ -297,6 +320,8 @@ namespace VaticanDefendor.Client.Shell
                 _view.CancelBuildGesture();
             }
             _zoomPointer = int.MinValue;
+            bMapSwipe = false;
+            bMapSwipeCommitted = false;
             _gestureSuppressed = false;
             if (_activePointer != int.MinValue)
             {

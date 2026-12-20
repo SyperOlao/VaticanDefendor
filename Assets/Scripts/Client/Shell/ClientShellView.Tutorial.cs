@@ -24,7 +24,6 @@ namespace VaticanDefendor.Client.Shell
         private UnityEngine.UI.Button _pauseShopButton;
         private UnityEngine.UI.Button _tutorialContinue;
         private UnityEngine.UI.Button _tutorialSkip;
-        private GameObject _paletteRoot;
         private RectTransform _trainingCard;
         private TMP_Text _trainingTitle;
         private TMP_Text _trainingBody;
@@ -37,7 +36,7 @@ namespace VaticanDefendor.Client.Shell
         private void CreateTutorialPanel()
         {
             _tutorialPanel = CombatHudRelief.Plate(_battleArea, "TutorialDialogue");
-            SiegeUiTheme.Place(_tutorialPanel, Vector2.up, Vector2.one, new Vector2(12, -390), new Vector2(-12, -170));
+            SiegeUiTheme.Place(_tutorialPanel, Vector2.up, Vector2.one, new Vector2(12, -440), new Vector2(-12, -220));
             _tutorialSpeaker = CombatUIFactory.Text(_tutorialPanel, "Speaker", "", Vector2.up, Vector2.zero, Vector2.zero, 20, _font);
             _tutorialSpeaker.color = SiegeUiTheme.Brass;
             _tutorialSpeaker.fontStyle = FontStyles.Bold;
@@ -192,8 +191,6 @@ namespace VaticanDefendor.Client.Shell
             if (!bLesson)
             {
                 _tutorialPaletteKind = 0;
-                PreviousBuildings.gameObject.SetActive(true);
-                NextBuildings.gameObject.SetActive(true);
                 if (_trainingCard != null)
                 {
                     _trainingCard.gameObject.SetActive(false);
@@ -220,16 +217,8 @@ namespace VaticanDefendor.Client.Shell
             if (_tutorialPaletteKind != Kind && _buildingButtons.Count > 0)
             {
                 _tutorialPaletteKind = Kind;
-                _palette.anchoredPosition = Vector2.zero;
-                UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(_palette);
                 CancelConstruction();
             }
-            if (Kind == 0)
-            {
-                CancelConstruction();
-            }
-            PreviousBuildings.gameObject.SetActive(false);
-            NextBuildings.gameObject.SetActive(false);
         }
 
         private void RenderTraining(ClientShellViewModel Model, ClientTutorialSnapshot Tutorial, bool bVisible)

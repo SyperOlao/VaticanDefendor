@@ -10,7 +10,7 @@ namespace VaticanDefendor.Client.Accounts
         internal enum Symbol
         {
             Shop, Rating, Home, Prestige, Profile, Energy, Level, Settings, Play, Lock, Map,
-            Tower, Wall, Health, Pause, Sawmill, Quarry, Mine, Forge, Shrine, Trebuchet
+            Tower, Wall, Health, Pause, Sawmill, Quarry, Mine, Forge, Shrine, Trebuchet, Hammer, Hourglass
         }
 
         private Symbol _symbol;

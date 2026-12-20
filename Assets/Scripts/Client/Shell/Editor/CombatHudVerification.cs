@@ -71,6 +71,10 @@ public static class CombatHudVerification
             ClientJoystickGraphic Joystick = _view.GetComponentInChildren<ClientJoystickGraphic>();
             ClientPointerSurface Surface = Joystick.GetComponent<ClientPointerSurface>();
             RectTransform Area = Joystick.rectTransform;
+            Require(Joystick.DefaultCenter.x > Area.rect.center.x, "The resting joystick is not on the right.");
+            Require(!_view.CanStartMapSwipe(RectTransformUtility.WorldToScreenPoint(null, Area.TransformPoint(Joystick.DefaultCenter))),
+                "The map swipe zone overlaps the joystick center.");
+            Check("Default joystick is on the right and its center belongs to combat input");
             _origin = RectTransformUtility.WorldToScreenPoint(null, Area.TransformPoint(Area.rect.min + new Vector2(190, 300)));
             float Scale = _view.GetComponent<Canvas>().scaleFactor;
             _walking = _origin + Vector2.left * 36 * Scale;
@@ -112,6 +116,83 @@ public static class CombatHudVerification
             Require(!Surface.IsGestureActive && math.lengthsq(_server.EntityManager.GetComponentData<HeroMoveInput>(_hero).Direction) < 0.01f,
                 "Releasing the joystick did not stop movement.");
             Check("Pointer release stops movement");
+            RectTransform Split = (RectTransform)_view.transform.Find("PhoneSafeArea/SplitContainer");
+            RectTransform Divider = (RectTransform)Split.Find("CurtainHandle");
+            Vector2 DividerPoint = RectTransformUtility.WorldToScreenPoint(null, Divider.TransformPoint(Divider.rect.center));
+            float SplitBottom = RectTransformUtility.WorldToScreenPoint(null, Split.TransformPoint(Split.rect.min)).y;
+            float SplitTop = RectTransformUtility.WorldToScreenPoint(null, Split.TransformPoint(Split.rect.max)).y;
+            float OriginalFraction = 1 - Divider.anchorMin.y;
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, DividerPoint);
+            yield return new WaitForSecondsRealtime(0.1f);
+            foreach (float Fraction in new[] { 0.4f, 0.35f, 0.7f, 0.1f, OriginalFraction })
+            {
+                DividerPoint.y = Mathf.Lerp(SplitBottom, SplitTop, 1 - Fraction);
+                Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, DividerPoint);
+                yield return new WaitForSecondsRealtime(0.15f);
+                Require(Mathf.Abs(1 - Divider.anchorMin.y - Mathf.Clamp(Fraction, 0.2f, 0.5f)) < 0.005f,
+                    "The divider lost continuous touch capture or ignored its bounds.");
+            }
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, DividerPoint);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Check("Divider follows one continuous touch in both directions and clamps to 20-50 percent");
+            Transform TacticalMap = Split.Find("TacticalMap");
+            Transform Palette = TacticalMap.Find("BuildingPalette");
+            Transform Hammer = TacticalMap.Find("OpenConstruction");
+            Transform Selection = TacticalMap.Find("CancelSelection");
+            Require(Hammer.gameObject.activeInHierarchy && !Palette.gameObject.activeSelf, "The map did not start with the catalog closed.");
+            yield return Tap(Hammer);
+            Require(Palette.gameObject.activeInHierarchy && !Hammer.gameObject.activeSelf, "The hammer did not open the catalog.");
+            Capture("ConstructionGrid");
+            yield return Tap(Palette.Find("CloseConstruction"));
+            Require(!Palette.gameObject.activeSelf && !Selection.gameObject.activeSelf, "Closing the catalog selected a building.");
+            Check("Hammer opens the construction grid and close returns to the map without selecting");
+            foreach (bool bExpanded in new[] { true, false })
+            {
+                Vector2 SwipeLocal = Joystick.DefaultCenter + Vector2.right * 90;
+                float SwipeDirection = 1;
+                float ExpectedFraction = 0.2f;
+                if (bExpanded)
+                {
+                    SwipeLocal = Joystick.DefaultCenter + Vector2.up * 130;
+                    SwipeDirection = -1;
+                    ExpectedFraction = 0.5f;
+                }
+                Vector2 SwipeStart = RectTransformUtility.WorldToScreenPoint(null, Area.TransformPoint(SwipeLocal));
+                Require(_view.CanStartMapSwipe(SwipeStart), "The point beside or above the joystick is outside the map swipe zone.");
+                Touch(1, UnityEngine.InputSystem.TouchPhase.Began, SwipeStart);
+                yield return new WaitForSecondsRealtime(0.1f);
+                Require(!Surface.IsGestureActive, "The map swipe started the combat joystick.");
+                Vector2 SwipeEnd = SwipeStart + Vector2.up * (_view.MapSwipeDistance * 1.25f * SwipeDirection);
+                Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, SwipeEnd);
+                yield return new WaitForSecondsRealtime(0.2f);
+                Require(Mathf.Abs(1 - Divider.anchorMin.y - ExpectedFraction) < 0.005f &&
+                    math.lengthsq(_server.EntityManager.GetComponentData<HeroMoveInput>(_hero).Direction) < 0.01f &&
+                    _view.Gameplay.Action.ChargeProgress < 0.01f, "The map swipe missed its target size or leaked combat input.");
+                Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, SwipeEnd);
+                yield return new WaitForSecondsRealtime(0.1f);
+                yield return Tap(Hammer);
+                var Grid = Palette.GetComponent<UnityEngine.UI.GridLayoutGroup>();
+                Require(Grid.constraintCount == 4 && Palette.GetComponentsInChildren<UnityEngine.UI.Button>().Length == 8,
+                    "The catalog must show all seven offers and close in four columns.");
+                foreach (UnityEngine.UI.Button Card in Palette.GetComponentsInChildren<UnityEngine.UI.Button>())
+                {
+                    var Corners = new Vector3[4];
+                    ((RectTransform)Card.transform).GetWorldCorners(Corners);
+                    foreach (Vector3 Corner in Corners)
+                    {
+                        Require(RectTransformUtility.RectangleContainsScreenPoint((RectTransform)Palette,
+                            RectTransformUtility.WorldToScreenPoint(null, Corner)), "A building card is outside the visible grid.");
+                    }
+                }
+                yield return Tap(Palette.Find("HealingShrine"));
+                Require(!Palette.gameObject.activeSelf && Selection.gameObject.activeInHierarchy,
+                    "Choosing the last building did not return to placement on the map.");
+                yield return Tap(Selection);
+                Require(!Selection.gameObject.activeSelf && Hammer.gameObject.activeInHierarchy, "Cancel did not clear the selection.");
+            }
+            Check("All offers fit at both map limits and the last offer can be selected and canceled");
+            _view.DragDivider(new Vector2(DividerPoint.x, Mathf.Lerp(SplitBottom, SplitTop, 1 - OriginalFraction)));
+            Check("Swipe down above the joystick expands the map; swipe up beside it collapses without movement or charging");
             HeroActionState Action = _server.EntityManager.GetComponentData<HeroActionState>(_hero);
             Action.Combo = Action.ComboRequired;
             Action.ComboIdle = 0;
@@ -194,6 +275,20 @@ public static class CombatHudVerification
             Require(!Surface.IsGestureActive && !Surface.enabled, "Opening the menu did not cancel the joystick.");
             Check("Menu cancels movement and charge ownership");
             Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, _walking);
+            var Previews = (List<GameObject>)typeof(ClientShellView)
+                .GetField("_previews", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_view);
+            GameObject DestroyedPreview = new GameObject("Destroyed construction preview verification");
+            Previews.Add(DestroyedPreview);
+            try
+            {
+                UnityEngine.Object.DestroyImmediate(DestroyedPreview);
+                _view.CancelBuildGesture();
+                Check("Construction cancellation tolerates an already destroyed preview");
+            }
+            finally
+            {
+                Previews.Remove(DestroyedPreview);
+            }
             _state = "Passed";
             System.IO.File.WriteAllText("M:/Prototypes/VaticanDefendor/Builds/CombatHud/Checks.json", "[\"" + string.Join("\",\"", _checks) + "\"]");
             Debug.Log("[CombatHudVerification] PASS: real touch, walking, running, stamina, multi-touch, charge, special and cancellation.");
@@ -203,6 +298,16 @@ public static class CombatHudVerification
             _view.GetComponentInChildren<ClientJoystickGraphic>(true).GetComponent<ClientPointerSurface>().CancelInput();
             InputSystem.RemoveDevice(_touchscreen);
         }
+    }
+
+    private static IEnumerator Tap(Transform Target)
+    {
+        RectTransform Bounds = (RectTransform)Target;
+        Vector2 Position = RectTransformUtility.WorldToScreenPoint(null, Bounds.TransformPoint(Bounds.rect.center));
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Began, Position);
+        yield return new WaitForSecondsRealtime(0.1f);
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, Position);
+        yield return new WaitForSecondsRealtime(0.15f);
     }
 
     private static void Touch(int Identifier, UnityEngine.InputSystem.TouchPhase Phase, Vector2 Position)

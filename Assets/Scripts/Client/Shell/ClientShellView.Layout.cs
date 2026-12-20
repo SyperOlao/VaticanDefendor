@@ -12,14 +12,11 @@ namespace VaticanDefendor.Client.Shell
     public sealed partial class ClientShellView
     {
         private static readonly Vector2 TopCenter = new Vector2(0.5f, 1);
-        private const float StockBarBottom = 77;
-        private const float BuildingPaletteBottom = 8;
+        private const float StockBarBottom = 60;
         private static readonly Vector2 PauseWindowSize = new Vector2(538, 509);
         private RectTransform _pauseWindow;
         private Action<float> _highlightMapPreset;
         private RectTransform _settingsWindow;
-
-        private float BuildingPaletteTop => BuildingPaletteBottom + _presentation.BuildingPaletteHeight;
 
         private void StyleMenus()
         {
@@ -52,25 +49,16 @@ namespace VaticanDefendor.Client.Shell
             _battleSurface.transform.SetAsFirstSibling();
             Button pauseButton = _battleArea.Find("Menu").GetComponent<Button>();
             pauseButton.transform.SetAsLastSibling();
-            TMP_Text pauseLabel = StyleCombatButton(pauseButton);
-            pauseLabel.text = "Пауза";
-            CombatUIFactory.Stretch(pauseLabel.rectTransform, new Vector2(35, 4), new Vector2(-5, -3));
-            var leftCenter = new Vector2(0, 0.5f);
-            SiegeUiTheme.Place(CombatHudRelief.Icon(pauseButton.transform, CombatHudRelief.Emblem.Pause),
-                leftCenter, leftCenter, new Vector2(9, -13), new Vector2(35, 14));
-            SiegeUiTheme.Place((RectTransform)pauseButton.transform, Vector2.right, Vector2.right,
-                new Vector2(-143, 18), new Vector2(-18, 82));
+            StyleCombatButton(pauseButton).text = string.Empty;
+            CombatUIFactory.Stretch(CombatHudRelief.Icon(pauseButton.transform, CombatHudRelief.Emblem.Pause),
+                Vector2.one * 10, Vector2.one * -10);
 
             _divider.GetComponent<Image>().color = SiegeUiTheme.Inset;
             _divider.anchoredPosition = Vector2.zero;
             _divider.SetAsLastSibling();
             _divider.Find("Grip").GetComponent<Image>().color = SiegeUiTheme.Brass;
             _divider.Find("CycleSwipeZone").gameObject.SetActive(false);
-            var mapReadout = _divider.Find("RatioReadout").GetComponent<TMP_Text>();
-            mapReadout.text = "Карта";
-            mapReadout.color = SiegeUiTheme.Muted;
-            mapReadout.fontSize = 15;
-            mapReadout.raycastTarget = false;
+            _divider.Find("RatioReadout").gameObject.SetActive(false);
         }
 
         private void CreateConnectionRecovery()
