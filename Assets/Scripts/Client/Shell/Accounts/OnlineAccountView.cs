@@ -123,29 +123,16 @@ namespace VaticanDefendor.Client.Accounts
             _group.interactable = true;
         }
 
-        private void ShowRecoveryForm()
+        private void BeginAuthentication(string action, string login, string password, string caption)
         {
-            Clear("Восстановление");
-            InputField login = Input("Логин", false);
-            InputField code = Input("Код восстановления", true);
-            InputField password = Input("Новый пароль (от 8 символов)", true);
-            AddButton("Сменить пароль", () => Run(_presenter.Authenticate("recover", login.text, password.text, code.text)), primary: true);
-            AddButton("Назад", ShowLogin);
-        }
-
-        public void ShowRecoveryCode(string code)
-        {
-            Clear("Сохраните код восстановления");
-            Label("Код позволяет сменить пароль. Он показывается один раз. Храните его отдельно от устройства.", 24, 150);
-            InputField field = Input("", false);
-            field.text = code;
-            field.readOnly = true;
-            AddButton("Код сохранён — продолжить", () => Run(_presenter.LoadLobby()), primary: true);
+            ShowAccountLoading(caption);
+            Run(_presenter.Authenticate(action, login, password));
         }
 
         internal void ShowLobby(AccountProfile profile, long? prestige, PlayerEnergy energy, double energyReceivedAt,
             PlayerProgression progression, AvatarOption avatar, bool hasWeapons, bool openProfile)
         {
+            EndConnectionLoading();
             _localStart = null;
             _hubAccount = new HubAccount
             {
@@ -199,69 +186,6 @@ namespace VaticanDefendor.Client.Accounts
                 case WeaponRarity.Legendary: return new Color(0.91f, 0.67f, 0.29f);
                 default: return new Color(0.61f, 0.70f, 0.66f);
             }
-        }
-
-        public void ShowWeaponLoadout(WeaponInventory Inventory, List<string> Selection, int Page)
-        {
-            Clear("Снаряжение перед матчем");
-            Label("Выбрано " + Selection.Count + " из 3", 25, 45);
-            float Top = _y;
-            int End = Math.Min(Inventory.Weapons.Length, Page * 4 + 4);
-            for (int Index = Page * 4; Index < End; Index++)
-            {
-                OwnedWeapon Weapon = Inventory.Weapons[Index];
-                WeaponConfiguration Definition = Array.Find(Inventory.Configurations, Entry => Entry.Id == Weapon.ConfigurationId);
-                int Position = Index - Page * 4;
-                var Card = new GameObject("WeaponCard", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button));
-                Card.transform.SetParent(_body, false);
-                RectTransform Rectangle = Card.GetComponent<RectTransform>();
-                Rectangle.anchorMin = Rectangle.anchorMax = new Vector2(0.5f, 1);
-                Rectangle.pivot = new Vector2(0.5f, 1);
-                Rectangle.anchoredPosition = new Vector2((Position % 2 - 0.5f) * 304, -Top - Position / 2 * 242);
-                Rectangle.sizeDelta = new Vector2(290, 228);
-                int Slot = Selection.IndexOf(Weapon.InstanceId);
-                bool selected = Slot >= 0;
-                var button = Card.GetComponent<Button>();
-                button.targetGraphic = Card.GetComponent<Image>();
-                SiegeUiTheme.TintSelectable(button, selected ? SiegeUiTheme.Surface : SiegeUiTheme.Panel);
-                SiegeUiTheme.Rule(Rectangle, selected ? SiegeUiTheme.Brass : GetRarityColor(Definition.Rarity), thickness: selected ? 4 : 2);
-                if (selected)
-                {
-                    Text marker = TextObject(Card.transform, "Выбрано", new Vector2(91, -11), new Vector2(94, 28), 17);
-                    marker.color = SiegeUiTheme.Brass;
-                    marker.alignment = TextAnchor.MiddleCenter;
-                }
-                button.onClick.AddListener(() => _presenter.ToggleWeapon(Weapon.InstanceId));
-                var Picture = new GameObject("WeaponImage", typeof(RectTransform), typeof(UnityEngine.UI.RawImage));
-                Picture.transform.SetParent(Card.transform, false);
-                RectTransform PictureRectangle = Picture.GetComponent<RectTransform>();
-                PictureRectangle.anchorMin = PictureRectangle.anchorMax = new Vector2(0.5f, 1);
-                PictureRectangle.pivot = new Vector2(0.5f, 1);
-                PictureRectangle.anchoredPosition = new Vector2(0, -8);
-                PictureRectangle.sizeDelta = new Vector2(90, 90);
-                UnityEngine.UI.RawImage Image = Picture.GetComponent<UnityEngine.UI.RawImage>();
-                Image.raycastTarget = false;
-                AddWeaponFallback(Image, Definition, GetRarityColor(Definition.Rarity), PictureRectangle.sizeDelta, 0);
-                StartCoroutine(LoadWeaponImage(Definition.ImageUrl, Image));
-                string Caption = Definition.Name + "  ур. " + Weapon.Level + "\n" + RarityName(Definition.Rarity) + "\n" +
-                    "Урон " + Definition.CalculateDamage(Weapon.Level).ToString("0.#") +
-                    "   Интервал " + Definition.CalculateAttackInterval(Weapon.Level).ToString("0.##") + " с\n" +
-                    OffensiveAbilityName(Definition) + "\n" + DefensiveAbilityName(Definition);
-                if (Slot >= 0)
-                {
-                    Caption = (Slot + 1) + ". " + Caption;
-                }
-                Text Label = TextObject(Card.transform, Caption, new Vector2(0, -99), new Vector2(266, 125), 18);
-                Label.alignment = TextAnchor.UpperCenter;
-                _controls.Add(Card);
-            }
-            _y = Top + Mathf.CeilToInt((End - Page * 4) / 2f) * 242;
-            if (Inventory.Weapons.Length > 4)
-            {
-                AddButton("Следующие оружия", _presenter.NextWeaponPage);
-            }
-            AddButton("Сохранить снаряжение и начать", () => Run(_presenter.SaveLoadoutAndStart()), primary: true);
-            AddButton("В главное меню", ShowHubHome);
         }
 
         private static RectTransform AddWeaponFallback(RawImage target, WeaponConfiguration definition, Color accent,
@@ -435,11 +359,17 @@ namespace VaticanDefendor.Client.Accounts
 
         public void ShowConnectionLoading()
         {
+            ShowAccountLoading("Подключение…");
+        }
+
+        public void ShowAccountLoading(string caption)
+        {
             ActivateAccountCanvas(backgroundCamera: true);
             if (_connectionScreen == null)
             {
                 _connectionScreen = ConnectionLoadingScreen.Create((RectTransform)_canvas.transform);
             }
+            _connectionScreen.SetCaption(caption);
             _body.gameObject.SetActive(false);
             _accountBackdrop.gameObject.SetActive(false);
             _connectionScreen.gameObject.SetActive(true);
@@ -482,6 +412,7 @@ namespace VaticanDefendor.Client.Accounts
             EndConnectionLoading();
             ActivateAccountCanvas(backgroundCamera: true);
             bShopOverlay = false;
+            ShowAccountLoading("Загрузка профиля…");
             Run(_presenter.LoadLobby());
         }
 
@@ -517,8 +448,16 @@ namespace VaticanDefendor.Client.Accounts
             while (!task.IsCompleted) yield return null;
             if (_stop.IsCancellationRequested) yield break;
             _group.interactable = true;
-            if (task.IsFaulted) ShowError(task.Exception.GetBaseException().Message);
-            else if (task.IsCanceled) ShowError("Операция отменена.");
+            if (task.IsFaulted || task.IsCanceled)
+            {
+                bool loading = _connectionScreen != null && _connectionScreen.gameObject.activeSelf;
+                EndConnectionLoading();
+                if (loading && _hubAccount == null && _localStart == null)
+                {
+                    ShowLogin();
+                }
+                ShowError(task.IsCanceled ? "Операция отменена." : task.Exception.GetBaseException().Message);
+            }
             else if (_status.text == "Загрузка…")
             {
                 _status.text = "";

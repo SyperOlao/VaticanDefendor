@@ -49,7 +49,7 @@ namespace VaticanDefendor.Client.Accounts
             InputField login = CredentialInput(panel, "Логин", LoginIcon.Profile, 114, false);
             InputField password = CredentialInput(panel, "Пароль", LoginIcon.Lock, 201, true);
             Button submit = ShopAction(panel, "SubmitLogin", "Войти",
-                () => Run(_presenter.Authenticate("login", login.text, password.text, null)), primary: true, relief: true);
+                () => BeginAuthentication("login", login.text, password.text, "Вход…"), primary: true, relief: true);
             Place((RectTransform)submit.transform, TopLeft, TopRight, 32, -372, -32, -294);
             Text caption = submit.GetComponentInChildren<Text>();
             caption.fontSize = caption.resizeTextMaxSize = 32;
@@ -57,14 +57,16 @@ namespace VaticanDefendor.Client.Accounts
             Place(AddReliefIcon(submit.transform, LoginIcon.Play).rectTransform, Vector2.right, Vector2.one, -68, 14, -24, -14);
 
             Button register = ShopAction(panel, "Register", hasSession ? "Создать аккаунт\nили сохранить гостя" : "Создать аккаунт",
-                () => Run(_presenter.Authenticate("register", login.text, password.text, null)), relief: true);
-            Place((RectTransform)register.transform, TopLeft, LoginCenter, 32, -445, -6, -382);
-            Button recovery = ShopAction(panel, "RecoverAccess", "Восстановить доступ", ShowRecoveryForm, relief: true);
-            Place((RectTransform)recovery.transform, LoginCenter, TopRight, 6, -445, -32, -382);
+                () => BeginAuthentication("register", login.text, password.text, "Создание аккаунта…"), relief: true);
+            Place((RectTransform)register.transform, TopLeft, TopRight, 32, -445, -32, -382);
             if (hasSession)
             {
                 Button profile = ShopAction(panel, "ReturnToProfile", "Вернуться в профиль",
-                    () => Run(_presenter.LoadLobby(openProfile: true)), relief: true);
+                    () =>
+                    {
+                        ShowAccountLoading("Загрузка профиля…");
+                        Run(_presenter.LoadLobby(openProfile: true));
+                    }, relief: true);
                 Place((RectTransform)profile.transform, TopLeft, TopRight, 32, -517, -32, -455);
             }
 

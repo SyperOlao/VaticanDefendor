@@ -10,7 +10,7 @@ namespace VaticanDefendor.Client.Accounts
 {
     public sealed partial class OnlineAccountView
     {
-        private void ShowHubProfile()
+        internal void ShowHubProfile()
         {
             RectTransform page = BeginHub(HubPage.Profile);
             AddProfileHeading(page, "Профиль");
@@ -25,6 +25,7 @@ namespace VaticanDefendor.Client.Accounts
             RectTransform content = CreateAccountList(page, "Profile content", 115, 70);
             AddProfileIdentity(content);
             AddProfileStats(content);
+            AddProfileLoadout(content);
             var edit = ShopAction(content, "Изменить ник и аватар", "Изменить ник и аватар",
                 _presenter.EditProfile, primary: true, relief: true);
             edit.gameObject.AddComponent<LayoutElement>().preferredHeight = 77;
@@ -32,7 +33,11 @@ namespace VaticanDefendor.Client.Accounts
             RectTransform actions = ShopPanel(content, "Profile actions", Color.clear);
             actions.gameObject.AddComponent<LayoutElement>().preferredHeight = 70;
             Button refresh = ShopAction(actions, "Обновить профиль", "Обновить профиль",
-                () => Run(_presenter.LoadLobby(openProfile: true)), relief: true);
+                () =>
+                {
+                    ShowAccountLoading("Загрузка профиля…");
+                    Run(_presenter.LoadLobby(openProfile: true));
+                }, relief: true);
             Place((RectTransform)refresh.transform, Vector2.zero, new Vector2(0.5f, 1), 0, 0, -4, 0);
             Button logout = ShopAction(actions, "Выйти из аккаунта", "Выйти из аккаунта", _logout, relief: true);
             Place((RectTransform)logout.transform, new Vector2(0.5f, 0), Vector2.one, 4, 0, 0, 0);
@@ -73,6 +78,77 @@ namespace VaticanDefendor.Client.Accounts
             }
             nickname.resizeTextMinSize = 24;
             Place(nickname.rectTransform, Vector2.zero, Vector2.one, 195, 19, -26, -15);
+        }
+
+        private void AddProfileLoadout(RectTransform content)
+        {
+            WeaponInventory inventory = _presenter.Weapons;
+            Text heading = ShopHeading(content, "Loadout title", "Снаряжение", 36, relief: true);
+            heading.gameObject.AddComponent<LayoutElement>().preferredHeight = 48;
+            Text note = ShopLabel(content, "Loadout note", "Выберите от одного до трёх оружий для следующего забега.",
+                20, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
+            note.gameObject.AddComponent<LayoutElement>().preferredHeight = 36;
+            if (inventory?.Weapons == null || inventory.Configurations == null)
+            {
+                Text missing = ShopLabel(content, "Loadout missing", "Инвентарь недоступен. Обновите профиль.",
+                    22, SiegeUiTheme.Ink, FontStyle.Normal, TextAnchor.MiddleLeft);
+                missing.gameObject.AddComponent<LayoutElement>().preferredHeight = 40;
+                return;
+            }
+            foreach (OwnedWeapon weapon in inventory.Weapons)
+            {
+                AddProfileWeapon(content, inventory, weapon);
+            }
+        }
+
+        private void AddProfileWeapon(RectTransform content, WeaponInventory inventory, OwnedWeapon weapon)
+        {
+            WeaponConfiguration definition = Array.Find(inventory.Configurations, entry => entry.Id == weapon.ConfigurationId);
+            if (definition == null)
+            {
+                return;
+            }
+            int slot = -1;
+            for (int index = 0; index < _presenter.Selection.Count; index++)
+            {
+                if (_presenter.Selection[index] == weapon.InstanceId)
+                {
+                    slot = index;
+                    break;
+                }
+            }
+            bool selected = slot >= 0;
+            Color rarity = GetRarityColor(definition.Rarity);
+            RectTransform row = ReliefPanel(content, "Weapon " + weapon.InstanceId, selected);
+            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 118;
+            AccountReliefGraphic surface = row.GetComponent<AccountReliefGraphic>();
+            surface.raycastTarget = true;
+            var button = row.gameObject.AddComponent<Button>();
+            button.targetGraphic = surface;
+            string instanceId = weapon.InstanceId;
+            button.onClick.AddListener(() => Run(_presenter.ToggleWeapon(instanceId)));
+
+            RectTransform art = ShopPanel(row, "Weapon art", Color.Lerp(SiegeUiTheme.Inset, rarity, 0.18f));
+            Place(art, Vector2.zero, Vector2.up, 12, 14, 102, -14);
+            var imageObject = new GameObject("Weapon image", typeof(RectTransform), typeof(RawImage));
+            imageObject.transform.SetParent(art, false);
+            var image = imageObject.GetComponent<RawImage>();
+            Place(image.rectTransform, Vector2.zero, Vector2.one, 8, 8, -8, -8);
+            RectTransform fallback = AddWeaponFallback(image, definition, rarity, new Vector2(74, 74), -18);
+            Place(fallback, Vector2.zero, Vector2.one, 0, 0, 0, 0);
+            StartCoroutine(LoadWeaponImage(definition.ImageUrl, image));
+
+            Text title = ShopLabel(row, "Weapon name", definition.Name + "  ур. " + weapon.Level,
+                24, SiegeUiTheme.Ink, FontStyle.Bold, TextAnchor.MiddleLeft);
+            Place(title.rectTransform, TopLeft, TopRight, 116, -46, -120, -12);
+            Text detail = ShopLabel(row, "Weapon detail",
+                RarityName(definition.Rarity) + "   Урон " + definition.CalculateDamage(weapon.Level).ToString("0.#") +
+                "   " + definition.CalculateAttackInterval(weapon.Level).ToString("0.##") + " с",
+                18, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
+            Place(detail.rectTransform, Vector2.zero, BottomRight, 116, 16, -120, 58);
+            Text mark = ShopLabel(row, "Weapon slot", selected ? (slot + 1).ToString() : "Выбрать",
+                20, selected ? SiegeUiTheme.Brass : SiegeUiTheme.Muted, FontStyle.Bold, TextAnchor.MiddleCenter);
+            Place(mark.rectTransform, BottomRight, TopRight, -112, 16, -12, -16);
         }
 
         private void AddProfileStats(RectTransform content)

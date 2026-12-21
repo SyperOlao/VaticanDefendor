@@ -26,7 +26,6 @@ namespace VaticanDefendor.Client.Accounts
         private PurchaseRequest _pending;
         private WeaponInventory _weapons;
         private readonly System.Collections.Generic.List<string> _selection = new();
-        private int _weaponPage;
         public string MediaBaseUrl => _account?.BaseUrl;
         private long WalletRevision = -1;
         private long WalletBalance;
@@ -68,19 +67,16 @@ namespace VaticanDefendor.Client.Accounts
             _view = view; _account = account; _startRun = startRun; _cancel = cancel;
         }
 
-        public async Task Authenticate(string action, string login, string password, string recovery)
+        public async Task Authenticate(string action, string login, string password)
         {
             if (password.Length < 8 || password.Length > 128 ||
                 !System.Text.RegularExpressions.Regex.IsMatch(login, "^[A-Za-z0-9_.-]{3,64}$"))
                 throw new InvalidOperationException("Логин: 3–64 символа (латиница, цифры, _.-). Пароль: 8–128 символов.");
-            string body = action == "recover"
-                ? JsonUtility.ToJson(new AccountRecovery { login = login, password = password, recoveryCode = recovery })
-                : JsonUtility.ToJson(new AccountCredentials { login = login, password = password });
-            AccountSession session = await _account.AuthenticateAsync(action, body, _cancel);
+            string body = JsonUtility.ToJson(new AccountCredentials { login = login, password = password });
+            await _account.AuthenticateAsync(action, body, _cancel);
             _cancel.ThrowIfCancellationRequested();
             _pending = null;
-            if (!string.IsNullOrEmpty(session.recoveryCode)) _view.ShowRecoveryCode(session.recoveryCode);
-            else await LoadLobby();
+            await LoadLobby();
         }
 
         public async Task LoadLobby(bool openProfile = false)
@@ -495,16 +491,36 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        public void StartRun()
+        internal WeaponInventory Weapons => _weapons;
+        internal System.Collections.Generic.IReadOnlyList<string> Selection => _selection;
+
+        public async Task StartRun()
         {
-            _weaponPage = 0;
-            _view.ShowWeaponLoadout(_weapons, _selection, _weaponPage);
+            if (_weapons == null)
+            {
+                throw new InvalidOperationException("Инвентарь недоступен. Обновите профиль.");
+            }
+            if (_selection.Count < 1 || _selection.Count > 3)
+            {
+                throw new InvalidOperationException("Выберите от одного до трёх оружий в профиле.");
+            }
+            await SaveLoadout();
+            _startRun();
         }
 
-        public void ToggleWeapon(string InstanceId)
+        public async Task ToggleWeapon(string InstanceId)
         {
+            if (_weapons == null)
+            {
+                throw new InvalidOperationException("Инвентарь недоступен. Обновите профиль.");
+            }
+            string[] previous = _selection.ToArray();
             if (_selection.Contains(InstanceId))
             {
+                if (_selection.Count == 1)
+                {
+                    throw new InvalidOperationException("Нужно оставить хотя бы одно оружие.");
+                }
                 _selection.Remove(InstanceId);
             }
             else if (_selection.Count < 3)
@@ -513,28 +529,32 @@ namespace VaticanDefendor.Client.Accounts
             }
             else
             {
-                _view.ShowError("Можно выбрать до трёх оружий.");
-                return;
+                throw new InvalidOperationException("Можно выбрать до трёх оружий.");
             }
-            _view.ShowWeaponLoadout(_weapons, _selection, _weaponPage);
-        }
-
-        public void NextWeaponPage()
-        {
-            _weaponPage = (_weaponPage + 1) % Math.Max(1, (_weapons.Weapons.Length + 3) / 4);
-            _view.ShowWeaponLoadout(_weapons, _selection, _weaponPage);
-        }
-
-        public async Task SaveLoadoutAndStart()
-        {
-            if (_selection.Count < 1 || _selection.Count > 3)
+            try
             {
-                throw new InvalidOperationException("Выберите от одного до трёх оружий.");
+                await SaveLoadout();
             }
+            catch
+            {
+                _selection.Clear();
+                _selection.AddRange(previous);
+                throw;
+            }
+            _view.ShowHubProfile();
+        }
+
+        private async Task SaveLoadout()
+        {
             _weapons = JsonUtility.FromJson<WeaponInventory>(await _account.RequestAsync(HttpMethod.Put,
                 "/v1/weapons/loadout", JsonUtility.ToJson(new LoadoutSelection { InstanceIds = _selection.ToArray() }), _cancel));
             _cancel.ThrowIfCancellationRequested();
-            _startRun();
+            if (_weapons == null || _weapons.Loadout == null)
+            {
+                throw new InvalidDataException("Сервер не подтвердил выбранное снаряжение.");
+            }
+            _selection.Clear();
+            _selection.AddRange(_weapons.Loadout);
         }
 
         [Serializable]

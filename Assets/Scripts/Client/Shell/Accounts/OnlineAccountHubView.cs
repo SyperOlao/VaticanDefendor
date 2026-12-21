@@ -488,7 +488,7 @@ namespace VaticanDefendor.Client.Accounts
         {
             if (_localStart == null)
             {
-                _presenter.StartRun();
+                Run(_presenter.StartRun());
                 return;
             }
             ShowConnectionLoading();
