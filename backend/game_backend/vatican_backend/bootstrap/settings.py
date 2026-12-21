@@ -3,6 +3,7 @@ import os
 from ..persistence.postgres.database import environment_url
 import ipaddress
 import re
+from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -83,6 +84,7 @@ class Settings:
                 secret=str(slot["secret"]),
                 transport=str(slot.get("transport", "udp-loopback")),
                 certificate_name=str(slot.get("certificateName", "")),
+                web_socket_url=str(slot.get("webSocketUrl", "")),
             )
             address = ipaddress.ip_address(item.host)
             if (address.version != 4 or address.is_unspecified or address.is_multicast or
@@ -96,6 +98,16 @@ class Settings:
                 raise ValueError("DTLS requires a certificateName")
             if item.server_id in servers:
                 raise ValueError("Duplicate serverId")
+            if item.web_socket_url:
+                WebAddress = urlsplit(item.web_socket_url)
+                Loopback = WebAddress.hostname in ("localhost", "127.0.0.1", "::1")
+                if (WebAddress.scheme != "wss" and not (WebAddress.scheme == "ws" and Loopback)
+                        or not WebAddress.hostname or WebAddress.username or WebAddress.password
+                        or WebAddress.query or WebAddress.fragment or len(WebAddress.path.encode("ascii")) > 120
+                        or len(item.web_socket_url) > 500):
+                    raise ValueError("Invalid browser game endpoint")
+                if WebAddress.port is not None and not 1 <= WebAddress.port <= 65535:
+                    raise ValueError("Invalid browser game port")
             servers[item.server_id] = item
         ttl = int(os.getenv("VD_GRANT_TTL_SECONDS", "120"))
         if not 10 <= ttl <= 600:

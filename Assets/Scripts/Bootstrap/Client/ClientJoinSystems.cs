@@ -39,6 +39,7 @@ namespace VaticanDefendor.Client
     {
         public FixedString64Bytes Host;
         public ushort Port;
+        public FixedString512Bytes WebSocketUrl;
     }
 
     public sealed class ClientAccountConnection : IComponentData

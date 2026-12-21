@@ -126,6 +126,10 @@ namespace VaticanDefendor.Bootstrap
         private static void CreateLocalPair(ContentRelease Release, bool Tutorial)
         {
             DisposeOwnedWorld();
+#if UNITY_WEBGL
+            NetworkStreamReceiveSystem.DriverConstructor = new BrowserLocalGameDriver();
+            _simulatorInstalled = true;
+#endif
             string RunIdentifier = Guid.NewGuid().ToString("D");
             string Ticket = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
             int campaignStage = 0;
@@ -161,10 +165,12 @@ namespace VaticanDefendor.Bootstrap
                 using EntityQuery DebugSettings = _localServerWorld.EntityManager.CreateEntityQuery(
                     ComponentType.ReadOnly<NetDebug>());
                 TransportType Transport = TransportType.IPC;
+#if !UNITY_WEBGL
                 if (DefaultDriverBuilder.ClientUseSocketDriver(DebugSettings.GetSingleton<NetDebug>()))
                 {
                     Transport = TransportType.Socket;
                 }
+#endif
                 NetworkStreamDriver ServerDriver = Driver.GetSingleton<NetworkStreamDriver>();
                 ushort Port = 0;
                 for (int DriverIndex = ServerDriver.DriverStore.FirstDriver;
@@ -211,11 +217,18 @@ namespace VaticanDefendor.Bootstrap
             try
             {
                 DisposeStartupWorld();
-                if (launch.SecureTransport)
+                if (launch.UsesWebSocket)
+                {
+                    NetworkStreamReceiveSystem.DriverConstructor = new WebSocketGameDriver(launch.WebSocketUrl);
+                    _simulatorInstalled = true;
+                }
+#if !UNITY_WEBGL || UNITY_EDITOR
+                else if (launch.SecureTransport)
                 {
                     NetworkStreamReceiveSystem.DriverConstructor = new SecureGameDriver(launch.Role == "server", launch.CertificateName);
                     _simulatorInstalled = true;
                 }
+#endif
                 Application.runInBackground = true;
                 if (launch.Role == "server")
                 {
@@ -236,6 +249,7 @@ namespace VaticanDefendor.Bootstrap
                     // consume a core and allocate continuously even while idle.
                     QualitySettings.vSyncCount = 0;
                     Application.targetFrameRate = 60;
+#if !UNITY_WEBGL || UNITY_EDITOR
                     string[] args = Environment.GetCommandLineArgs();
                     for (int index = 0; index < args.Length; index++)
                     {
@@ -249,6 +263,7 @@ namespace VaticanDefendor.Bootstrap
                         _simulatorInstalled = true;
                         break;
                     }
+#endif
                     _ownedWorld = ClientCompositionRoot.Create(launch, release);
                     if (account != null)
                     {

@@ -18,7 +18,14 @@ namespace VaticanDefendor.Client
     {
         public static World Create(NetworkLaunchArguments launch, ContentRelease release)
         {
-            if (!NetworkEndpoint.TryParse(launch.Host, launch.Port, out NetworkEndpoint endpoint))
+            ushort ConnectionPort = launch.Port;
+            string WebSocketAddress = string.Empty;
+            if (launch.UsesWebSocket)
+            {
+                ConnectionPort = checked((ushort)new Uri(launch.WebSocketUrl).Port);
+                WebSocketAddress = launch.WebSocketUrl;
+            }
+            if (!NetworkEndpoint.TryParse(launch.Host, ConnectionPort, out NetworkEndpoint endpoint))
             {
                 throw new ArgumentException($"Invalid server address: {launch.Host}:{launch.Port}.");
             }
@@ -39,6 +46,15 @@ namespace VaticanDefendor.Client
             systems.AddRange(cachedSystems.AsArray());
             for (int index = systems.Length - 1; index >= 0; index--)
             {
+                string SystemName = TypeManager.GetSystemType(systems[index]).FullName;
+#if UNITY_WEBGL
+                if (SystemName.StartsWith("Unity.Rendering.", StringComparison.Ordinal) ||
+                    SystemName.StartsWith("Unity.Deformations.", StringComparison.Ordinal))
+                {
+                    systems.RemoveAt(index);
+                    continue;
+                }
+#endif
                 if (TypeManager.GetSystemType(systems[index]).FullName ==
                     "Unity.NetCode.GhostOwnerUpdateSystem")
                 {
@@ -124,7 +140,8 @@ namespace VaticanDefendor.Client
                 entities.SetComponentData(clientState, new ClientConnectionTarget
                 {
                     Host = new FixedString64Bytes(launch.Host),
-                    Port = launch.Port
+                    Port = launch.Port,
+                    WebSocketUrl = new FixedString512Bytes(WebSocketAddress)
                 });
                 entities.SetComponentData(clientState, new ClientInputSettings
                 {

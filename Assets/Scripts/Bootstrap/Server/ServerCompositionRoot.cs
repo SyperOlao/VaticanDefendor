@@ -74,9 +74,38 @@ namespace VaticanDefendor.Server
                     {
                         throw new InvalidOperationException("Invalid server bind endpoint.");
                     }
-                    if (!driver.ValueRW.Listen(endpoint))
+                    bool bListening;
+                    if (Environment.GetEnvironmentVariable("VD_WEBSOCKET_ENABLED") == "1")
                     {
-                        throw new InvalidOperationException($"Could not listen on UDP port {launch.Port}.");
+                        string WebBindAddress = Environment.GetEnvironmentVariable("VD_WEBSOCKET_BIND_ADDRESS") ?? "127.0.0.1";
+                        if (!NetworkEndpoint.TryParse(WebBindAddress, launch.Port, out NetworkEndpoint WebEndpoint) ||
+                            WebEndpoint == NetworkEndpoint.AnyIpv4.WithPort(launch.Port))
+                        {
+                            throw new InvalidOperationException("The internal WebSocket listener requires a specific bind address.");
+                        }
+                        bListening = true;
+                        ref NetworkDriverStore Drivers = ref driver.ValueRW.DriverStore;
+                        for (int DriverIndex = Drivers.FirstDriver; DriverIndex < Drivers.LastDriver; DriverIndex++)
+                        {
+                            NetworkEndpoint DriverEndpoint = endpoint;
+                            if (DriverIndex == Drivers.LastDriver - 1)
+                            {
+                                DriverEndpoint = WebEndpoint;
+                            }
+                            ref NetworkDriver Driver = ref Drivers.GetDriverRW(DriverIndex);
+                            if (Driver.Bind(DriverEndpoint) != 0 || Driver.Listen() != 0)
+                            {
+                                bListening = false;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        bListening = driver.ValueRW.Listen(endpoint);
+                    }
+                    if (!bListening)
+                    {
+                        throw new InvalidOperationException($"Could not start the game listeners on port {launch.Port}.");
                     }
                 }
 

@@ -16,6 +16,18 @@ namespace VaticanDefendor.Network
         public string BindAddress { get; private set; }
         public bool SecureTransport { get; private set; }
         public string CertificateName { get; private set; }
+        public string WebSocketUrl { get; private set; }
+        public bool UsesWebSocket
+        {
+            get
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                return !string.IsNullOrEmpty(WebSocketUrl);
+#else
+                return false;
+#endif
+            }
+        }
         public string RunId { get; private set; }
         public int CampaignStage { get; private set; }
         public int CampaignSeed { get; private set; }
@@ -336,7 +348,7 @@ namespace VaticanDefendor.Network
 
         public void ApplyBackendAssignment(string runId, string serverId, string host, ushort port, string credential,
             string profileDisplayName, int profileVersion, string transport = "udp-loopback",
-            string certificateName = "", int campaignStage = 0, int campaignSeed = 0)
+            string certificateName = "", int campaignStage = 0, int campaignSeed = 0, string WebSocketUrl = null)
         {
             if (DevelopmentIdentity || Role != "client" || !Guid.TryParse(runId, out Guid parsed) ||
                 !Guid.TryParse(serverId, out Guid parsedServer) || parsedServer == Guid.Empty ||
@@ -351,6 +363,24 @@ namespace VaticanDefendor.Network
             {
                 throw new ArgumentException("Invalid backend client assignment.");
             }
+            if (!string.IsNullOrEmpty(WebSocketUrl))
+            {
+                if (!Uri.TryCreate(WebSocketUrl, UriKind.Absolute, out Uri WebAddress) ||
+                    (WebAddress.Scheme != "wss" && !(WebAddress.Scheme == "ws" && WebAddress.IsLoopback)) ||
+                    !string.IsNullOrEmpty(WebAddress.UserInfo) || !string.IsNullOrEmpty(WebAddress.Query) ||
+                    !string.IsNullOrEmpty(WebAddress.Fragment) || WebAddress.AbsolutePath.Length > 120 ||
+                    WebSocketUrl.Length > 500)
+                {
+                    throw new ArgumentException("Invalid browser game endpoint.");
+                }
+            }
+#if UNITY_WEBGL
+            if (string.IsNullOrEmpty(WebSocketUrl))
+            {
+                throw new ArgumentException("The assigned server does not provide a browser game endpoint.");
+            }
+#endif
+            this.WebSocketUrl = WebSocketUrl;
             SecureTransport = transport == "dtls";
             CertificateName = certificateName;
             RunId = parsed.ToString("D");
@@ -371,6 +401,7 @@ namespace VaticanDefendor.Network
             CampaignStage = 0;
             CampaignSeed = 0;
             ConnectionCredential = null;
+            WebSocketUrl = null;
         }
 
         public void RetainGuestToken(string token)

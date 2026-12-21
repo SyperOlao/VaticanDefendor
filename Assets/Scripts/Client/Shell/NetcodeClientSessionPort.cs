@@ -461,6 +461,10 @@ namespace VaticanDefendor.Client.Shell
                     assignment.protocolVersion != JoinProtocol.Version ||
                     assignment.host != target.Host.ToString() || assignment.port != target.Port)
                     throw new InvalidOperationException("Backend returned a different run or server assignment.");
+                if (!target.WebSocketUrl.IsEmpty && assignment.webSocketUrl != target.WebSocketUrl.ToString())
+                {
+                    throw new InvalidOperationException("Backend returned a different browser endpoint.");
+                }
                 config.ConnectionCredential = new FixedString128Bytes(assignment.grant);
                 _stateQuery.SetSingleton(config);
                 if (!StartTransportConnect(out string error))
@@ -522,7 +526,12 @@ namespace VaticanDefendor.Client.Shell
             _restorationCompleted = false;
             _offers = Array.Empty<ClientConstructionOfferModel>();
             ClientConnectionTarget target = _stateQuery.GetSingleton<ClientConnectionTarget>();
-            if (!NetworkEndpoint.TryParse(target.Host.ToString(), target.Port, out NetworkEndpoint endpoint))
+            ushort ConnectionPort = target.Port;
+            if (!target.WebSocketUrl.IsEmpty)
+            {
+                ConnectionPort = checked((ushort)new Uri(target.WebSocketUrl.ToString()).Port);
+            }
+            if (!NetworkEndpoint.TryParse(target.Host.ToString(), ConnectionPort, out NetworkEndpoint endpoint))
             {
                 error = $"Invalid server address {target.Host}:{target.Port}.";
                 return false;
@@ -543,7 +552,7 @@ namespace VaticanDefendor.Client.Shell
             }
 
             SetConnectionStatus(ClientConnectionPhase.Connecting, "Connecting");
-            Debug.Log($"[Client] Connecting to {target.Host}:{target.Port}.");
+            Debug.Log($"[Client] Connecting to {target.Host}:{ConnectionPort}.");
             return true;
         }
 

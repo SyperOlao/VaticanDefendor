@@ -7,6 +7,7 @@ namespace VaticanDefendor
     {
         public const float EnemyCorpseLifetime = 10f;
         public const float EnemyCorpseDissolveDuration = 1f;
+        public const float ShieldBearerTowerDamageMultiplier = 0.5f;
 
         public float HeroDamageMultiplier = 1f;
         public float CannonSpeed = 14;

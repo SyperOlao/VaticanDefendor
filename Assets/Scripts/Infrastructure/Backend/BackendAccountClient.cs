@@ -2,8 +2,6 @@ using System;
 using System.Net;
 using System.Globalization;
 using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -129,11 +127,12 @@ namespace VaticanDefendor.Backend
     
     public sealed class BackendAccountClient : IDisposable
     {
-        private readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        private readonly CancellationTokenSource Requests = new CancellationTokenSource();
         private readonly SemaphoreSlim _refreshGate = new SemaphoreSlim(1, 1);
         private readonly string _baseUrl;
         private string _refreshToken;
         private DateTime _expiresAt = DateTime.MaxValue;
+        private bool Disposed;
         public string AccessToken { get; private set; }
         public string BaseUrl => _baseUrl;
 
@@ -247,12 +246,11 @@ namespace VaticanDefendor.Backend
         private async Task<string> SendAsync(HttpMethod method, string path, string body,
             string token, CancellationToken cancel)
         {
-            using var request = new HttpRequestMessage(method, _baseUrl + path);
-            if (!string.IsNullOrEmpty(token)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            if (body != null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-            using HttpResponseMessage response = await _http.SendAsync(request, cancel);
-            string json = await response.Content.ReadAsStringAsync();
-            if (!response.IsSuccessStatusCode)
+            using var RequestCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancel, Requests.Token);
+            BackendHttpResponse response = await BackendHttp.RequestAsync(method, _baseUrl + path, body,
+                token, RequestCancellation.Token);
+            string json = response.Body;
+            if (!response.Succeeded)
             {
                 string detail = "Backend request failed (HTTP " + (int)response.StatusCode + ").";
                 string errorCode = null;
@@ -278,8 +276,16 @@ namespace VaticanDefendor.Backend
                     {
                     }
                 }
-                var retryAfter = response.Headers.RetryAfter;
-                TimeSpan? retryDelay = retryAfter?.Delta ?? (retryAfter?.Date - DateTimeOffset.UtcNow);
+                TimeSpan? retryDelay = null;
+                if (double.TryParse(response.RetryAfter, NumberStyles.Float, CultureInfo.InvariantCulture, out double Seconds))
+                {
+                    retryDelay = TimeSpan.FromSeconds(Seconds);
+                }
+                else if (DateTimeOffset.TryParse(response.RetryAfter, CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal, out DateTimeOffset RetryAt))
+                {
+                    retryDelay = RetryAt - DateTimeOffset.UtcNow;
+                }
                 throw new BackendApiException((int)response.StatusCode, detail, Result, errorCode, retryDelay);
             }
             return json;
@@ -287,7 +293,13 @@ namespace VaticanDefendor.Backend
 
         public void Dispose()
         {
-            _http.Dispose();
+            if (Disposed)
+            {
+                return;
+            }
+            Disposed = true;
+            Requests.Cancel();
+            Requests.Dispose();
             AccessToken = null;
             _refreshToken = null;
         }

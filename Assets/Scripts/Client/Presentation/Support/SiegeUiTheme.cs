@@ -89,6 +89,18 @@ namespace VaticanDefendor.Client.Presentation
 
         public static Font DisplayFont => Resources.Load<Font>("SiegeUI/CormorantGaramond-Bold");
 
+        public static Font BodyFont
+        {
+            get
+            {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                return Resources.Load<Font>("SiegeUI/Arial");
+#else
+                return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+#endif
+            }
+        }
+
 #if !UNITY_SERVER || UNITY_EDITOR
         public static Text Wordmark(Transform parent) =>
             ReliefHeading(parent, "Vatican Defendor", 84, TextAnchor.MiddleCenter);

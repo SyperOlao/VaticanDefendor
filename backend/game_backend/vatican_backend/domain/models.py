@@ -10,6 +10,7 @@ class ServerSlot:
     secret: str = field(repr=False)
     transport: str = "udp-loopback"
     certificate_name: str = ""
+    web_socket_url: str = ""
 
 
 @dataclass(frozen=True)

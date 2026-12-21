@@ -44,15 +44,22 @@ namespace VaticanDefendor.Combat
                 EnemyCombatTuning Enemy = Entities.GetComponentData<EnemyCombatTuning>(Victim);
                 if (Enemy.Kind == EnemyCombatConfiguration.ShieldBearer)
                 {
-                    float2 Facing = math.normalizesafe(Entities.GetComponentData<EnemyCombatAttackState>(Victim).Direction, new float2(0, 1));
-                    if (math.dot(Facing, math.normalizesafe(-Direction)) >= Enemy.ShieldCosine)
+                    if (Source == MatchDamageSource.Tower)
                     {
-                        if (Entities.World.IsServer())
+                        Amount *= CombatFeelConfiguration.ShieldBearerTowerDamageMultiplier;
+                    }
+                    else
+                    {
+                        float2 Facing = math.normalizesafe(Entities.GetComponentData<EnemyCombatAttackState>(Victim).Direction, new float2(0, 1));
+                        if (math.dot(Facing, math.normalizesafe(-Direction)) >= Enemy.ShieldCosine)
                         {
-                            Health.BlockSequence++;
-                            Entities.SetComponentData(Victim, Health);
+                            if (Entities.World.IsServer())
+                            {
+                                Health.BlockSequence++;
+                                Entities.SetComponentData(Victim, Health);
+                            }
+                            return true;
                         }
-                        return true;
                     }
                 }
             }

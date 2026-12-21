@@ -503,10 +503,14 @@ namespace VaticanDefendor.Client.Accounts
             where T : PrestigeOperation
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_cancel);
-            deadline.CancelAfter(TimeSpan.FromSeconds(12));
+            DateTime OperationDeadline = DateTime.UtcNow.AddSeconds(12);
             while (result.status == "PENDING")
             {
-                await Task.Delay(1000, deadline.Token);
+                if (DateTime.UtcNow >= OperationDeadline)
+                {
+                    deadline.Cancel();
+                }
+                await BackendHttp.DelayAsync(1000, deadline.Token);
                 var updated = JsonUtility.FromJson<T>(await _account.RequestAsync(HttpMethod.Get, path, null, deadline.Token));
                 if (!matches(result, updated) || updated.requestKey != result.requestKey)
                 {

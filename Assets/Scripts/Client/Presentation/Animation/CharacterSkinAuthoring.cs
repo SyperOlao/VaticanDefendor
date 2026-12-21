@@ -51,6 +51,11 @@ public sealed class CharacterSkinAuthoring : MonoBehaviour
             {
                 Root = GetEntity(Rig.gameObject, TransformUsageFlags.Dynamic), Binding = Skin
             });
+#if UNITY_WEBGL && UNITY_EDITOR
+            BlobAssetReference<BrowserSkinGeometry> BrowserGeometry = BrowserSkinBaking.Create(Renderer.sharedMesh);
+            AddBlobAsset(ref BrowserGeometry, out _);
+            AddComponent(GetEntity(TransformUsageFlags.Dynamic), new BrowserSkinSource { Geometry = BrowserGeometry });
+#endif
         }
 
         private static string RelativePath(Transform Bone, Transform Root)

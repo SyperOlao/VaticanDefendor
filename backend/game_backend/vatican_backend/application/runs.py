@@ -318,6 +318,7 @@ class RunUseCases:
         token, expires_at = issue_grant(run.account_id, run.id, slot, run.generation, self.settings.grant_ttl_seconds)
         return {"runId": str(run.id), "serverId": str(run.server_id), "host": slot.host, "port": slot.port,
                 "transport": slot.transport, "certificateName": slot.certificate_name,
+                "webSocketUrl": slot.web_socket_url,
                 "contentReleaseId": run.content_release_id, "protocolVersion": server.protocol_version,
                 "profileVersion": run.profile_version, "profileDisplayName": run.profile_display_name,
                 "grant": token, "grantExpiresAt": expires_at, **campaign_fields(run)}

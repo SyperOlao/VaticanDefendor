@@ -20,6 +20,7 @@ namespace VaticanDefendor.Backend
         public string host;
         public string transport;
         public string certificateName;
+        public string webSocketUrl;
         public int port;
         public string contentReleaseId;
         public int protocolVersion;
@@ -152,23 +153,23 @@ namespace VaticanDefendor.Backend
         public static async Task<BackendAssignment> AssignAsync(string baseUrl, string guestToken,
             CancellationToken cancel, string requestKey = null)
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             if (string.IsNullOrEmpty(guestToken))
             {
-                using var guestRequest = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/v1/guests");
-                using HttpResponseMessage guestResponse = await client.SendAsync(guestRequest, cancel);
-                guestResponse.EnsureSuccessStatusCode();
-                guestToken = JsonUtility.FromJson<GuestResponse>(await guestResponse.Content.ReadAsStringAsync())?.token;
+                BackendHttpResponse GuestResponse = await BackendHttp.RequestAsync(HttpMethod.Post,
+                    baseUrl + "/v1/guests", null, null, cancel);
+                if (!GuestResponse.Succeeded)
+                {
+                    throw new BackendApiException((int)GuestResponse.StatusCode, "Guest authentication failed.");
+                }
+                guestToken = JsonUtility.FromJson<GuestResponse>(GuestResponse.Body)?.token;
                 if (string.IsNullOrEmpty(guestToken))
                     throw new InvalidOperationException("Backend did not issue a guest credential.");
             }
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", guestToken);
             string body = JsonUtility.ToJson(new StartRunRequest
             {
                 requestKey = requestKey ?? Guid.NewGuid().ToString("D")
             });
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            deadline.CancelAfter(TimeSpan.FromSeconds(45));
+            DateTime Deadline = DateTime.UtcNow.AddSeconds(45);
             string lastFailure = null;
             try
             {
@@ -179,7 +180,7 @@ namespace VaticanDefendor.Backend
                     if (assignment.status != "pending")
                         throw new InvalidOperationException("Сервер завершил назначение забега без допуска.");
 
-                    await Task.Delay(500, deadline.Token);
+                    await BackendHttp.DelayAsync(500, cancel);
                     assignment = await RequestAssignment(HttpMethod.Get, "/v1/runs/" + runId);
                     if (assignment.runId != runId)
                         throw new InvalidOperationException("Backend returned an assignment for a different run.");
@@ -187,7 +188,7 @@ namespace VaticanDefendor.Backend
                 assignment.guestToken = guestToken;
                 return assignment;
             }
-            catch (OperationCanceledException) when (!cancel.IsCancellationRequested && deadline.IsCancellationRequested)
+            catch (TimeoutException)
             {
                 string message = "Сервер не подтвердил назначение забега вовремя.";
                 throw new TimeoutException(lastFailure == null ? message : message + " " + lastFailure);
@@ -198,21 +199,21 @@ namespace VaticanDefendor.Backend
                 int delay = 500;
                 while (true)
                 {
-                    using var attempt = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
-                    attempt.CancelAfter(TimeSpan.FromSeconds(10));
+                    cancel.ThrowIfCancellationRequested();
+                    double RemainingSeconds = (Deadline - DateTime.UtcNow).TotalSeconds;
+                    if (RemainingSeconds <= 0)
+                    {
+                        throw new TimeoutException("Run assignment timed out.");
+                    }
                     try
                     {
-                        using var request = new HttpRequestMessage(method, baseUrl + path);
-                        if (payload != null)
-                        {
-                            request.Headers.Add("Prefer", "respond-async");
-                            request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
-                        }
-                        using HttpResponseMessage response = await client.SendAsync(request, attempt.Token);
-                        if (response.IsSuccessStatusCode)
+                        BackendHttpResponse response = await BackendHttp.RequestAsync(method, baseUrl + path,
+                            payload, guestToken, cancel, Math.Max(1, (int)Math.Ceiling(Math.Min(10, RemainingSeconds))),
+                            bAsyncAssignment: payload != null);
+                        if (response.Succeeded)
                         {
                             BackendAssignment assignment = JsonUtility.FromJson<BackendAssignment>(
-                                await response.Content.ReadAsStringAsync());
+                                response.Body);
                             if (assignment == null || !Guid.TryParse(assignment.runId, out _))
                                 throw new InvalidOperationException("Backend returned an invalid assignment.");
                             lastFailure = null;
@@ -225,7 +226,7 @@ namespace VaticanDefendor.Backend
                             try
                             {
                                 string detail = JsonUtility.FromJson<ErrorResponse>(
-                                    await response.Content.ReadAsStringAsync())?.detail;
+                                    response.Body)?.detail;
                                 if (!string.IsNullOrWhiteSpace(detail)) message += " " + detail;
                             }
                             catch (ArgumentException) { }
@@ -237,18 +238,12 @@ namespace VaticanDefendor.Backend
                             throw new BackendApiException((int)response.StatusCode, message);
                         lastFailure = message;
                     }
-                    catch (HttpRequestException) when (!deadline.IsCancellationRequested)
+                    catch (HttpRequestException) when (!cancel.IsCancellationRequested)
                     {
                         lastFailure = "Соединение с бэкендом прервалось.";
                     }
-                    catch (OperationCanceledException) when (!deadline.IsCancellationRequested && attempt.IsCancellationRequested)
-                    {
-                        lastFailure = "Бэкенд не ответил на запрос.";
-                    }
-
-                    // Reuse the original request key until the backend returns a RunId.
-                    Debug.LogWarning($"[Backend] Retrying run assignment ({method}). {lastFailure}");
-                    await Task.Delay(delay, deadline.Token);
+                    Debug.LogWarning($"[Backend] Retrying run assignment ({method}).");
+                    await BackendHttp.DelayAsync(delay, cancel);
                     delay = Math.Min(delay * 2, 2000);
                 }
             }
@@ -259,24 +254,26 @@ namespace VaticanDefendor.Backend
         {
             if (account == null && string.IsNullOrEmpty(guestToken) || !Guid.TryParse(runId, out _))
                 throw new InvalidOperationException("Reconnect requires the original account credential and RunId.");
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
             async Task<string> Send(HttpMethod method, string path)
             {
-                if (account != null) return await account.RequestAsync(method, path, null, cancel).ConfigureAwait(false);
-                using var request = new HttpRequestMessage(method, baseUrl + path);
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", guestToken);
-                using HttpResponseMessage response = await client.SendAsync(request, cancel).ConfigureAwait(false);
-                string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
+                if (account != null)
+                {
+                    return await account.RequestAsync(method, path, null, cancel);
+                }
+                BackendHttpResponse response = await BackendHttp.RequestAsync(method, baseUrl + path,
+                    null, guestToken, cancel, TimeoutSeconds: 10);
+                if (!response.Succeeded)
+                {
                     throw new BackendApiException((int)response.StatusCode, $"Reconnect HTTP {(int)response.StatusCode}.");
-                return body;
+                }
+                return response.Body;
             }
-            string statusJson = await Send(HttpMethod.Get, "/v1/runs/" + runId).ConfigureAwait(false);
+            string statusJson = await Send(HttpMethod.Get, "/v1/runs/" + runId);
             BackendAssignment status = JsonUtility.FromJson<BackendAssignment>(statusJson);
             if (status == null || status.runId != runId) throw new InvalidOperationException("Run status identity mismatch.");
             if (status.status == "failed") throw new BackendApiException(410, "SessionExpired");
             if (status.status == "completed") return statusJson;
-            return await Send(HttpMethod.Post, "/v1/runs/" + runId + "/grant").ConfigureAwait(false);
+            return await Send(HttpMethod.Post, "/v1/runs/" + runId + "/grant");
         }
     }
 #endif
@@ -535,26 +532,4 @@ namespace VaticanDefendor.Backend
     }
 #endif
 
-    internal static class BackendHttp
-    {
-        public static string Read(HttpResponseMessage response)
-        {
-            string json = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-            if (!response.IsSuccessStatusCode)
-            {
-                string detail = null;
-                try
-                {
-                    detail = JsonUtility.FromJson<ErrorResponse>(json)?.detail;
-                }
-                catch (ArgumentException)
-                {
-                    // The status code remains the diagnostic if the response is not JSON.
-                }
-                throw new InvalidOperationException(
-                    $"Backend HTTP {(int)response.StatusCode} {response.StatusCode}: {detail ?? "request failed"}.");
-            }
-            return json;
-        }
-    }
 }

@@ -51,6 +51,7 @@ namespace VaticanDefendor.Editor
                 VerifyEnemy(Flags, EnemyCombatConfiguration.ShieldBearer, false);
                 VerifyEnemy(Flags, EnemyCombatConfiguration.Catapult, false);
                 VerifyEnemy(Flags, EnemyCombatConfiguration.Catapult, true);
+                VerifyTowerShieldDamage(Flags);
             }
             VerifyShield();
             VerifyTower(ConstructionOperation.UpgradeCannon);
@@ -522,6 +523,26 @@ namespace VaticanDefendor.Editor
                 "Shield blocked a rear hit.");
         }
 
+        private static void VerifyTowerShieldDamage(WorldFlags Flags)
+        {
+            using var Fixture = new CombatFixture(Flags, 0);
+            Entity Enemy = Fixture.CreateEnemy(new float2(0, 5), EnemyCombatConfiguration.ShieldBearer);
+            Fixture.Entities.SetComponentData(Enemy, new EnemyCombatAttackState { Direction = new float2(0, -1) });
+            foreach (float2 Direction in new[] { new float2(0, 1), new float2(0, -1), new float2(1, 0) })
+            {
+                Fixture.Entities.SetComponentData(Enemy, new CombatHealth { Current = 1000, Maximum = 1000 });
+                CombatDamage.Hit(Fixture.Entities, Enemy, 15, Direction, 0, 0, 0, false, Fixture.Feel, MatchDamageSource.Tower);
+                float ExpectedHealth = 1000;
+                if (Fixture.World.IsServer())
+                {
+                    ExpectedHealth = 992.5f;
+                }
+                CombatHealth Health = Fixture.Entities.GetComponentData<CombatHealth>(Enemy);
+                Require(Health.Current == ExpectedHealth && Health.BlockSequence == 0,
+                    "Tower damage was blocked, depended on direction, or mutated a predicted victim.");
+            }
+        }
+
         private static void VerifyTower(ConstructionOperation Operation)
         {
             using var Fixture = new CombatFixture(WorldFlags.GameServer, 0);
@@ -546,7 +567,8 @@ namespace VaticanDefendor.Editor
             Require(StructureActionRules.Apply(Entities, Run, Fixture.Hero, Request, default, ref Balance) == ConstructionOutcome.Built &&
                 StructureActionRules.Apply(Entities, Run, Fixture.Hero, Request, default, ref Balance) != ConstructionOutcome.Built &&
                 Balance.Iron == 8 && Balance.Wood == 80, "Tower upgrade was not atomic.");
-            Entity First = Fixture.CreateEnemy(new float2(0, 5), 0);
+            Entity First = Fixture.CreateEnemy(new float2(0, 5), EnemyCombatConfiguration.ShieldBearer);
+            Entities.SetComponentData(First, new EnemyCombatAttackState { Direction = new float2(0, -1) });
             Entity Second = Fixture.CreateEnemy(new float2(1.4f, 5), 0);
             Fixture.TickClock();
             Fixture.World.GetOrCreateSystemManaged<StructureCombatSystem>().Update();
@@ -558,10 +580,17 @@ namespace VaticanDefendor.Editor
                 Fixture.TickClock();
                 Fixture.World.GetOrCreateSystemManaged<CombatProjectileSystem>().Update();
             }
-            Require(Fixture.Health(First) < 1000, "Tower missed a stationary target.");
+            float ExpectedDamage = Weapon.Damage;
             if (Operation == ConstructionOperation.UpgradeCannon)
             {
-                Require(Weapon.Branch == TowerBranch.Cannon && Fixture.Health(Second) < 1000 &&
+                ExpectedDamage *= Fixture.Feel.CannonDamageMultiplier;
+            }
+            Require(math.abs(1000 - Fixture.Health(First) - ExpectedDamage * 0.5f) < 0.001f &&
+                Entities.GetComponentData<CombatHealth>(First).BlockSequence == 0,
+                "Tower did not deal half damage directly through the shield.");
+            if (Operation == ConstructionOperation.UpgradeCannon)
+            {
+                Require(Weapon.Branch == TowerBranch.Cannon && math.abs(1000 - Fixture.Health(Second) - ExpectedDamage) < 0.001f &&
                     Entities.GetComponentData<CombatImpactState>(Second).PushRemaining > 0, "Cannon splash or impulse is missing.");
             }
             else

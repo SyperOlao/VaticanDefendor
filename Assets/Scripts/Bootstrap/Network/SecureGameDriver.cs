@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL || UNITY_EDITOR
 using System;
 using System.IO;
 using Unity.Entities;
@@ -52,6 +53,11 @@ namespace VaticanDefendor.Bootstrap
             {
                 settings.WithSecureServerParameters(_certificate, _key);
                 DefaultDriverBuilder.RegisterServerUdpDriver(world, ref store, netDebug, settings);
+                if (Environment.GetEnvironmentVariable("VD_WEBSOCKET_ENABLED") == "1")
+                {
+                    using NetworkSettings WebSettings = DefaultDriverBuilder.GetNetworkServerSettings();
+                    DefaultDriverBuilder.RegisterServerWebSocketDriver(world, ref store, netDebug, WebSettings);
+                }
             }
             finally { settings.Dispose(); }
         }
@@ -68,3 +74,4 @@ namespace VaticanDefendor.Bootstrap
         }
     }
 }
+#endif

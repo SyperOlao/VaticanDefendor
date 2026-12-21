@@ -30,11 +30,13 @@ namespace VaticanDefendor.Client.Accounts
         private readonly List<GameObject> _controls = new List<GameObject>();
         private float _y;
         private readonly Dictionary<(string Url, FilterMode Filter), Texture2D> _mediaImages = new();
+#if !UNITY_WEBGL || UNITY_EDITOR
         private readonly HttpClient _localMedia = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
             Timeout = TimeSpan.FromSeconds(15),
             MaxResponseContentBufferSize = 8 * 1024 * 1024
         };
+#endif
         private Action _logout;
         private GameObject _accountInput;
         private Action CloseShop;
@@ -48,7 +50,7 @@ namespace VaticanDefendor.Client.Accounts
         {
             _logout = logout;
             _tutorialStart = startTutorial;
-            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = SiegeUiTheme.BodyFont;
             var root = new GameObject("Account", typeof(RectTransform), typeof(Canvas),
                 typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
             root.transform.SetParent(transform, false);
@@ -310,6 +312,7 @@ namespace VaticanDefendor.Client.Accounts
             if (!_mediaImages.TryGetValue(key, out Texture2D image))
             {
                 Texture2D downloaded;
+#if !UNITY_WEBGL || UNITY_EDITOR
                 if (address.Scheme == Uri.UriSchemeHttp)
                 {
                     // The local backend already opted into loopback HTTP. Keep the Player's global HTTP policy.
@@ -336,6 +339,7 @@ namespace VaticanDefendor.Client.Accounts
                     }
                 }
                 else
+#endif
                 {
                     using var request = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(address.AbsoluteUri);
                     request.timeout = 15;
@@ -362,12 +366,14 @@ namespace VaticanDefendor.Client.Accounts
             show(image);
         }
 
+#if !UNITY_WEBGL || UNITY_EDITOR
         private async Task<byte[]> FetchLocalMediaImage(Uri address)
         {
             using HttpResponseMessage response = await _localMedia.GetAsync(address, _stop.Token);
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadAsByteArrayAsync();
         }
+#endif
 
         private static string RarityName(WeaponRarity Rarity)
         {
@@ -615,7 +621,9 @@ namespace VaticanDefendor.Client.Accounts
         private void OnDestroy()
         {
             _stop.Cancel();
+#if !UNITY_WEBGL || UNITY_EDITOR
             _localMedia.Dispose();
+#endif
             _stop.Dispose();
             foreach (Texture2D Image in _mediaImages.Values)
             {

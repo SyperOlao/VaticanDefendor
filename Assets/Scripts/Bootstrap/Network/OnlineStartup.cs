@@ -396,7 +396,7 @@ namespace VaticanDefendor.Bootstrap
             _launch.ApplyBackendAssignment(assignment.runId, assignment.serverId, assignment.host,
                 checked((ushort)assignment.port), assignment.grant, assignment.profileDisplayName,
                 assignment.profileVersion, assignment.transport, assignment.certificateName,
-                assignment.campaignStage, assignment.campaignSeed);
+                assignment.campaignStage, assignment.campaignSeed, assignment.webSocketUrl);
             _launch.RetainGuestToken(assignment.guestToken);
             // Legacy headless guest launch retains its issued token for retries and reconnect.
             if (string.IsNullOrEmpty(_account.AccessToken))

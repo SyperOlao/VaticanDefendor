@@ -372,13 +372,17 @@ namespace VaticanDefendor.Client.Accounts
 
             _view.ShowPurchasePending(checking: true);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_cancel);
-            deadline.CancelAfter(TimeSpan.FromSeconds(45));
+            DateTime PurchaseDeadline = DateTime.UtcNow.AddSeconds(45);
             string path = "/v1/purchases/" + _pending.operationId;
             try
             {
                 while (true)
                 {
-                    await Task.Delay(1500, deadline.Token);
+                    if (DateTime.UtcNow >= PurchaseDeadline)
+                    {
+                        deadline.Cancel();
+                    }
+                    await BackendHttp.DelayAsync(1500, deadline.Token);
                     try
                     {
                         result = JsonUtility.FromJson<PurchaseReceipt>(

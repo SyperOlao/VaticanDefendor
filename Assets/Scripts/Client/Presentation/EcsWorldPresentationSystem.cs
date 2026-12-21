@@ -743,6 +743,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             {
                 MaterialMeshInfo Information = EntityManager.GetComponentData<MaterialMeshInfo>(Child.Value);
                 RenderMeshArray Meshes = EntityManager.GetSharedComponent<RenderMeshArray>(Child.Value);
+#if !UNITY_WEBGL
                 Mesh Mesh = Meshes.GetMesh(Information);
                 Material Material = Meshes.GetMaterial(Information);
                 if (!_characterMeshes.TryGetValue(Mesh, out BatchMeshID MeshId))
@@ -756,6 +757,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                     _characterMaterials.Add(Material, MaterialId);
                 }
                 EntityManager.SetComponentData(Child.Value, new MaterialMeshInfo(MaterialId, MeshId, Information.SubMesh));
+#endif
                 RenderBounds Bounds = EntityManager.GetComponentData<RenderBounds>(Child.Value);
                 Bounds.Value.Extents += new float3(1.5f);
                 EntityManager.SetComponentData(Child.Value, Bounds);

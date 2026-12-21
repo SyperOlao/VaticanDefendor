@@ -8,7 +8,8 @@ Shader "VaticanDefendor/Enemy Archery"
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
         HLSLINCLUDE
-        #pragma target 4.5
+        #pragma target 3.5
+        #pragma target 4.5 DOTS_INSTANCING_ON
         #pragma multi_compile_instancing
         #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"

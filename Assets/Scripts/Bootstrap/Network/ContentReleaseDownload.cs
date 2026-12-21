@@ -17,10 +17,13 @@ namespace VaticanDefendor.Bootstrap
         {
             if (releaseId == null || !System.Text.RegularExpressions.Regex.IsMatch(releaseId, "^sha256-[0-9a-f]{64}$"))
                 throw new InvalidDataException("Invalid content release ID.");
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 4_000_000 };
-            using HttpResponseMessage response = await client.GetAsync(baseUrl + "/v1/content/" + releaseId, cancel);
-            response.EnsureSuccessStatusCode();
-            return await response.Content.ReadAsStringAsync();
+            BackendHttpResponse Response = await BackendHttp.RequestAsync(HttpMethod.Get,
+                baseUrl + "/v1/content/" + releaseId, null, null, cancel, MaximumBytes: 4_000_000);
+            if (!Response.Succeeded)
+            {
+                throw new HttpRequestException("Content download failed (HTTP " + (int)Response.StatusCode + ").");
+            }
+            return Response.Body;
         }
 
         public static ContentRelease Decode(string json, string expectedId)

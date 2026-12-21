@@ -16,6 +16,8 @@ python -m vatican_backend.worker
 
 `VD_SERVER_POOL_JSON` и `VD_RUN_REWARDS_JSON` задают контролируемые серверы и утверждённые награды. Пустой пул позволяет запустить API без Unity-сервера. Пример остальных настроек: `.env.example`.
 
+Для браузера слот может содержать дополнительный `webSocketUrl`, например `wss://game.example.org/vatican-game/<serverId>/`. Backend возвращает его при назначении и обновлении grant вместе с прежними `host`, `port`, `transport` и `certificateName`. Публичный endpoint требует WSS; WS разрешён только на loopback. Нативный DTLS-транспорт сохраняется. Развёртывание общего клиента описано в [браузерной архитектуре](../../docs/architecture/BROWSER_CLIENT.md).
+
 Доставка inventory в общем Compose: команды через RabbitMQ (`VD_GAME_INVENTORY_TRANSPORT=rabbitmq`), снимок выбранного оружия и результаты по gRPC (`VD_INVENTORY_READ_TRANSPORT=grpc`, `VD_INVENTORY_GRPC_TARGET=inventory_grpc:50051`). Источником повторов остаётся игровой outbox; публикация не означает завершённую выдачу. Для явной совместимости доступны режимы http, автоматического переключения после ошибки нет. Настройки, IDL и восстановление: [inventory gRPC/RabbitMQ](../docs/inventory/GRPC.ru.md).
 
 Профиль пользователя (Bearer-токен auth):

@@ -47,7 +47,7 @@ namespace VaticanDefendor.Client.Presentation
             var captionObject = new GameObject("Loading status", typeof(RectTransform), typeof(Text));
             captionObject.transform.SetParent(_content, false);
             var caption = captionObject.GetComponent<Text>();
-            caption.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            caption.font = SiegeUiTheme.BodyFont;
             caption.text = "Подключение…";
             caption.alignment = TextAnchor.MiddleCenter;
             caption.fontSize = 26;

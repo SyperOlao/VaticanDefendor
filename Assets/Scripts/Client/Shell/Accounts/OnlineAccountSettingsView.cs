@@ -229,7 +229,7 @@ namespace VaticanDefendor.Client.Accounts
             var item = new GameObject(name, typeof(RectTransform), typeof(Text));
             item.transform.SetParent(parent, false);
             var label = item.GetComponent<Text>();
-            label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            label.font = SiegeUiTheme.BodyFont;
             label.fontStyle = style;
             label.fontSize = size;
             label.color = tint;

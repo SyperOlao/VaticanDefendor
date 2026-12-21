@@ -13,6 +13,8 @@ services:
       VD_CONTENT_RELEASE_ID: ${VD_CONTENT_RELEASE_ID:?set the pinned content release}
       VD_DTLS_CERT_FILE: /run/secrets/game-server.crt
       VD_DTLS_KEY_FILE: /run/secrets/game-server.key
+      VD_WEBSOCKET_ENABLED: ${VD_WEBSOCKET_ENABLED:-0}
+      VD_WEBSOCKET_BIND_ADDRESS: ${VD_WEBSOCKET_BIND_ADDRESS:-127.0.0.1}
     command:
       - -vdBind
       - 0.0.0.0
