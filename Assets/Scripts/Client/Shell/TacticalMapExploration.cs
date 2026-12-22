@@ -8,7 +8,8 @@ namespace VaticanDefendor.Client.Shell
     public sealed class TacticalMapExploration : RawImage
     {
         private const int Resolution = 128;
-        private static readonly Color32 Unexplored = new(255, 255, 255, 255);
+        private readonly bool[] _explored = new bool[Resolution * Resolution];
+        private static readonly Color32[] Mist = CreateMist();
         private readonly Color32[] _coverage = new Color32[Resolution * Resolution];
         private Texture2D _fog;
         private string _runId;
@@ -20,7 +21,7 @@ namespace VaticanDefendor.Client.Shell
         {
             if (_fog == null)
             {
-                _fog = new Texture2D(Resolution, Resolution, TextureFormat.RGBA32, false, true)
+                _fog = new Texture2D(Resolution, Resolution, TextureFormat.RGBA32, false, false)
                 {
                     name = "Tactical Map Exploration",
                     filterMode = FilterMode.Bilinear,
@@ -35,7 +36,8 @@ namespace VaticanDefendor.Client.Shell
                 _runId = RunId;
                 _mapWidth = MapWidth;
                 _hasLastCell = false;
-                Array.Fill(_coverage, Unexplored);
+                Array.Clear(_explored, 0, _explored.Length);
+                Array.Copy(Mist, _coverage, Mist.Length);
             }
             if (RevealRadius > 0 && Reveal(HeroPosition, RevealRadius))
             {
@@ -61,7 +63,24 @@ namespace VaticanDefendor.Client.Shell
             }
             Vector2Int Cell = ToCell(Position);
             return (uint)Cell.x < Resolution && (uint)Cell.y < Resolution &&
-                _coverage[Cell.x + Cell.y * Resolution].a == 0;
+                _explored[Cell.x + Cell.y * Resolution];
+        }
+
+        private static Color32[] CreateMist()
+        {
+            var mist = new Color32[Resolution * Resolution];
+            for (int i = 0; i < mist.Length; i++)
+            {
+                float u = (i % Resolution) / (float)Resolution;
+                float v = (i / Resolution) / (float)Resolution;
+                float warp = Mathf.PerlinNoise(u * 5 + 13, v * 5);
+                float cloud = Mathf.PerlinNoise(u * 4 + warp, v * 6 + warp + 9);
+                float wisp = Mathf.PerlinNoise(u * 12 + warp * 3, v * 16 + cloud * 3);
+                float edge = Mathf.Max(Mathf.Abs(u - 0.5f), Mathf.Abs(v - 0.5f)) * 2;
+                float light = Mathf.SmoothStep(0, 1, cloud * 0.65f + wisp * 0.35f) * (1 - 0.6f * edge * edge);
+                mist[i] = Color.Lerp(new Color32(22, 30, 24, 255), new Color32(82, 94, 69, 255), light);
+            }
+            return mist;
         }
 
         private bool Reveal(Vector3 Position, float Radius)
@@ -89,9 +108,19 @@ namespace VaticanDefendor.Client.Shell
                 {
                     int Horizontal = Column - Cell.x;
                     int Index = Row * Resolution + Column;
-                    if (Horizontal * Horizontal + Vertical * Vertical <= RadiusSquared && _coverage[Index].a != 0)
+                    int distanceSquared = Horizontal * Horizontal + Vertical * Vertical;
+                    if (distanceSquared > RadiusSquared || _coverage[Index].a == 0)
                     {
-                        _coverage[Index].a = 0;
+                        continue;
+                    }
+                    // Feather only inside the explored circle. Marker visibility is independent of the mist.
+                    _explored[Index] = true;
+                    float depth = RadiusInCells - Mathf.Sqrt(distanceSquared);
+                    float feather = Mathf.Min(RadiusInCells * 0.42f, 2 + Mist[Index].g * 0.04f);
+                    byte alpha = (byte)Mathf.RoundToInt(230 * (1 - Mathf.SmoothStep(0, 1, depth / feather)));
+                    if (alpha < _coverage[Index].a)
+                    {
+                        _coverage[Index].a = alpha;
                         bChanged = true;
                     }
                 }

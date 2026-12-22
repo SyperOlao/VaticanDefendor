@@ -20,7 +20,7 @@ namespace VaticanDefendor.Client.Accounts
         private CanvasScaler _scaler;
         private Camera _backgroundCamera;
         private RectTransform _body;
-        private RectTransform _accountBackdrop;
+        private CanvasGroup _accountBackdrop;
         private ConnectionLoadingScreen _connectionScreen;
         private Text _status;
         private CanvasGroup _group;
@@ -28,7 +28,7 @@ namespace VaticanDefendor.Client.Accounts
         private OnlineAccountPresenter _presenter;
         private readonly CancellationTokenSource _stop = new CancellationTokenSource();
         private readonly List<GameObject> _controls = new List<GameObject>();
-        private float _y;
+        private bool _operationInProgress;
         private readonly Dictionary<(string Url, FilterMode Filter), Texture2D> _mediaImages = new();
         private readonly HttpClient _localMedia = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
@@ -69,16 +69,21 @@ namespace VaticanDefendor.Client.Accounts
             _scaler.referenceResolution = AccountReferenceResolution;
             _scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             _group = root.GetComponent<CanvasGroup>();
-            var artwork = new GameObject("Account artwork", typeof(RectTransform));
+            var artwork = new GameObject("Account artwork", typeof(RectTransform), typeof(RawImage));
+            artwork.SetActive(false);
             artwork.transform.SetParent(root.transform, false);
-            _accountBackdrop = (RectTransform)artwork.transform;
-            SiegeUiTheme.Place(_accountBackdrop, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            SiegeUiTheme.AddBackdrop(_accountBackdrop);
+            _accountBackdrop = artwork.AddComponent<CanvasGroup>();
+            var backdropRect = (RectTransform)artwork.transform;
+            SiegeUiTheme.Place(backdropRect, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            artwork.AddComponent<MenuAbbeyView>();
             var panel = new GameObject("Panel", typeof(RectTransform));
             panel.transform.SetParent(root.transform, false);
             _body = panel.GetComponent<RectTransform>();
             _body.anchorMin = _body.anchorMax = new Vector2(0.5f, 0.5f);
             _body.sizeDelta = new Vector2(660, 1100);
+            _hubViewport = ShopPanel(_body, "Page viewport", Color.clear);
+            Place(_hubViewport, Vector2.zero, Vector2.one, 0, 0, 0, 0);
+            _hubViewport.gameObject.AddComponent<RectMask2D>();
             _status = TextObject(_body, "", new Vector2(0, -980), new Vector2(600, 100), 22);
             if (EventSystem.current == null)
             {
@@ -96,8 +101,9 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        private void Clear(string title)
+        private void Clear(HubPage nextPage = HubPage.None, HubScreen screen = HubScreen.Main)
         {
+            PrepareHubSlide(nextPage, screen);
             foreach (GameObject item in _controls)
             {
                 item.SetActive(false);
@@ -106,39 +112,20 @@ namespace VaticanDefendor.Client.Accounts
             ResetShopLayout();
             _controls.Clear();
             _hubContent = null;
+            _incomingGroup = null;
             _hubEnergyBalance = _hubEnergyTimer = _profileEnergyBalance = _profileEnergyCost = null;
             _hubStartButton = null;
+            _loadoutRows.Clear();
+            _loadoutCount = null;
+            _saveLoadout = null;
             _loginPage = null;
-            _hubPage = HubPage.None;
-            _accountBackdrop.gameObject.SetActive(false);
-            _y = 35;
-            if (!string.IsNullOrEmpty(title))
+            _hubPage = nextPage;
+            _hubScreen = screen;
+            if (nextPage == HubPage.None)
             {
-                AddHeading(title, 61, 86);
-                AddDivider();
+                _accountBackdrop.gameObject.SetActive(false);
             }
-            _status.text = "";
-            _group.interactable = true;
-        }
-
-        private void ShowRecoveryForm()
-        {
-            Clear("Восстановление");
-            InputField login = Input("Логин", false);
-            InputField code = Input("Код восстановления", true);
-            InputField password = Input("Новый пароль (от 8 символов)", true);
-            AddButton("Сменить пароль", () => Run(_presenter.Authenticate("recover", login.text, password.text, code.text)), primary: true);
-            AddButton("Назад", ShowLogin);
-        }
-
-        public void ShowRecoveryCode(string code)
-        {
-            Clear("Сохраните код восстановления");
-            Label("Код позволяет сменить пароль. Он показывается один раз. Храните его отдельно от устройства.", 24, 150);
-            InputField field = Input("", false);
-            field.text = code;
-            field.readOnly = true;
-            AddButton("Код сохранён — продолжить", () => Run(_presenter.LoadLobby()), primary: true);
+            SetStatus("");
         }
 
         internal void ShowLobby(AccountProfile profile, long? prestige, PlayerEnergy energy, double energyReceivedAt,
@@ -172,7 +159,7 @@ namespace VaticanDefendor.Client.Accounts
             CloseShop = Closed;
             bShopOverlay = true;
             ActivateAccountCanvas(backgroundCamera: false);
-            Run(_presenter.LoadShop());
+            Run(_presenter.LoadShop);
         }
 
         private void ReturnFromShop()
@@ -197,69 +184,6 @@ namespace VaticanDefendor.Client.Accounts
                 case WeaponRarity.Legendary: return new Color(0.91f, 0.67f, 0.29f);
                 default: return new Color(0.61f, 0.70f, 0.66f);
             }
-        }
-
-        public void ShowWeaponLoadout(WeaponInventory Inventory, List<string> Selection, int Page)
-        {
-            Clear("Снаряжение перед матчем");
-            Label("Выбрано " + Selection.Count + " из 3", 25, 45);
-            float Top = _y;
-            int End = Math.Min(Inventory.Weapons.Length, Page * 4 + 4);
-            for (int Index = Page * 4; Index < End; Index++)
-            {
-                OwnedWeapon Weapon = Inventory.Weapons[Index];
-                WeaponConfiguration Definition = Array.Find(Inventory.Configurations, Entry => Entry.Id == Weapon.ConfigurationId);
-                int Position = Index - Page * 4;
-                var Card = new GameObject("WeaponCard", typeof(RectTransform), typeof(UnityEngine.UI.Image), typeof(UnityEngine.UI.Button));
-                Card.transform.SetParent(_body, false);
-                RectTransform Rectangle = Card.GetComponent<RectTransform>();
-                Rectangle.anchorMin = Rectangle.anchorMax = new Vector2(0.5f, 1);
-                Rectangle.pivot = new Vector2(0.5f, 1);
-                Rectangle.anchoredPosition = new Vector2((Position % 2 - 0.5f) * 304, -Top - Position / 2 * 242);
-                Rectangle.sizeDelta = new Vector2(290, 228);
-                int Slot = Selection.IndexOf(Weapon.InstanceId);
-                bool selected = Slot >= 0;
-                var button = Card.GetComponent<Button>();
-                button.targetGraphic = Card.GetComponent<Image>();
-                SiegeUiTheme.TintSelectable(button, selected ? SiegeUiTheme.Surface : SiegeUiTheme.Panel);
-                SiegeUiTheme.Rule(Rectangle, selected ? SiegeUiTheme.Brass : GetRarityColor(Definition.Rarity), thickness: selected ? 4 : 2);
-                if (selected)
-                {
-                    Text marker = TextObject(Card.transform, "Выбрано", new Vector2(91, -11), new Vector2(94, 28), 17);
-                    marker.color = SiegeUiTheme.Brass;
-                    marker.alignment = TextAnchor.MiddleCenter;
-                }
-                button.onClick.AddListener(() => _presenter.ToggleWeapon(Weapon.InstanceId));
-                var Picture = new GameObject("WeaponImage", typeof(RectTransform), typeof(UnityEngine.UI.RawImage));
-                Picture.transform.SetParent(Card.transform, false);
-                RectTransform PictureRectangle = Picture.GetComponent<RectTransform>();
-                PictureRectangle.anchorMin = PictureRectangle.anchorMax = new Vector2(0.5f, 1);
-                PictureRectangle.pivot = new Vector2(0.5f, 1);
-                PictureRectangle.anchoredPosition = new Vector2(0, -8);
-                PictureRectangle.sizeDelta = new Vector2(90, 90);
-                UnityEngine.UI.RawImage Image = Picture.GetComponent<UnityEngine.UI.RawImage>();
-                Image.raycastTarget = false;
-                AddWeaponFallback(Image, Definition, GetRarityColor(Definition.Rarity), PictureRectangle.sizeDelta, 0);
-                StartCoroutine(LoadWeaponImage(Definition.ImageUrl, Image));
-                string Caption = Definition.Name + "  ур. " + Weapon.Level + "\n" + RarityName(Definition.Rarity) + "\n" +
-                    "Урон " + Definition.CalculateDamage(Weapon.Level).ToString("0.#") +
-                    "   Интервал " + Definition.CalculateAttackInterval(Weapon.Level).ToString("0.##") + " с\n" +
-                    OffensiveAbilityName(Definition) + "\n" + DefensiveAbilityName(Definition);
-                if (Slot >= 0)
-                {
-                    Caption = (Slot + 1) + ". " + Caption;
-                }
-                Text Label = TextObject(Card.transform, Caption, new Vector2(0, -99), new Vector2(266, 125), 18);
-                Label.alignment = TextAnchor.UpperCenter;
-                _controls.Add(Card);
-            }
-            _y = Top + Mathf.CeilToInt((End - Page * 4) / 2f) * 242;
-            if (Inventory.Weapons.Length > 4)
-            {
-                AddButton("Следующие оружия", _presenter.NextWeaponPage);
-            }
-            AddButton("Сохранить снаряжение и начать", () => Run(_presenter.SaveLoadoutAndStart()), primary: true);
-            AddButton("В главное меню", ShowHubHome);
         }
 
         private static RectTransform AddWeaponFallback(RawImage target, WeaponConfiguration definition, Color accent,
@@ -424,16 +348,36 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        public void SetBusy(string text) { _group.interactable = false; _status.text = text; }
-        public void ShowError(string text) { _group.interactable = true; _status.text = text; }
-
-        public void ShowConnectionLoading()
+        public void SetBusy(string text)
         {
+            _group.interactable = false;
+            SetStatus(text);
+        }
+
+        public void ShowError(string text) => SetStatus(text);
+
+        private void SetStatus(string text)
+        {
+            _status.text = text;
+            bool visible = !string.IsNullOrEmpty(text);
+            _status.gameObject.SetActive(visible);
+            if (_hubContent != null && _hubPage != HubPage.Shop && _hubScreen != HubScreen.ProfileEditor)
+            {
+                _hubContent.offsetMin = new Vector2(_hubContent.offsetMin.x, HubContentBottom + (visible ? HubStatusHeight : 0));
+            }
+        }
+
+        public void ShowConnectionLoading() => ShowLoadingScreen("Подключение…");
+
+        private void ShowLoadingScreen(string caption)
+        {
+            FinishHubSlide();
             ActivateAccountCanvas(backgroundCamera: true);
             if (_connectionScreen == null)
             {
                 _connectionScreen = ConnectionLoadingScreen.Create((RectTransform)_canvas.transform);
             }
+            _connectionScreen.SetCaption(caption);
             _body.gameObject.SetActive(false);
             _accountBackdrop.gameObject.SetActive(false);
             _connectionScreen.gameObject.SetActive(true);
@@ -446,7 +390,7 @@ namespace VaticanDefendor.Client.Accounts
                 _connectionScreen.gameObject.SetActive(false);
                 _body.gameObject.SetActive(true);
                 _accountBackdrop.gameObject.SetActive(_hubPage == HubPage.Home);
-                _group.interactable = true;
+                _group.interactable = !_operationInProgress;
             }
         }
 
@@ -460,10 +404,15 @@ namespace VaticanDefendor.Client.Accounts
 
         public void Hide()
         {
+            FinishHubSlide();
+            // The next lobby is a fresh display, even if the previous page is still in _controls.
+            _hubContent = null;
+            _incomingGroup = null;
             if (_connectionScreen != null)
             {
                 _connectionScreen.gameObject.SetActive(false);
             }
+            _accountBackdrop.gameObject.SetActive(false);
             _canvas.enabled = false;
             _body.gameObject.SetActive(false);
             _backgroundCamera.enabled = false;
@@ -476,7 +425,7 @@ namespace VaticanDefendor.Client.Accounts
             EndConnectionLoading();
             ActivateAccountCanvas(backgroundCamera: true);
             bShopOverlay = false;
-            Run(_presenter.LoadLobby());
+            Run(() => _presenter.LoadLobby());
         }
 
         public void ResetToLogin()
@@ -486,6 +435,7 @@ namespace VaticanDefendor.Client.Accounts
             bShopOverlay = false;
             _hubAccount = null;
             _presenter.ClearSession();
+            _group.interactable = true;
             ShowLogin();
         }
 
@@ -500,97 +450,60 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        private void Run(Task task, string busyMessage = "Загрузка…")
+        private void Run(Func<Task> operation, string busyMessage = "Загрузка…", bool fullscreen = false)
         {
-            SetBusy(busyMessage);
-            StartCoroutine(Observe(task));
-        }
-
-        private IEnumerator Observe(Task task)
-        {
-            while (!task.IsCompleted) yield return null;
-            if (_stop.IsCancellationRequested) yield break;
-            _group.interactable = true;
-            if (task.IsFaulted) ShowError(task.Exception.GetBaseException().Message);
-            else if (task.IsCanceled) ShowError("Операция отменена.");
-            else if (_status.text == "Загрузка…")
+            if (_operationInProgress)
             {
-                _status.text = "";
+                return;
             }
+
+            _operationInProgress = true;
+            SetBusy(fullscreen ? "" : busyMessage);
+            if (fullscreen)
+            {
+                if (EventSystem.current != null)
+                {
+                    EventSystem.current.SetSelectedGameObject(null);
+                }
+                ShowLoadingScreen(busyMessage);
+            }
+
+            StartCoroutine(Observe(Execute(operation), busyMessage, fullscreen));
         }
 
-        private void Label(string value, int size, float height)
-        {
-            Text text = TextObject(_body, value, new Vector2(0, -_y), new Vector2(600, height), size);
-            _controls.Add(text.gameObject);
-            _y += height + 8;
-        }
+        private static async Task Execute(Func<Task> operation) => await operation();
 
-        private void AddHeading(string value, int size, float height)
+        private IEnumerator Observe(Task task, string busyMessage, bool fullscreen)
         {
-            Text heading = SiegeUiTheme.Heading(_body, value, size, TextAnchor.MiddleLeft);
-            SiegeUiTheme.Place(heading.rectTransform, TopLeft, TopRight, new Vector2(30, -_y - height), new Vector2(-30, -_y));
-            _controls.Add(heading.gameObject);
-            _y += height + 8;
-        }
+            while (!task.IsCompleted)
+            {
+                yield return null;
+            }
+            if (_stop.IsCancellationRequested)
+            {
+                yield break;
+            }
 
-        private void AddDivider()
-        {
-            Image line = SiegeUiTheme.Plate(_body, "Section divider", SiegeUiTheme.Line);
-            SiegeUiTheme.Place(line.rectTransform, TopLeft, TopRight, new Vector2(30, -_y - 2), new Vector2(-30, -_y));
-            _controls.Add(line.gameObject);
-            _y += 25;
-        }
-
-        private InputField Input(string placeholder, bool secret)
-        {
-            GameObject item = Box("Input", 62);
-            var input = item.AddComponent<InputField>();
-            input.targetGraphic = item.GetComponent<Image>();
-            SiegeUiTheme.TintSelectable(input, SiegeUiTheme.Panel);
-            SiegeUiTheme.Rule((RectTransform)item.transform, SiegeUiTheme.Line, 0, 1);
-            input.textComponent = TextObject(item.transform, "", Vector2.zero, new Vector2(560, 60), 24);
-            input.textComponent.rectTransform.anchorMin = input.textComponent.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            input.textComponent.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            Text hint = TextObject(item.transform, placeholder, Vector2.zero, new Vector2(560, 60), 23);
-            hint.color = SiegeUiTheme.Muted;
-            hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            hint.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            input.placeholder = hint;
-            input.contentType = secret ? InputField.ContentType.Password : InputField.ContentType.Standard;
-            input.characterLimit = 128;
-            return input;
-        }
-
-        private void AddButton(string title, Action action, bool primary = false)
-        {
-            GameObject item = Box(title, 56);
-            var button = item.AddComponent<Button>();
-            button.targetGraphic = item.GetComponent<Image>();
-            SiegeUiTheme.TintSelectable(button, primary ? SiegeUiTheme.Brass : SiegeUiTheme.Surface,
-                primary ? SiegeUiTheme.MutedBrass : null);
-            Text label = TextObject(item.transform, title, Vector2.zero, new Vector2(560, 54), 23);
-            label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-            label.rectTransform.pivot = new Vector2(0.5f, 0.5f);
-            label.alignment = TextAnchor.MiddleCenter;
-            label.color = primary ? SiegeUiTheme.Background : SiegeUiTheme.Ink;
-            label.fontStyle = FontStyle.Bold;
-            button.onClick.AddListener(() => action());
-        }
-
-        private GameObject Box(string name, float height)
-        {
-            var item = new GameObject(name, typeof(RectTransform), typeof(Image));
-            item.transform.SetParent(_hubContent != null ? _hubContent : _body, false);
-            var rect = item.GetComponent<RectTransform>();
-            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1);
-            rect.pivot = new Vector2(0.5f, 1);
-            rect.anchoredPosition = new Vector2(0, -_y);
-            rect.sizeDelta = new Vector2(600, height);
-            item.GetComponent<Image>().color = SiegeUiTheme.Panel;
-            _controls.Add(item);
-            _y += height + 10;
-            return item;
+            _operationInProgress = false;
+            _group.interactable = true;
+            if (fullscreen)
+            {
+                EndConnectionLoading();
+            }
+            if (task.IsFaulted || task.IsCanceled)
+            {
+                if (fullscreen && _loginPage != null && _presenter.HasSession)
+                {
+                    // The session may have been issued even if the lobby could not be loaded.
+                    ShowLogin();
+                }
+                Exception error = task.Exception?.GetBaseException();
+                ShowError(task.IsCanceled ? "Запрос прерван. Повторите попытку." : error.Message);
+            }
+            else if (!fullscreen && _status.text == busyMessage)
+            {
+                SetStatus("");
+            }
         }
 
         private Text TextObject(Transform parent, string value, Vector2 position, Vector2 size, int fontSize)

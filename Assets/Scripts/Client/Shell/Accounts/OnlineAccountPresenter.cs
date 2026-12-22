@@ -1,5 +1,7 @@
 #if !UNITY_SERVER || UNITY_EDITOR
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.IO;
 using System.Threading;
@@ -12,6 +14,7 @@ namespace VaticanDefendor.Client.Accounts
     internal sealed partial class OnlineAccountPresenter
     {
         internal const double EnergyRetrySeconds = 5;
+        internal const int MaxLoadoutSize = 3;
 
         private readonly OnlineAccountView _view;
         private readonly BackendAccountClient _account;
@@ -25,8 +28,7 @@ namespace VaticanDefendor.Client.Accounts
         private (string AccountId, double RetryAt) _energyCooldown;
         private PurchaseRequest _pending;
         private WeaponInventory _weapons;
-        private readonly System.Collections.Generic.List<string> _selection = new();
-        private int _weaponPage;
+        private readonly List<string> _selection = new();
         public string MediaBaseUrl => _account?.BaseUrl;
         private long WalletRevision = -1;
         private long WalletBalance;
@@ -68,19 +70,31 @@ namespace VaticanDefendor.Client.Accounts
             _view = view; _account = account; _startRun = startRun; _cancel = cancel;
         }
 
-        public async Task Authenticate(string action, string login, string password, string recovery)
+        public async Task Authenticate(string action, string login, string password)
         {
             if (password.Length < 8 || password.Length > 128 ||
                 !System.Text.RegularExpressions.Regex.IsMatch(login, "^[A-Za-z0-9_.-]{3,64}$"))
                 throw new InvalidOperationException("Логин: 3–64 символа (латиница, цифры, _.-). Пароль: 8–128 символов.");
-            string body = action == "recover"
-                ? JsonUtility.ToJson(new AccountRecovery { login = login, password = password, recoveryCode = recovery })
-                : JsonUtility.ToJson(new AccountCredentials { login = login, password = password });
-            AccountSession session = await _account.AuthenticateAsync(action, body, _cancel);
+            string body = JsonUtility.ToJson(new AccountCredentials { login = login, password = password });
+            try
+            {
+                await _account.AuthenticateAsync(action, body, _cancel);
+            }
+            catch (BackendApiException error) when (action == "login" && error.StatusCode == 401)
+            {
+                throw new InvalidOperationException("Неверный логин или пароль.", error);
+            }
+            catch (BackendApiException error) when (error.ErrorCode == "LoginUnavailable")
+            {
+                throw new InvalidOperationException("Этот логин уже занят.", error);
+            }
+            catch (Exception error) when (TemporaryFailure(error))
+            {
+                throw new InvalidOperationException("Сервер входа недоступен. Повторите попытку.", error);
+            }
             _cancel.ThrowIfCancellationRequested();
-            _pending = null;
-            if (!string.IsNullOrEmpty(session.recoveryCode)) _view.ShowRecoveryCode(session.recoveryCode);
-            else await LoadLobby();
+            ClearSession();
+            await LoadLobby();
         }
 
         public async Task LoadLobby(bool openProfile = false)
@@ -98,7 +112,7 @@ namespace VaticanDefendor.Client.Accounts
             {
                 throw new InvalidDataException("Каталог аватаров недоступен.");
             }
-            var unavailable = new System.Collections.Generic.List<string>();
+            var unavailable = new List<string>();
             Task weapons = LoadOptionalWeapons(unavailable);
             Task<WalletSnapshot> walletTask = ReadOptional<WalletSnapshot>("/v1/wallet", "Кошелёк", unavailable);
             var energyTask = ReadEnergy(_profile.accountId, unavailable);
@@ -118,10 +132,10 @@ namespace VaticanDefendor.Client.Accounts
                 AcceptWallet(wallet.balance, wallet.revision);
             }
             _view.ShowLobby(_profile, wallet == null ? (long?)null : WalletBalance, energy, energyReceivedAt, _progression,
-                Array.Find(_avatars.avatars, avatar => avatar.assetKey == _profile.avatarAssetKey), _weapons != null, openProfile);
+                Array.Find(_avatars.avatars, avatar => avatar.assetKey == _profile.avatarAssetKey), _weapons?.Loadout.Length > 0, openProfile);
             if (unavailable.Count > 0)
             {
-                _view.ShowError("Временно недоступны: " + string.Join(", ", unavailable) + ". Профиль можно редактировать.");
+                _view.ShowError("Временно недоступны: " + string.Join(", ", unavailable) + ".");
             }
         }
 
@@ -134,7 +148,7 @@ namespace VaticanDefendor.Client.Accounts
         internal double EnergyRetryAt(string accountId) => _energyCooldown.AccountId == accountId ? _energyCooldown.RetryAt : 0;
 
         internal async Task<(PlayerEnergy Energy, double ReceivedAt)> ReadEnergy(string accountId,
-            System.Collections.Generic.List<string> unavailable = null)
+            List<string> unavailable = null)
         {
             double now = Time.realtimeSinceStartupAsDouble;
             if (now >= EnergyRetryAt(accountId))
@@ -165,7 +179,7 @@ namespace VaticanDefendor.Client.Accounts
             return _lastEnergy.Energy?.accountId == accountId ? _lastEnergy : (null, now);
         }
 
-        private async Task<T> ReadOptional<T>(string path, string title, System.Collections.Generic.List<string> unavailable) where T : class
+        private async Task<T> ReadOptional<T>(string path, string title, List<string> unavailable) where T : class
         {
             try
             {
@@ -183,7 +197,7 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        private async Task LoadOptionalWeapons(System.Collections.Generic.List<string> unavailable)
+        private async Task LoadOptionalWeapons(List<string> unavailable)
         {
             try
             {
@@ -231,20 +245,42 @@ namespace VaticanDefendor.Client.Accounts
 
         private async Task LoadWeapons()
         {
-            WeaponInventory Inventory = JsonUtility.FromJson<WeaponInventory>(await _account.RequestAsync(HttpMethod.Get, "/v1/weapons", null, _cancel));
-            if (Inventory == null || Inventory.Weapons == null || Inventory.Configurations == null || Inventory.Loadout == null ||
-                Inventory.Revision < RequiredInventoryRevision || _weapons != null && Inventory.Revision < _weapons.Revision)
+            string json = await _account.RequestAsync(HttpMethod.Get, "/v1/weapons", null, _cancel);
+            _cancel.ThrowIfCancellationRequested();
+            AcceptWeapons(JsonUtility.FromJson<WeaponInventory>(json));
+        }
+
+        private void AcceptWeapons(WeaponInventory inventory, string[] expectedSelection = null)
+        {
+            if (inventory?.Weapons == null || inventory.Configurations == null || inventory.Loadout == null ||
+                inventory.Revision < Math.Max(1, RequiredInventoryRevision) ||
+                _weapons != null && inventory.Revision < _weapons.Revision ||
+                inventory.Loadout.Length > MaxLoadoutSize ||
+                expectedSelection != null && !expectedSelection.SequenceEqual(inventory.Loadout))
             {
-                throw new InvalidDataException("Инвентарь ещё обновляется. Повторите загрузку.");
+                throw new InvalidDataException("Не удалось подтвердить снаряжение. Обновите инвентарь.");
             }
-            if (!string.IsNullOrEmpty(GrantedWeaponInstanceId) &&
-                Array.Find(Inventory.Weapons, Weapon => Weapon.InstanceId == GrantedWeaponInstanceId) == null)
+
+            var definitions = new HashSet<string>(inventory.Configurations.Where(definition => definition != null)
+                .Select(definition => definition.Id), StringComparer.Ordinal);
+            var ownedIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (OwnedWeapon weapon in inventory.Weapons)
+            {
+                if (weapon == null || string.IsNullOrEmpty(weapon.InstanceId) || !ownedIds.Add(weapon.InstanceId) ||
+                    !definitions.Contains(weapon.ConfigurationId))
+                {
+                    throw new InvalidDataException("Сервер вернул некорректный инвентарь.");
+                }
+            }
+            if (inventory.Loadout.Distinct().Count() != inventory.Loadout.Length || !inventory.Loadout.All(ownedIds.Contains))
+            {
+                throw new InvalidDataException("Сервер вернул некорректное снаряжение.");
+            }
+            if (!string.IsNullOrEmpty(GrantedWeaponInstanceId) && !ownedIds.Contains(GrantedWeaponInstanceId))
             {
                 throw new InvalidDataException("Купленное оружие ещё не появилось в инвентаре. Повторите загрузку.");
             }
-            _weapons = Inventory;
-            _selection.Clear();
-            _selection.AddRange(_weapons.Loadout);
+            _weapons = inventory;
         }
 
         public async Task LoadShop()
@@ -447,7 +483,7 @@ namespace VaticanDefendor.Client.Accounts
             }
             else
             {
-                _view.ShowError("Оружие куплено и добавлено в снаряжение перед матчем.");
+                _view.ShowError("Оружие куплено. Экипировать его можно в профиле.");
             }
         }
 
@@ -493,50 +529,74 @@ namespace VaticanDefendor.Client.Accounts
 
         public void StartRun()
         {
-            _weaponPage = 0;
-            _view.ShowWeaponLoadout(_weapons, _selection, _weaponPage);
-        }
-
-        public void ToggleWeapon(string InstanceId)
-        {
-            if (_selection.Contains(InstanceId))
+            if (_weapons?.Loadout.Length > 0)
             {
-                _selection.Remove(InstanceId);
-            }
-            else if (_selection.Count < 3)
-            {
-                _selection.Add(InstanceId);
-            }
-            else
-            {
-                _view.ShowError("Можно выбрать до трёх оружий.");
+                _startRun();
                 return;
             }
-            _view.ShowWeaponLoadout(_weapons, _selection, _weaponPage);
+            _view.ShowError("Выберите оружие в профиле.");
         }
 
-        public void NextWeaponPage()
+        public async Task EditLoadout()
         {
-            _weaponPage = (_weaponPage + 1) % Math.Max(1, (_weapons.Weapons.Length + 3) / 4);
-            _view.ShowWeaponLoadout(_weapons, _selection, _weaponPage);
+            await LoadWeapons();
+            _selection.Clear();
+            _selection.AddRange(_weapons.Loadout);
+            _view.ShowProfileLoadout(_weapons);
+            RenderLoadoutSelection();
         }
 
-        public async Task SaveLoadoutAndStart()
+        public void ToggleWeapon(string instanceId)
         {
-            if (_selection.Count < 1 || _selection.Count > 3)
+            if (!_selection.Remove(instanceId))
             {
-                throw new InvalidOperationException("Выберите от одного до трёх оружий.");
+                if (_selection.Count == MaxLoadoutSize)
+                {
+                    _view.ShowError("Освободите один из трёх слотов.");
+                    return;
+                }
+                _selection.Add(instanceId);
             }
-            _weapons = JsonUtility.FromJson<WeaponInventory>(await _account.RequestAsync(HttpMethod.Put,
-                "/v1/weapons/loadout", JsonUtility.ToJson(new LoadoutSelection { InstanceIds = _selection.ToArray() }), _cancel));
+
+            _view.ShowError("");
+            RenderLoadoutSelection();
+        }
+
+        private void RenderLoadoutSelection()
+        {
+            _view.RenderLoadoutSelection(_selection, !_selection.SequenceEqual(_weapons.Loadout));
+        }
+
+        public async Task SaveLoadout()
+        {
+            if (_selection.Count < 1 || _selection.Count > MaxLoadoutSize)
+            {
+                throw new InvalidOperationException("Выберите от одного до трёх предметов.");
+            }
+
+            string[] requested = _selection.ToArray();
+            string json;
+            try
+            {
+                json = await _account.RequestAsync(HttpMethod.Put, "/v1/weapons/loadout",
+                    JsonUtility.ToJson(new LoadoutSelection { InstanceIds = requested, expectedRevision = _weapons.Revision }), _cancel);
+            }
+            catch (BackendApiException error) when (error.StatusCode == 409)
+            {
+                await EditLoadout();
+                _view.ShowError("Инвентарь обновился. Проверьте снаряжение и повторите выбор.");
+                return;
+            }
             _cancel.ThrowIfCancellationRequested();
-            _startRun();
+            AcceptWeapons(JsonUtility.FromJson<WeaponInventory>(json), requested);
+            _view.ShowSavedLoadout(_weapons);
         }
 
         [Serializable]
         private sealed class LoadoutSelection
         {
             public string[] InstanceIds;
+            public int expectedRevision;
         }
     }
 }

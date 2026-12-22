@@ -12,11 +12,78 @@ namespace VaticanDefendor.Client.Shell
     public sealed partial class ClientShellView
     {
         private static readonly Vector2 TopCenter = new Vector2(0.5f, 1);
-        private const float StockBarBottom = 60;
+        private RectTransform _stock;
+        private ResourceAmounts _displayedStock;
+        private readonly float[] _amountWidths = new float[3];
         private static readonly Vector2 PauseWindowSize = new Vector2(538, 509);
         private RectTransform _pauseWindow;
         private Action<float> _highlightMapPreset;
         private RectTransform _settingsWindow;
+
+        private void UpdateResourceStock(ResourceAmounts stock)
+        {
+            if (_amountWidths[0] > 0 && stock.Wood == _displayedStock.Wood &&
+                stock.Stone == _displayedStock.Stone && stock.Iron == _displayedStock.Iron)
+            {
+                return;
+            }
+            _displayedStock = stock;
+            for (int i = 0; i < ResourceCounts.Length; i++)
+            {
+                TMP_Text amount = ResourceCounts[i];
+                amount.text = stock.Get((ResourceKind)(i + 1)).ToString();
+                _amountWidths[i] = Mathf.Ceil(amount.GetPreferredValues(amount.text).x) + 2;
+            }
+            if (_mapFraction > 0)
+            {
+                LayoutResourceStock();
+            }
+        }
+
+        private void LayoutResourceStock()
+        {
+            const float iconSize = 38;
+            const float inset = 2;
+            const float minGap = 6;
+            int count = ResourceCounts.Length;
+            float width = MapExpanded ? Mathf.Min(320, _mapControls.rect.width - 144) : _mapArea.rect.width;
+            float available = width - 2 * inset;
+            float rowWidth = count * (iconSize + 2);
+            foreach (float amountWidth in _amountWidths)
+            {
+                rowWidth += amountWidth;
+            }
+            // Keep each icon with its number and share the remaining space between the pairs.
+            float scale = Mathf.Min(1, (available - (count - 1) * minGap) / rowWidth);
+            bool stacked = width < 210 || scale < 0.78f;
+            float gap = stacked ? 0 : (available - rowWidth * scale) / (count - 1);
+            float size = stacked ? Mathf.Min(iconSize, available / count) : iconSize * scale;
+            _stock.sizeDelta = new Vector2(width, stacked ? 66 : 44);
+            _stock.anchorMin = _stock.anchorMax = _stock.pivot = MapExpanded ? Vector2.up : Vector2.one;
+            _stock.anchoredPosition = MapExpanded ? new Vector2(20, -39) :
+                _mapArea.anchoredPosition - Vector2.up * (_mapArea.rect.height + 4);
+            float x = inset;
+            for (int i = 0; i < count; i++)
+            {
+                RectTransform icon = _resourceIcons[i];
+                float cell = stacked ? available / count : (iconSize + 2 + _amountWidths[i]) * scale;
+                SiegeUiTheme.Place((RectTransform)icon.parent, Vector2.zero, Vector2.up,
+                    new Vector2(x, 0), new Vector2(x + cell, 0));
+                icon.anchorMin = icon.anchorMax = stacked ? TopCenter : new Vector2(0, 0.5f);
+                icon.sizeDelta = Vector2.one * size;
+                icon.anchoredPosition = stacked ? Vector2.down * (size * 0.5f) : Vector2.right * (size * 0.5f);
+                TMP_Text amount = ResourceCounts[i];
+                amount.alignment = TextAlignmentOptions.Midline;
+                SiegeUiTheme.Place(amount.rectTransform, Vector2.zero, Vector2.one,
+                    stacked ? Vector2.zero : new Vector2(size + 2 * scale, 0), stacked ? new Vector2(0, -size) : Vector2.zero);
+                x += cell + gap;
+            }
+            if (!MapExpanded)
+            {
+                _combatHud.Layout(_stock);
+                _tutorialPanel.anchoredPosition = new Vector2(0, _combatHud.Bottom - 122);
+            }
+        }
 
         private void StyleMenus()
         {
@@ -50,15 +117,7 @@ namespace VaticanDefendor.Client.Shell
             Button pauseButton = _battleArea.Find("Menu").GetComponent<Button>();
             pauseButton.transform.SetAsLastSibling();
             StyleCombatButton(pauseButton).text = string.Empty;
-            CombatUIFactory.Stretch(CombatHudRelief.Icon(pauseButton.transform, CombatHudRelief.Emblem.Pause),
-                Vector2.one * 10, Vector2.one * -10);
-
-            _divider.GetComponent<Image>().color = SiegeUiTheme.Inset;
-            _divider.anchoredPosition = Vector2.zero;
-            _divider.SetAsLastSibling();
-            _divider.Find("Grip").GetComponent<Image>().color = SiegeUiTheme.Brass;
-            _divider.Find("CycleSwipeZone").gameObject.SetActive(false);
-            _divider.Find("RatioReadout").gameObject.SetActive(false);
+            CombatHudRelief.AddPauseIcon(pauseButton.transform);
         }
 
         private void CreateConnectionRecovery()
@@ -103,13 +162,6 @@ namespace VaticanDefendor.Client.Shell
 
             LeaveRequested?.Invoke();
             startup.ReturnToLobby(showLocalMenu: true);
-        }
-
-        private RectTransform CreateStockBar()
-        {
-            RectTransform bar = CombatHudRelief.Plate(_mapArea, "Resource stock");
-            TopBand(bar, 12, 7, StockBarBottom);
-            return bar;
         }
 
         private void StylePauseMenu()
@@ -185,7 +237,7 @@ namespace VaticanDefendor.Client.Shell
         private static TMP_Text StyleCombatButton(Button button, bool primary = false)
         {
             CombatHudRelief.StyleButton(button, primary);
-            return StyleButtonLabel(button, SiegeUiTheme.Ink, 23, bold: true);
+            return StyleButtonLabel(button, CombatHudRelief.Ivory, 22, bold: true);
         }
 
         private static TMP_Text StyleButtonLabel(Button button, Color tint, int fontSize, bool bold)

@@ -23,15 +23,13 @@ namespace VaticanDefendor.Client.Shell
         private Vector2 _primaryTouchPosition;
         private Vector2 _zoomTouchPosition;
         private bool _constructionTap;
+        private bool _mapTap;
         private float _pressedAt;
         private float _radius;
         private ClientShellView _view;
         private readonly HashSet<int> _ownedPointers = new();
 
-        private bool bMapSwipe;
-        private bool bMapSwipeCommitted;
-
-        public bool IsGestureActive => _activePointer != int.MinValue && !_gestureSuppressed && !bMapSwipe;
+        public bool IsGestureActive => _activePointer != int.MinValue && !_gestureSuppressed;
         public Vector2 GestureOrigin => _origin;
         public Vector2 GestureOffset => _offset;
 
@@ -45,7 +43,7 @@ namespace VaticanDefendor.Client.Shell
 
         public void OnInitializePotentialDrag(PointerEventData Event)
         {
-            if (_region == PointerRegion.Combat || _region == PointerRegion.Wheel)
+            if (_region == PointerRegion.Combat || (_region == PointerRegion.Map && _view.MapExpanded))
             {
                 Event.useDragThreshold = false;
             }
@@ -53,37 +51,51 @@ namespace VaticanDefendor.Client.Shell
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            if ((_region == PointerRegion.Combat || _region == PointerRegion.Wheel) &&
-                eventData.button != PointerEventData.InputButton.Left)
+            if (eventData.button != PointerEventData.InputButton.Left)
             {
                 return;
             }
-
-            bool bTouch = eventData is ExtendedPointerEventData Touch && Touch.device is Touchscreen;
-            if (_region == PointerRegion.Combat)
+            bool dismissedMapChoices = _view.MapExpanded && _view.ChoicesOpen;
+            if (_view.ChoicesOpen)
             {
-                if (!_view.CanStartCombatGesture || _gestureSuppressed)
+                _view.CloseChoices();
+                if (_region != PointerRegion.Map)
                 {
-                    return;
-                }
-                if (_activePointer != int.MinValue)
-                {
-                    if (!_view.UsesTacticalMap && _primaryTouch && bTouch && _ownership.TryAcquire(eventData.pointerId, _region))
-                    {
-                        _zoomPointer = eventData.pointerId;
-                        _zoomTouchPosition = eventData.position;
-                        _gestureSuppressed = true;
-                        _ownedPointers.Add(eventData.pointerId);
-                        _offset = Vector2.zero;
-                        _view.SetCharging(false);
-                        _view.SetTouchMovement(Vector2.zero, false);
-                        _view.CloseConstructionMenu();
-                    }
                     return;
                 }
             }
-            else if (_region == PointerRegion.Wheel && _activePointer != int.MinValue)
+            bool bTouch = eventData is ExtendedPointerEventData Touch && Touch.device is Touchscreen;
+            if (_gestureSuppressed)
             {
+                return;
+            }
+            if (_activePointer != int.MinValue)
+            {
+                bool map = _region == PointerRegion.Map;
+                if (map)
+                {
+                    _mapTap = false;
+                    _view.CancelBuildGesture();
+                }
+                bool canZoom = map ? _view.MapExpanded : !_view.UsesTacticalMap;
+                if (canZoom && _primaryTouch && bTouch && _ownership.TryAcquire(eventData.pointerId, _region))
+                {
+                    _zoomPointer = eventData.pointerId;
+                    _zoomTouchPosition = eventData.position;
+                    _gestureSuppressed = true;
+                    _ownedPointers.Add(eventData.pointerId);
+                    if (map)
+                    {
+                        _view.BeginMapPinch(_primaryTouchPosition, _zoomTouchPosition);
+                    }
+                    else
+                    {
+                        _offset = Vector2.zero;
+                        _view.SetCharging(false);
+                        _view.SetTouchMovement(Vector2.zero, false);
+                        _view.CloseChoices();
+                    }
+                }
                 return;
             }
             if (_ownership == null || !_ownership.TryAcquire(eventData.pointerId, _region))
@@ -91,62 +103,39 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
 
+            _activePointer = eventData.pointerId;
+            _primaryTouch = bTouch;
+            _primaryTouchPosition = eventData.position;
+            _pressedAt = Time.unscaledTime;
             if (_region == PointerRegion.Combat)
             {
                 _view.CloseStructureActions();
-                _activePointer = eventData.pointerId;
                 _origin = eventData.position;
-                _primaryTouch = bTouch;
-                _primaryTouchPosition = eventData.position;
                 _offset = Vector2.zero;
                 _constructionTap = !_view.UsesTacticalMap;
-                bMapSwipe = _view.CanStartMapSwipe(eventData.position);
-                bMapSwipeCommitted = false;
-                _pressedAt = Time.unscaledTime;
                 _attackSelected = false;
                 _dashArmed = true;
-                _view.SetCharging(!bMapSwipe);
+                _view.SetCharging(true);
                 _view.SetTouchMovement(Vector2.zero, false);
             }
             else if (_region == PointerRegion.Map)
             {
-                _view.BeginBuildGesture(eventData.pointerId, eventData.position);
-            }
-            else if (_region == PointerRegion.Wheel)
-            {
-                if (!_view.BeginWeaponSelection(eventData.position))
+                // A touch that dismisses the palette may still become the first finger of a pinch.
+                _mapTap = !dismissedMapChoices;
+                if (!dismissedMapChoices && (!_view.MapExpanded || _view.MapBuilding))
                 {
-                    _ownership.Release(eventData.pointerId);
-                    return;
+                    _view.BeginBuildGesture(eventData.pointerId, eventData.position);
                 }
-                _activePointer = eventData.pointerId;
             }
             _ownedPointers.Add(eventData.pointerId);
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (_region == PointerRegion.Divider && _ownership.IsOwnedBy(eventData.pointerId, _region))
-            {
-                _view.DragDivider(eventData.position);
-                return;
-            }
-            if (_region == PointerRegion.Map && _ownership.IsOwnedBy(eventData.pointerId, _region))
-            {
-                _view.UpdateBuildGesture(eventData.pointerId, eventData.position);
-                return;
-            }
-            if (_region == PointerRegion.Wheel && _activePointer == eventData.pointerId)
-            {
-                _view.UpdateWeaponSelection(eventData.position);
-                return;
-            }
-            if (_region != PointerRegion.Combat ||
-                !_ownership.IsOwnedBy(eventData.pointerId, PointerRegion.Combat))
+            if (!_ownership.IsOwnedBy(eventData.pointerId, _region))
             {
                 return;
             }
-
             if (_gestureSuppressed)
             {
                 if (_activePointer != int.MinValue && _zoomPointer != int.MinValue)
@@ -160,6 +149,11 @@ namespace VaticanDefendor.Client.Shell
                     {
                         _zoomTouchPosition = eventData.position;
                     }
+                    if (_region == PointerRegion.Map)
+                    {
+                        _view.UpdateMapPinch(_primaryTouchPosition, _zoomTouchPosition);
+                        return;
+                    }
                     float DistanceNow = Vector2.Distance(_primaryTouchPosition, _zoomTouchPosition);
                     if (PreviousDistance > 1 && DistanceNow > 1)
                     {
@@ -172,25 +166,31 @@ namespace VaticanDefendor.Client.Shell
             {
                 return;
             }
-            if (bMapSwipe)
+            _primaryTouchPosition = eventData.position;
+            if (_region == PointerRegion.Map)
             {
-                Vector2 Offset = eventData.position - _origin;
-                if (!bMapSwipeCommitted && Mathf.Abs(Offset.y) >= _view.MapSwipeDistance &&
-                    Mathf.Abs(Offset.y) > Mathf.Abs(Offset.x))
+                _mapTap &= (eventData.position - eventData.pressPosition).magnitude < _radius * 0.3f;
+                if (_view.MapExpanded && !_view.DrawingMapWall)
                 {
-                    bMapSwipeCommitted = true;
-                    _view.SwipeMap(Offset.y < 0);
+                    if (!_mapTap)
+                    {
+                        _view.CancelBuildGesture();
+                        _view.PanMap(eventData.delta);
+                    }
+                }
+                else
+                {
+                    _view.UpdateBuildGesture(eventData.pointerId, eventData.position);
                 }
                 return;
             }
-            _primaryTouchPosition = eventData.position;
             _offset = eventData.position - _origin;
             float Distance = _offset.magnitude;
             float CenterRadius = _view.CenterRadius;
             if (_constructionTap && Distance > CenterRadius)
             {
                 _constructionTap = false;
-                _view.CloseConstructionMenu();
+                _view.CloseChoices();
             }
             bool bReady = !_attackSelected && _view.IsSpecialCharged;
             bool bOuter = Distance >= _radius;
@@ -235,10 +235,6 @@ namespace VaticanDefendor.Client.Shell
                 }
             }
 
-            if (_region == PointerRegion.Map)
-            {
-                _view.EndBuildGesture(eventData.pointerId, eventData.position);
-            }
             _ownership.Release(eventData.pointerId);
             _ownedPointers.Remove(eventData.pointerId);
             if (_gestureSuppressed)
@@ -254,21 +250,39 @@ namespace VaticanDefendor.Client.Shell
                 _gestureSuppressed = _activePointer != int.MinValue || _zoomPointer != int.MinValue;
                 return;
             }
-            if (_region == PointerRegion.Wheel && _activePointer == eventData.pointerId)
+            if (_region == PointerRegion.Map)
             {
                 _activePointer = int.MinValue;
-                _view.EndWeaponSelection(eventData.position);
+                Vector2 delta = eventData.position - eventData.pressPosition;
+                bool stationary = _mapTap && delta.magnitude < _radius * 0.3f;
+                if (_view.MapBuilding)
+                {
+                    // A drag pans the map unless the selected tool draws a wall.
+                    if ((stationary || _view.DrawingMapWall) && eventData.pointerCurrentRaycast.gameObject == gameObject)
+                    {
+                        _view.EndBuildGesture(eventData.pointerId, eventData.position);
+                    }
+                    else
+                    {
+                        _view.CancelBuildGesture();
+                    }
+                }
+                else
+                {
+                    if (!_view.MapExpanded)
+                    {
+                        _view.EndMapSwipe(delta);
+                        _view.EndBuildGesture(eventData.pointerId, eventData.position);
+                    }
+                    if (stationary && Time.unscaledTime - _pressedAt <= 0.35f)
+                    {
+                        _view.ToggleMap();
+                    }
+                }
                 return;
             }
             if (_activePointer == eventData.pointerId)
             {
-                if (bMapSwipe)
-                {
-                    bMapSwipe = false;
-                    bMapSwipeCommitted = false;
-                    _activePointer = int.MinValue;
-                    return;
-                }
                 _view.SetCharging(false);
                 Vector2 Offset = eventData.position - _origin;
                 bool bPlaceConstruction = _constructionTap && Time.unscaledTime - _pressedAt <= ConstructionTapSeconds &&
@@ -321,18 +335,12 @@ namespace VaticanDefendor.Client.Shell
                 _view.CancelBuildGesture();
             }
             _zoomPointer = int.MinValue;
-            bMapSwipe = false;
-            bMapSwipeCommitted = false;
             _gestureSuppressed = false;
             if (_activePointer != int.MinValue)
             {
                 _activePointer = int.MinValue;
                 _offset = Vector2.zero;
-                if (_view != null && _region == PointerRegion.Wheel)
-                {
-                    _view.CancelWeaponSelection();
-                }
-                else if (_view != null)
+                if (_region == PointerRegion.Combat && _view != null)
                 {
                     _view.SetCharging(false);
                     _view.SetTouchMovement(Vector2.zero, false);

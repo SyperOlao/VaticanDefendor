@@ -73,9 +73,7 @@ public static class CombatHudVerification
             ClientPointerSurface Surface = Joystick.GetComponent<ClientPointerSurface>();
             RectTransform Area = Joystick.rectTransform;
             Require(Joystick.DefaultCenter.x > Area.rect.center.x, "The resting joystick is not on the right.");
-            Require(!_view.CanStartMapSwipe(RectTransformUtility.WorldToScreenPoint(null, Area.TransformPoint(Joystick.DefaultCenter))),
-                "The map swipe zone overlaps the joystick center.");
-            Check("Default joystick is on the right and its center belongs to combat input");
+            Check("Default joystick is on the right");
             _origin = RectTransformUtility.WorldToScreenPoint(null, Area.TransformPoint(Area.rect.min + new Vector2(190, 300)));
             float Scale = _view.GetComponent<Canvas>().scaleFactor;
             _walking = _origin + Vector2.left * 36 * Scale;
@@ -105,9 +103,15 @@ public static class CombatHudVerification
             Touch(2, UnityEngine.InputSystem.TouchPhase.Ended, _origin + Vector2.right * 180 * Scale);
             Check("Second combat finger preserves the active gesture");
             float BeforeSprint = _server.EntityManager.GetComponentData<HeroCombatStamina>(_hero).Current;
-            Vector2 SprintPosition = _origin + Vector2.left * 95 * Scale;
+            // Dash back inland. A dash blocked by the riverbank costs no stamina.
+            Vector2 SprintPosition = _origin + Vector2.right * 95 * Scale;
             Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, SprintPosition);
-            yield return new WaitForSecondsRealtime(0.25f);
+            float deadline = Time.realtimeSinceStartup + 1;
+            while (Time.realtimeSinceStartup < deadline &&
+                _server.EntityManager.GetComponentData<HeroCombatStamina>(_hero).Current >= BeforeSprint)
+            {
+                yield return null;
+            }
             Require(_server.EntityManager.GetComponentData<HeroMoveInput>(_hero).Run != 0, "The outer ring did not request running.");
             Require(_server.EntityManager.GetComponentData<HeroCombatStamina>(_hero).Current < BeforeSprint, "Running did not consume stamina.");
             Check("Outer ring drives running and stamina consumption");
@@ -118,147 +122,248 @@ public static class CombatHudVerification
                 "Releasing the joystick did not stop movement.");
             Check("Pointer release stops movement");
             RectTransform Split = (RectTransform)_view.transform.Find("PhoneSafeArea/SplitContainer");
-            RectTransform Divider = (RectTransform)Split.Find("CurtainHandle");
-            Vector2 DividerPoint = RectTransformUtility.WorldToScreenPoint(null, Divider.TransformPoint(Divider.rect.center));
-            float SplitBottom = RectTransformUtility.WorldToScreenPoint(null, Split.TransformPoint(Split.rect.min)).y;
-            float SplitTop = RectTransformUtility.WorldToScreenPoint(null, Split.TransformPoint(Split.rect.max)).y;
-            float OriginalFraction = 1 - Divider.anchorMin.y;
-            using var ServerClock = _server.EntityManager.CreateEntityQuery(typeof(RunSimulationTime), typeof(RunActivityState));
-            var Client = (World)typeof(RiverNetworkPlayVerification).GetField("_client", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
-            using var ClientClock = Client.EntityManager.CreateEntityQuery(typeof(RunActivityState));
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, DividerPoint);
-            yield return new WaitForSecondsRealtime(0.1f);
-            foreach (float Fraction in new[] { 0.4f, 0.35f, 0.7f, 0.1f, OriginalFraction })
+            var map = (RectTransform)Split.Find("TacticalMap");
+            var battle = (RectTransform)Split.Find("BattleViewport/BattleRenderSurface");
+            var corners = new Vector3[4];
+            battle.GetWorldCorners(corners);
+            Require(Vector2.Distance(corners[0], Vector2.zero) < 2 &&
+                Vector2.Distance(corners[2], new Vector2(UnityEngine.Device.Screen.width, UnityEngine.Device.Screen.height)) < 2,
+                "The battle camera does not fill the display.");
+            Require(!Split.Find("CurtainHandle").gameObject.activeSelf && map.anchorMin == Vector2.one &&
+                map.rect.width == map.rect.height, "The minimap is not pinned in the upper right.");
+            var stock = (RectTransform)Split.Find("Resource stock");
+            var vitals = (RectTransform)Split.Find("BattleViewport/BattleVitals");
+            Require(stock.GetComponent<UnityEngine.UI.Graphic>() == null && stock.anchoredPosition.y <=
+                map.anchoredPosition.y - map.rect.height, "Resources should sit below the map without a plate.");
+            Require(stock.anchoredPosition.x == map.anchoredPosition.x && stock.rect.width == map.rect.width,
+                "The resource row should align with both edges of the minimap.");
+            Require(vitals.anchorMax == Vector2.one && vitals.anchoredPosition.x == stock.anchoredPosition.x &&
+                vitals.anchoredPosition.y <= stock.anchoredPosition.y - stock.rect.height &&
+                vitals.rect.width == stock.rect.width, "Wave and church should align below the resources.");
+            Require(vitals.Find("Wave") != null &&
+                vitals.Find("Health") == null && vitals.Find("Stamina") == null, "Old top meters are still present.");
+            foreach (var icon in stock.GetComponentsInChildren<ResourceIconGraphic>())
             {
-                DividerPoint.y = Mathf.Lerp(SplitBottom, SplitTop, 1 - Fraction);
-                Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, DividerPoint);
-                yield return new WaitForSecondsRealtime(0.15f);
-                Require(Mathf.Abs(1 - Divider.anchorMin.y - Mathf.Clamp(Fraction, 0.2f, 0.5f)) < 0.005f,
-                    "The divider lost continuous touch capture or ignored its bounds.");
-                Require(!ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion &&
-                    !ClientClock.GetSingleton<RunActivityState>().bMapSlowMotion,
-                    "Dragging the divider started slow motion without a swipe.");
+                Require(icon.texture != null, "Missing resource artwork.");
+                icon.rectTransform.GetWorldCorners(corners);
+                Require(map.InverseTransformPoint(corners[0]).x >= map.rect.xMin - 0.1f &&
+                    map.InverseTransformPoint(corners[2]).x <= map.rect.xMax + 0.1f,
+                    "A resource icon extends outside the minimap width.");
             }
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, DividerPoint);
-            yield return new WaitForSecondsRealtime(0.1f);
-            Check("Divider follows one continuous touch in both directions and clamps to 20-50 percent");
-            Check("The divider alone never starts slow motion");
-            Transform TacticalMap = Split.Find("TacticalMap");
-            Transform Palette = TacticalMap.Find("BuildingPalette");
-            Transform Hammer = TacticalMap.Find("OpenConstruction");
-            Transform Selection = TacticalMap.Find("CancelSelection");
-            Require(Hammer.gameObject.activeInHierarchy && !Palette.gameObject.activeSelf, "The map did not start with the catalog closed.");
-            yield return Tap(Hammer);
-            Require(Palette.gameObject.activeInHierarchy && !Hammer.gameObject.activeSelf, "The hammer did not open the catalog.");
-            Capture("ConstructionGrid");
-            yield return Tap(Palette.Find("CloseConstruction"));
-            Require(!Palette.gameObject.activeSelf && !Selection.gameObject.activeSelf, "Closing the catalog selected a building.");
-            Check("Hammer opens the construction grid and close returns to the map without selecting");
-            const float CustomFraction = 0.35f;
-            _view.DragDivider(new Vector2(DividerPoint.x, Mathf.Lerp(SplitBottom, SplitTop, 1 - CustomFraction)));
-            yield return new WaitForSecondsRealtime(0.2f);
-            using var NetworkRate = _server.EntityManager.CreateEntityQuery(typeof(Unity.NetCode.ClientServerTickRate));
-            int TickRate = NetworkRate.GetSingleton<Unity.NetCode.ClientServerTickRate>().SimulationTickRate;
-            foreach (bool bExpanded in new[] { true, false })
+            Check("Minimap, unframed resources and wave stacked at the upper right");
+            Require(vitals.Find("Next wave") == null && vitals.Find("Church integrity/Fill") != null,
+                "Only church integrity should have a bar in the wave display.");
+            if (_view.Gameplay.WavePhase == 0)
             {
-                Vector2 SwipeLocal = Joystick.DefaultCenter + Vector2.right * 90;
-                float SwipeDirection = 1;
-                float ExpectedFraction = 0.2f;
-                if (bExpanded)
-                {
-                    SwipeLocal = Joystick.DefaultCenter + Vector2.up * 130;
-                    SwipeDirection = -1;
-                    ExpectedFraction = 0.5f;
-                }
-                Vector2 SwipeStart = RectTransformUtility.WorldToScreenPoint(null, Area.TransformPoint(SwipeLocal));
-                Require(_view.CanStartMapSwipe(SwipeStart), "The point beside or above the joystick is outside the map swipe zone.");
-                Touch(1, UnityEngine.InputSystem.TouchPhase.Began, SwipeStart);
-                yield return new WaitForSecondsRealtime(0.1f);
-                Require(!Surface.IsGestureActive, "The map swipe started the combat joystick.");
-                Vector2 SwipeEnd = SwipeStart + Vector2.up * (_view.MapSwipeDistance * 1.25f * SwipeDirection);
-                Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, SwipeEnd);
-                yield return new WaitForSecondsRealtime(0.2f);
-                Require(Mathf.Abs(1 - Divider.anchorMin.y - ExpectedFraction) < 0.005f &&
-                    math.lengthsq(_server.EntityManager.GetComponentData<HeroMoveInput>(_hero).Direction) < 0.01f &&
-                    _view.Gameplay.Action.ChargeProgress < 0.01f, "The map swipe missed its target size or leaked combat input.");
-                Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, SwipeEnd);
-                yield return new WaitForSecondsRealtime(0.1f);
-                if (bExpanded)
-                {
-                    Require(ServerClock.GetSingleton<RunActivityState>().Speed == 0.2f &&
-                        ClientClock.GetSingleton<RunActivityState>().Speed == 0.2f,
-                        "Map slow motion did not reach both peers.");
-                    RunSimulationTime BeforeWait = ServerClock.GetSingleton<RunSimulationTime>();
-                    yield return new WaitForSecondsRealtime(2.5f);
-                    RunSimulationTime AfterWait = ServerClock.GetSingleton<RunSimulationTime>();
-                    double Unscaled = (AfterWait.Tick - BeforeWait.Tick) / (double)TickRate;
-                    Require(Unscaled > 2 && Math.Abs(AfterWait.ElapsedSeconds - BeforeWait.ElapsedSeconds - Unscaled * 0.2) < 0.001 &&
-                        ClientClock.GetSingleton<RunActivityState>().Speed == 0.2f,
-                        "The map slowdown expired before movement.");
-                    Check("Swipe holds both peers at 20 percent beyond the previous timeout");
-                }
-                yield return Tap(Hammer);
-                var Grid = Palette.GetComponent<UnityEngine.UI.GridLayoutGroup>();
-                Require(Grid.constraintCount == 4 && Palette.GetComponentsInChildren<UnityEngine.UI.Button>().Length == 8,
-                    "The catalog must show all seven offers and close in four columns.");
-                foreach (UnityEngine.UI.Button Card in Palette.GetComponentsInChildren<UnityEngine.UI.Button>())
-                {
-                    var Corners = new Vector3[4];
-                    ((RectTransform)Card.transform).GetWorldCorners(Corners);
-                    foreach (Vector3 Corner in Corners)
-                    {
-                        Require(RectTransformUtility.RectangleContainsScreenPoint((RectTransform)Palette,
-                            RectTransformUtility.WorldToScreenPoint(null, Corner)), "A building card is outside the visible grid.");
-                    }
-                }
-                yield return Tap(Palette.Find("HealingShrine"));
-                Require(!Palette.gameObject.activeSelf && Selection.gameObject.activeInHierarchy,
-                    "Choosing the last building did not return to placement on the map.");
-                yield return Tap(Selection);
-                Require(!Selection.gameObject.activeSelf && Hammer.gameObject.activeInHierarchy, "Cancel did not clear the selection.");
+                var countdown = vitals.Find("Countdown").GetComponent<TMPro.TMP_Text>();
+                Require(countdown.isActiveAndEnabled && !string.IsNullOrEmpty(countdown.text),
+                    "The initial wave countdown should remain visible.");
             }
-            Check("All offers fit at both map limits and the last offer can be selected and canceled");
-            Check("Swipe down above the joystick expands the map; swipe up beside it collapses without movement or charging");
-            _view.DragDivider(new Vector2(DividerPoint.x, Mathf.Lerp(SplitBottom, SplitTop, 0.6f)));
-            yield return new WaitForSecondsRealtime(0.2f);
-            Require(ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion &&
-                ClientClock.GetSingleton<RunActivityState>().bMapSlowMotion,
-                "The building catalog, upward swipe or divider canceled slow motion.");
-            _view.SwipeMap(true);
-            Vector2 StickCenter = RectTransformUtility.WorldToScreenPoint(null, Area.TransformPoint(Joystick.DefaultCenter));
-            Vector2 StickWalk = StickCenter + Vector2.left * 36 * Scale;
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, StickCenter);
-            yield return new WaitForSecondsRealtime(0.2f);
-            Require(ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion && Mathf.Abs(Divider.anchorMin.y - 0.5f) < 0.005f,
-                "Touching the stick without movement canceled slow motion.");
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, StickWalk);
+            Capture("Battle");
+            var image = battle.GetComponent<CombatRenderSurface>().Image;
+            CombatHealth health = _server.EntityManager.GetComponentData<CombatHealth>(_hero);
+            float originalHealth = health.Current;
+            var stamina = _server.EntityManager.GetComponentData<HeroCombatStamina>(_hero);
+            float originalStamina = stamina.Current;
+            stamina.Current = 0;
+            _server.EntityManager.SetComponentData(_hero, stamina);
+            health.Current = health.Maximum * 0.12f;
+            _server.EntityManager.SetComponentData(_hero, health);
+            deadline = Time.realtimeSinceStartup + 2;
+            do
+            {
+                _server.EntityManager.SetComponentData(_hero, stamina);
+                yield return null;
+            }
+            while (Time.realtimeSinceStartup < deadline && (!image.material.HasProperty("_Severity") ||
+                image.material.GetFloat("_Severity") < 0.5f || _view.Gameplay.Stamina >= _view.Gameplay.MaximumStamina * 0.25f));
+            yield return new WaitForEndOfFrame();
+            Require(image.material.HasProperty("_Severity") && image.material.GetFloat("_Severity") > 0.5f,
+                "Low health did not grade the battle view.");
+            Require(_view.Gameplay.Stamina < _view.Gameplay.MaximumStamina * 0.45f,
+                "The exhaustion cue did not receive low server stamina.");
+            using (var wounds = World.DefaultGameObjectInjectionWorld.EntityManager.CreateEntityQuery(typeof(CharacterWounds)))
+            using (var parts = wounds.ToComponentDataArray<CharacterWounds>(Unity.Collections.Allocator.Temp))
+            {
+                bool injured = false;
+                foreach (var part in parts)
+                {
+                    injured |= part.Value > 0.5f;
+                }
+                Require(injured, "No character mesh received the injury level.");
+            }
+            Check("Low stamina reaches the controls and wounds reach the skinned mesh");
+            Capture("Wounded");
+            stamina = _server.EntityManager.GetComponentData<HeroCombatStamina>(_hero);
+            stamina.Current = originalStamina;
+            _server.EntityManager.SetComponentData(_hero, stamina);
+            health = _server.EntityManager.GetComponentData<CombatHealth>(_hero);
+            health.Current = originalHealth;
+            _server.EntityManager.SetComponentData(_hero, health);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Require(!image.material.HasProperty("_Severity") || image.material.GetFloat("_Severity") == 0,
+                "Healing did not restore the battle colors.");
+            Check("Injury grading follows server health and clears on recovery");
+
+            Vector2 mapSize = map.rect.size;
+            var palette = Split.Find("BuildingPalette").GetComponent<UnityEngine.UI.ScrollRect>();
+            Transform hammer = Split.Find("OpenConstruction");
+            Transform selection = Split.Find("CancelSelection");
+            Transform weapons = Split.Find("WeaponSelection");
+            Transform sword = Split.Find("OpenWeapons");
+            Require(hammer.gameObject.activeInHierarchy && sword.gameObject.activeInHierarchy && !_view.ChoicesOpen,
+                "The catalog must start closed with both shortcuts.");
+            yield return Tap(hammer);
+            Require(palette.isActiveAndEnabled && palette.content.childCount == 7 &&
+                !hammer.gameObject.activeSelf && sword.gameObject.activeInHierarchy, "Expected only the weapon switch.");
+            var catalog = (RectTransform)palette.transform;
+            Require(catalog.anchoredPosition.y + catalog.rect.height <= Split.rect.height +
+                vitals.anchoredPosition.y - vitals.rect.height, "The construction slider covers the wave.");
+            yield return new WaitForSecondsRealtime(0.1f);
+            Capture("ConstructionSlider");
+            Vector3 switchPosition = sword.position;
+            yield return Tap(sword);
+            Require(!palette.isActiveAndEnabled && weapons.gameObject.activeInHierarchy &&
+                !sword.gameObject.activeSelf && hammer.gameObject.activeInHierarchy && hammer.position == switchPosition,
+                "Expected only the construction switch at the same position.");
+            yield return Tap(hammer);
+            Require(palette.isActiveAndEnabled && !weapons.gameObject.activeSelf && !selection.gameObject.activeSelf,
+                "Switching back selected an item or left the weapon list open.");
+            Check("A single fixed button switches between choices in both directions");
+            yield return ScrollToEnd(palette);
+            using var serverClock = _server.EntityManager.CreateEntityQuery(typeof(RunActivityState));
+            Require(!serverClock.GetSingleton<RunActivityState>().bMapSlowMotion && !Surface.IsGestureActive &&
+                palette.isActiveAndEnabled && !selection.gameObject.activeSelf && map.rect.size == mapSize,
+                "Scrolling leaked input into the battle or minimap.");
+            yield return Tap(palette.content.GetChild(palette.content.childCount - 1));
+            Require(!_view.ChoicesOpen && selection.gameObject.activeInHierarchy && hammer.gameObject.activeInHierarchy &&
+                sword.gameObject.activeInHierarchy, "Building selection did not close the list and restore both shortcuts.");
+            var selectedIcon = Array.Find(selection.GetComponentsInChildren<UnityEngine.UI.RawImage>(),
+                icon => icon.transform.parent == selection);
+            Require(selectedIcon != null && selectedIcon.rectTransform.rect.width == selectedIcon.rectTransform.rect.height,
+                "Selected building artwork is missing or stretched.");
+            Capture("SelectedBuilding");
+            yield return Tap(selection);
+            Require(!selection.gameObject.activeSelf, "Cancel did not clear the selection.");
+            Check("Fullscreen battle, static minimap, category switch, scroll and cancel");
+
+            yield return Tap(map);
+            Require(_view.MapExpanded && _view.transform.Find("CloseMap").gameObject.activeInHierarchy,
+                "Tapping the minimap should open the full-screen map.");
+            map.GetWorldCorners(corners);
+            Require(Vector2.Distance(corners[0], Vector2.zero) < 2 &&
+                Vector2.Distance(corners[2], new Vector2(UnityEngine.Device.Screen.width, UnityEngine.Device.Screen.height)) < 2,
+                "Expanded map does not cover the display.");
+            Capture("ExpandedMap");
+            Vector2 center = RectTransformUtility.WorldToScreenPoint(null, map.TransformPoint(map.rect.center));
+            Camera mapCamera = map.Find("TacticalMapCanvas").GetComponent<CombatRenderSurface>().OutputCamera;
+            yield return Tap(hammer);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Require(_view.MapExpanded && palette.isActiveAndEnabled && !sword.gameObject.activeInHierarchy,
+                "Expanded map should expose only the construction palette.");
+            Capture("MapPalette");
+            yield return Tap(palette.content.Find("Tower"));
+            Require(_view.MapBuilding && selection.gameObject.activeInHierarchy && !_view.ChoicesOpen,
+                "Choosing a tower should keep the map open for placement.");
+            var modelField = typeof(ClientShellView).GetField("_model", BindingFlags.Instance | BindingFlags.NonPublic);
+            ClientConstructionSnapshot Construction() => ((ClientShellViewModel)modelField.GetValue(_view)).Construction;
+            uint previousOperation = Construction().LastOperationId;
+            Vector3 beforePan = mapCamera.transform.position;
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, center);
+            yield return new WaitForSecondsRealtime(0.08f);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, center + Vector2.right * 100 * Scale);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, center + Vector2.right * 100 * Scale);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Require(_view.MapExpanded && mapCamera.transform.position != beforePan &&
+                !Surface.IsGestureActive && !serverClock.GetSingleton<RunActivityState>().bMapSlowMotion,
+                "Panning should move only the expanded map.");
+            Require(Construction().LastOperationId == previousOperation, "Panning placed the selected tower.");
+            Vector2 MapPoint(float x, float z)
+            {
+                Vector3 point = mapCamera.WorldToViewportPoint(new Vector3(x, 0, z));
+                return RectTransformUtility.WorldToScreenPoint(null, map.TransformPoint(
+                    map.rect.min + Vector2.Scale(point, map.rect.size)));
+            }
+            float originalSize = mapCamera.orthographicSize;
+            Vector2 focus = center + new Vector2(0.18f * center.x, -0.15f * center.y);
+            Vector3 anchor = mapCamera.ViewportToWorldPoint(new Vector3(focus.x / corners[2].x, focus.y / corners[2].y, 0));
+            yield return PinchMap(focus, center.x * 0.24f, center.x * 0.48f);
+            Require(Mathf.Abs(mapCamera.orthographicSize * 2 - originalSize) < 0.1f &&
+                Vector2.Distance(MapPoint(anchor.x, anchor.z), focus) < 2,
+                "Spreading two fingers should zoom into the point between them.");
+            Require(_view.MapBuilding && Construction().LastOperationId == previousOperation,
+                "Zooming placed or deselected the tower.");
+            Capture("MapZoom");
+            Vector2 towerPoint = MapPoint(1, -6);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, towerPoint);
+            yield return new WaitForSecondsRealtime(0.12f);
+            Capture("MapPlacement");
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, towerPoint);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Debug.Log($"[CombatHudVerification] Tower operation {Construction().LastOperationId} {Construction().LastOutcome}");
+            Require(Construction().LastOperationId != previousOperation && _view.MapExpanded,
+                "A tower tap should reach the server without closing the map.");
+            previousOperation = Construction().LastOperationId;
+            yield return Tap(hammer);
+            yield return Tap(palette.content.Find("Wall"));
+            Require(_view.DrawingMapWall, "Wall selection is missing on the map.");
+            yield return PinchMap(center, center.x * 0.48f, center.x * 0.36f, true);
+            Require(_view.DrawingMapWall && Construction().LastOperationId == previousOperation &&
+                Mathf.Abs(mapCamera.orthographicSize * 1.5f - originalSize) < 0.1f,
+                "Pinching in should zoom out without submitting a wall.");
+            Check("Map pinch preserves focus, selection and resources in both release orders");
+            Vector2 wallStart = MapPoint(-5, -4);
+            Vector2 wallEnd = MapPoint(-5, -9);
+            Vector3 beforeWall = mapCamera.transform.position;
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, wallStart);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, wallEnd);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Capture("MapWall");
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, wallEnd);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Debug.Log($"[CombatHudVerification] Wall operation {Construction().LastOperationId} {Construction().LastOutcome} count {Construction().LastBuiltCount}");
+            Require(_view.MapExpanded && mapCamera.transform.position == beforeWall &&
+                Construction().LastOperationId != previousOperation, "Drawing a wall should submit a build without panning.");
+            Capture("MapBuilt");
+            yield return Tap(selection);
+            Require(!_view.MapBuilding && _view.MapExpanded, "Cancel should return to map navigation.");
+            Check("Expanded map sends tower and wall requests and cancels placement independently");
+            yield return Tap(_view.transform.Find("CloseMap"));
+            Require(!_view.MapExpanded && map.rect.size == mapSize, "Closing the map lost its minimap size.");
+            yield return Tap(map);
+            Require(Mathf.Approximately(mapCamera.orthographicSize, originalSize), "Reopening should restore the map overview.");
+            yield return Tap(hammer);
+            yield return PinchMap(center, center.x * 0.1f, center.x * 0.6f);
+            Require(_view.MapExpanded && !_view.ChoicesOpen && Mathf.Abs(mapCamera.orthographicSize * 4 - originalSize) < 0.1f,
+                "Map zoom should stop at 4x and keep the map open.");
+            yield return PinchMap(center, center.x * 0.6f, center.x * 0.1f);
+            Require(_view.MapExpanded && Mathf.Approximately(mapCamera.orthographicSize, originalSize),
+                "Zooming out should stop at the original map size.");
+            Check("Expanded map zoom limits and reset");
+            yield return Tap(map);
+            Require(!_view.MapExpanded && map.rect.size == mapSize, "Repeated tap did not restore the minimap.");
+            Check("Fullscreen map opens, pans and closes with the button or a second tap");
+
+            Vector2 mapCenter = RectTransformUtility.WorldToScreenPoint(null, map.TransformPoint(map.rect.center));
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, mapCenter);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, mapCenter - Vector2.up * 100 * Scale);
+            yield return new WaitForSecondsRealtime(0.1f);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, mapCenter - Vector2.up * 100 * Scale);
             yield return new WaitForSecondsRealtime(0.3f);
-            Require(!ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion &&
-                !ClientClock.GetSingleton<RunActivityState>().bMapSlowMotion &&
-                Mathf.Abs(1 - Divider.anchorMin.y - CustomFraction) < 0.005f &&
-                _server.EntityManager.GetComponentData<HeroMoveInput>(_hero).Direction.x < -0.2f,
-                "First movement did not restore the previous map size and normal speed while walking.");
-            Check("Only stick movement ends slow motion and restores the original split without losing input");
-            _view.SwipeMap(true);
-            yield return new WaitForSecondsRealtime(0.2f);
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, StickWalk);
-            yield return new WaitForSecondsRealtime(0.2f);
-            Require(ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion,
-                "Movement held before activation or its release ended slow motion.");
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, StickCenter);
+            Require(serverClock.GetSingleton<RunActivityState>().bMapSlowMotion && map.rect.size == mapSize,
+                "Map swipe should slow time without resizing.");
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, _origin);
             yield return new WaitForSecondsRealtime(0.1f);
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, StickWalk);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, _walking);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Require(!serverClock.GetSingleton<RunActivityState>().bMapSlowMotion, "Movement did not restore normal speed.");
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, _walking);
             yield return new WaitForSecondsRealtime(0.2f);
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, StickWalk);
-            yield return new WaitForSecondsRealtime(0.2f);
-            Require(!ServerClock.GetSingleton<RunActivityState>().bMapSlowMotion, "A new movement failed to resume gameplay.");
-            Check("The swipe waits for new movement after activation");
-            _view.DragDivider(new Vector2(DividerPoint.x, Mathf.Lerp(SplitBottom, SplitTop, 1 - OriginalFraction)));
-            HeroActionState Action = _server.EntityManager.GetComponentData<HeroActionState>(_hero);
-            Action.Combo = Action.ComboRequired;
-            Action.ComboIdle = 0;
-            Action.SpecialRemaining = 0;
-            _server.EntityManager.SetComponentData(_hero, Action);
+            Check("Map slowdown and movement recovery preserve the minimap size");
+            HeroActionState Action = PrepareCharge();
             yield return new WaitForSecondsRealtime(0.25f);
             Touch(1, UnityEngine.InputSystem.TouchPhase.Began, _origin);
             yield return new WaitForSecondsRealtime(_view.ChargeSeconds + 0.35f);
@@ -271,56 +376,55 @@ public static class CombatHudVerification
                 "Moving between the center and the outer zone discarded the ready charge or moved the hero.");
             Check("Ready special survives between gesture zones");
             Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, _origin + Vector2.right * 65 * Scale);
-            yield return new WaitForSecondsRealtime(0.25f);
+            deadline = Time.realtimeSinceStartup + 1;
+            while (Time.realtimeSinceStartup < deadline &&
+                _server.EntityManager.GetComponentData<HeroActionState>(_hero).SpecialUses == Action.SpecialUses)
+            {
+                yield return null;
+            }
             Require(_server.EntityManager.GetComponentData<HeroActionState>(_hero).SpecialUses > Action.SpecialUses,
                 "Dragging the charged center did not execute the special ability.");
             Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, _origin + Vector2.right * 65 * Scale);
             Check("Charged drag executes the server special ability");
             yield return new WaitForSecondsRealtime(1.1f);
 
-            ClientWeaponWheel Wheel = _view.GetComponentInChildren<ClientWeaponWheel>(true);
-            RectTransform Dock = (RectTransform)_view.GetComponentInChildren<ClientWeaponDockGraphic>().transform.Find("EquippedWeapon");
-            Vector2 DockPoint = RectTransformUtility.WorldToScreenPoint(null, Dock.TransformPoint(Dock.rect.center));
-            Rect Bounds = Wheel.rectTransform.rect;
-            Vector2 WheelCenter = new Vector2(Bounds.center.x, Mathf.Lerp(Bounds.yMin, Bounds.yMax, 0.30f));
-            Vector2 AxeSector = RectTransformUtility.WorldToScreenPoint(null,
-                Wheel.rectTransform.TransformPoint(WheelCenter + new Vector2(-54, 35)));
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, DockPoint);
+            yield return Tap(sword);
+            var weaponScroll = weapons.GetComponent<UnityEngine.UI.ScrollRect>();
+            Require(weaponScroll.isActiveAndEnabled && weaponScroll.content.childCount == _view.Gameplay.Weapons.Length,
+                "The weapon list does not match the equipped slots.");
             yield return new WaitForSecondsRealtime(0.1f);
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, AxeSector);
-            yield return new WaitForSecondsRealtime(0.15f);
-            Require(Wheel.gameObject.activeInHierarchy &&
-                _server.EntityManager.GetComponentData<HeroActionState>(_hero).ActiveSlot == 0,
-                "The weapon wheel did not open, or applied selection before release.");
-            Capture("WeaponWheel");
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, AxeSector);
+            Capture("WeaponSlider");
+            yield return SwipeAndSettle(weaponScroll);
+            Capture("WeaponSliderEnd");
+            Require(_server.EntityManager.GetComponentData<HeroActionState>(_hero).ActiveSlot == 0,
+                "Scrolling changed the equipped weapon.");
+            yield return Tap(weaponScroll.content.Find("WeaponSlot2"));
             yield return new WaitForSecondsRealtime(0.3f);
-            Require(!Wheel.gameObject.activeSelf &&
-                _server.EntityManager.GetComponentData<HeroActionState>(_hero).ActiveSlot == 2 &&
-                _view.Gameplay.Action.ActiveSlot == 2, "Releasing the weapon sector did not equip its slot on both peers.");
-            Check("Weapon wheel release equips the selected slot on both peers");
+            Require(!_view.ChoicesOpen && _server.EntityManager.GetComponentData<HeroActionState>(_hero).ActiveSlot == 2 &&
+                _view.Gameplay.Action.ActiveSlot == 2, "Tapping the weapon card did not equip its slot on both peers.");
+            Require(hammer.gameObject.activeInHierarchy && sword.gameObject.activeInHierarchy,
+                "Weapon selection did not restore both shortcuts.");
+            yield return Tap(sword);
+            yield return Tap(Area);
+            Require(!_view.ChoicesOpen && _view.Gameplay.Action.ActiveSlot == 2, "Closing changed the active slot.");
+            Check("Weapon tap equips on both peers and dismissal preserves the slot");
 
-            Vector2 SwordSector = RectTransformUtility.WorldToScreenPoint(null,
-                Wheel.rectTransform.TransformPoint(WheelCenter + new Vector2(54, 35)));
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, DockPoint);
-            yield return new WaitForSecondsRealtime(0.1f);
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, SwordSector);
-            yield return new WaitForSecondsRealtime(0.1f);
-            Touch(1, UnityEngine.InputSystem.TouchPhase.Canceled, SwordSector);
-            yield return new WaitForSecondsRealtime(0.2f);
-            Require(!Wheel.gameObject.activeSelf && _server.EntityManager.GetComponentData<HeroActionState>(_hero).ActiveSlot == 2,
-                "A canceled weapon gesture equipped its highlighted sector.");
-            Check("Canceled weapon gesture preserves the equipped slot");
-
-            Action = _server.EntityManager.GetComponentData<HeroActionState>(_hero);
-            Action.Combo = Action.ComboRequired;
-            Action.ComboIdle = 0;
-            _server.EntityManager.SetComponentData(_hero, Action);
+            PrepareCharge();
             yield return new WaitForSecondsRealtime(0.2f);
             Touch(1, UnityEngine.InputSystem.TouchPhase.Began, _origin);
-            yield return new WaitForSecondsRealtime(_view.ChargeSeconds + 0.3f);
+            deadline = Time.realtimeSinceStartup + _view.ChargeSeconds + 1.5f;
+            while (!_view.IsSpecialCharged && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
+            Require(_view.IsSpecialCharged, "Closing choices prevented the next charge.");
             Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, _origin);
-            yield return new WaitForSecondsRealtime(0.2f);
+            deadline = Time.realtimeSinceStartup + 1;
+            while (Time.realtimeSinceStartup < deadline &&
+                _server.EntityManager.GetComponentData<HeroActionState>(_hero).DamageBonusRemaining <= 0)
+            {
+                yield return null;
+            }
             Require(_server.EntityManager.GetComponentData<HeroActionState>(_hero).DamageBonusRemaining > 0 &&
                 _server.EntityManager.GetComponentData<HeroCombatStamina>(_hero).Current > 100,
                 "Releasing a charged center did not execute the equipped axe defense.");
@@ -351,7 +455,7 @@ public static class CombatHudVerification
                 Previews.Remove(DestroyedPreview);
             }
             _state = "Passed";
-            System.IO.File.WriteAllText("M:/Prototypes/VaticanDefendor/Builds/CombatHud/Checks.json", "[\"" + string.Join("\",\"", _checks) + "\"]");
+            System.IO.File.WriteAllText("Builds/CombatHud/Checks.json", "[\"" + string.Join("\",\"", _checks) + "\"]");
             Debug.Log("[CombatHudVerification] PASS: real touch, walking, running, stamina, multi-touch, charge, special and cancellation.");
         }
         finally
@@ -359,6 +463,62 @@ public static class CombatHudVerification
             _view.GetComponentInChildren<ClientJoystickGraphic>(true).GetComponent<ClientPointerSurface>().CancelInput();
             InputSystem.RemoveDevice(_touchscreen);
         }
+    }
+
+    private static IEnumerator SwipeAndSettle(UnityEngine.UI.ScrollRect scroll)
+    {
+        RectTransform viewport = scroll.viewport;
+        float range = scroll.content.rect.height - viewport.rect.height;
+        Vector2 start = RectTransformUtility.WorldToScreenPoint(null, viewport.TransformPoint(viewport.rect.center));
+        Vector2 drag = Vector2.up * (range * 0.62f * _view.GetComponent<Canvas>().scaleFactor);
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Began, start);
+        yield return new WaitForSecondsRealtime(0.08f);
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, start + drag * 0.4f);
+        yield return new WaitForSecondsRealtime(0.08f);
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, start + drag);
+        yield return new WaitForSecondsRealtime(0.08f);
+        float released = scroll.content.anchoredPosition.y;
+        Require(released > 0 && released < range, "The partial swipe did not move between rows.");
+        Capture("WeaponSwipe");
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, start + drag);
+        yield return new WaitForSecondsRealtime(0.45f);
+        Require(Mathf.Abs(scroll.content.anchoredPosition.y - range) < 1, "The swipe did not settle on a complete row.");
+        Check("A partial swipe settles on the next weapon without selecting it");
+    }
+
+    private static IEnumerator ScrollToEnd(UnityEngine.UI.ScrollRect scroll)
+    {
+        RectTransform viewport = scroll.viewport;
+        Vector2 start = RectTransformUtility.WorldToScreenPoint(null, viewport.TransformPoint(viewport.rect.center));
+        Vector2 end = start + Vector2.up * scroll.content.rect.height * _view.GetComponent<Canvas>().scaleFactor;
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Began, start);
+        yield return new WaitForSecondsRealtime(0.1f);
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, start + Vector2.up * 24);
+        yield return new WaitForSecondsRealtime(0.1f);
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, end);
+        yield return new WaitForSecondsRealtime(0.1f);
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, end);
+        yield return new WaitForSecondsRealtime(0.2f);
+        Require(scroll.verticalNormalizedPosition < 0.02f, "Swipe did not reach the final card.");
+    }
+
+    private static IEnumerator PinchMap(Vector2 focus, float from, float to, bool releaseSecondFirst = false)
+    {
+        Vector2 start = Vector2.right * from;
+        Vector2 end = Vector2.right * to;
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Began, focus - start);
+        yield return new WaitForSecondsRealtime(0.06f);
+        Touch(2, UnityEngine.InputSystem.TouchPhase.Began, focus + start);
+        yield return new WaitForSecondsRealtime(0.06f);
+        Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, focus - end);
+        Touch(2, UnityEngine.InputSystem.TouchPhase.Moved, focus + end);
+        yield return new WaitForSecondsRealtime(0.1f);
+        int first = releaseSecondFirst ? 2 : 1;
+        Vector2 offset = releaseSecondFirst ? end : -end;
+        Touch(first, UnityEngine.InputSystem.TouchPhase.Ended, focus + offset);
+        yield return new WaitForSecondsRealtime(0.06f);
+        Touch(3 - first, UnityEngine.InputSystem.TouchPhase.Ended, focus - offset);
+        yield return new WaitForSecondsRealtime(0.2f);
     }
 
     private static IEnumerator Tap(Transform Target)
@@ -376,11 +536,26 @@ public static class CombatHudVerification
         InputSystem.QueueStateEvent(_touchscreen, new TouchState { touchId = Identifier, phase = Phase, position = Position, pressure = 1 });
     }
 
+    private static HeroActionState PrepareCharge()
+    {
+        HeroActionState action = _server.EntityManager.GetComponentData<HeroActionState>(_hero);
+        action.Combo = action.ComboRequired;
+        action.ComboIdle = 0;
+        action.ComboPendingLoss = 0;
+        action.SpecialRemaining = 0;
+        // The server clears a shield without an active guard. Keep live enemies from resetting the combo during the gesture.
+        action.GuardRemaining = _view.ChargeSeconds + 2.5f;
+        action.DefenseSlot = action.ActiveSlot;
+        action.Shield = 100;
+        _server.EntityManager.SetComponentData(_hero, action);
+        return action;
+    }
+
     private static void Capture(string Name)
     {
-        System.IO.Directory.CreateDirectory("M:/Prototypes/VaticanDefendor/Builds/CombatHud");
+        System.IO.Directory.CreateDirectory("Builds/CombatHud");
         Texture2D Picture = ScreenCapture.CaptureScreenshotAsTexture();
-        System.IO.File.WriteAllBytes("M:/Prototypes/VaticanDefendor/Builds/CombatHud/" + Name + ".png", Picture.EncodeToPNG());
+        System.IO.File.WriteAllBytes("Builds/CombatHud/" + Name + ".png", Picture.EncodeToPNG());
         UnityEngine.Object.Destroy(Picture);
     }
 

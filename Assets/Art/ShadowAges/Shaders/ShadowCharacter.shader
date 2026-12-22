@@ -13,6 +13,7 @@ Shader "VaticanDefendor/Skinned Character"
         _Metallic ("Metallic", Range(0,1)) = 0
         _UsePacked ("Use packed map", Float) = 0
         [HideInInspector] _SkinMatrixIndex ("Skin matrix index", Float) = 0
+        [HideInInspector] _Wounds ("Hero wounds", Range(0,1)) = 0
         [HideInInspector] _CorpseDissolve ("Corpse dissolve", Range(0,1)) = 0
         [HideInInspector] _CombatLight ("Impact direction, flash and windup", Vector) = (0,0,0,0)
     }
@@ -34,6 +35,7 @@ Shader "VaticanDefendor/Skinned Character"
             float _Metallic;
             float _UsePacked;
             float _SkinMatrixIndex;
+            float _Wounds;
             float _CorpseDissolve;
             float4 _CombatLight;
             float4 _UpgradeColor;
@@ -46,11 +48,13 @@ Shader "VaticanDefendor/Skinned Character"
             UNITY_DOTS_INSTANCING_START(MaterialPropertyMetadata)
                 UNITY_DOTS_INSTANCED_PROP(float4, _BaseColor)
                 UNITY_DOTS_INSTANCED_PROP(float, _SkinMatrixIndex)
+                UNITY_DOTS_INSTANCED_PROP(float, _Wounds)
                 UNITY_DOTS_INSTANCED_PROP(float, _CorpseDissolve)
                 UNITY_DOTS_INSTANCED_PROP(float4, _CombatLight)
                 UNITY_DOTS_INSTANCED_PROP(float4, _UpgradeColor)
             UNITY_DOTS_INSTANCING_END(MaterialPropertyMetadata)
             #define _BaseColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _BaseColor)
+            #define _Wounds UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _Wounds)
             #define _CorpseDissolve UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float, _CorpseDissolve)
             #define _CombatLight UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _CombatLight)
             #define _UpgradeColor UNITY_ACCESS_DOTS_INSTANCED_PROP_WITH_DEFAULT(float4, _UpgradeColor)
@@ -145,6 +149,21 @@ Shader "VaticanDefendor/Skinned Character"
             UNITY_SETUP_INSTANCE_ID(Input);
             ClipCorpse(Input.WorldPosition);
             half4 Base = SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,Input.Coordinates) * _BaseColor;
+            // Stains and torn streaks remain attached to the skinned mesh during motion.
+            half cuts = 0;
+            if (_Wounds > 0)
+            {
+                float2 uv = Input.Coordinates * 13;
+                float2 cell = floor(uv);
+                float seed = CorpseMaskCell(cell);
+                float2 p = frac(uv) - 0.5;
+                p.y += p.x * (seed > 0.5 ? 0.74 : -0.62) + 0.04 * sin(p.x * 17 + seed * 12);
+                float grain = CorpseMaskCell(floor(uv * 16));
+                half patch = 1 - smoothstep(0.08, 0.48, length(p * float2(0.95, 1.65)) + 0.09 * grain);
+                half stain = patch * smoothstep(0.35, 0.8, seed + _Wounds * 0.42) * _Wounds;
+                cuts = (1 - smoothstep(0.025, 0.105, abs(p.y))) * stain;
+                Base.rgb = lerp(Base.rgb, half3(0.20h, 0.009h, 0.006h), saturate(stain * 1.6h));
+            }
             half3 Packed = SAMPLE_TEXTURE2D(_PackedMap,sampler_PackedMap,Input.Coordinates).rgb;
             half3 Normal = UnpackNormal(SAMPLE_TEXTURE2D(_NormalMap,sampler_NormalMap,Input.Coordinates));
             half3 Bitangent = cross(Input.Normal,Input.Tangent.xyz) * Input.Tangent.w;
@@ -166,6 +185,7 @@ Shader "VaticanDefendor/Skinned Character"
             Surface.smoothness = lerp(_Smoothness,1-Packed.g,_UsePacked);
             Surface.occlusion = lerp(1,Packed.r,_UsePacked);
             Surface.emission = SAMPLE_TEXTURE2D(_EmissionMap,sampler_EmissionMap,Input.Coordinates).rgb * _EmissionColor.rgb;
+            Surface.emission += half3(0.23h, 0.008h, 0.004h) * cuts;
             half4 Combat = _CombatLight;
             half Rim = 1 - saturate(abs(dot(Lighting.normalWS, Lighting.viewDirectionWS)));
             half Facing = saturate(dot(Lighting.normalWS.xz, Combat.xy) * 0.65h + 0.35h);

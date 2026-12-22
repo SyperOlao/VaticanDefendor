@@ -6,7 +6,7 @@ using VaticanDefendor.Client.Presentation;
 
 public sealed class ResourceCostView : MonoBehaviour
 {
-    private const float IconWidth = 23;
+    private const float IconWidth = 26;
     private const float TokenInset = IconWidth + 4;
     private readonly ResourceIconGraphic[] Icons = new ResourceIconGraphic[3];
     private readonly TMP_Text[] Amounts = new TMP_Text[3];
@@ -55,7 +55,7 @@ public sealed class ResourceCostView : MonoBehaviour
             Color Tint = SiegeUiTheme.Health;
             if (AvailableResources.Get(Kind) >= Previous.Get(Kind))
             {
-                Tint = SiegeUiTheme.Stamina;
+                Tint = SiegeUiTheme.Ink;
             }
             Amounts[ResourceIndex].color = Tint;
         }

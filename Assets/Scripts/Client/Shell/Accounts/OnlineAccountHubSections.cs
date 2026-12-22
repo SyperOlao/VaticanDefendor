@@ -31,7 +31,7 @@ namespace VaticanDefendor.Client.Accounts
                     : "Нужен онлайн-профиль";
                 string detail = !loading && !failed ? "Рейтинг доступен в онлайн-игре." : null;
                 RectTransform state = AddHubSectionState(page, "Rating", title, detail,
-                    _hubAccount == null ? HubSymbol.Lock : HubSymbol.Rating, failed ? () => Run(_presenter.LoadRating(), "") : null);
+                    _hubAccount == null ? HubSymbol.Lock : HubSymbol.Rating, failed ? () => Run(_presenter.LoadRating, "") : null);
                 Place(state, TopLeft, TopRight, 0, failed ? -382 : -301, 0, -137);
                 return;
             }
@@ -193,7 +193,7 @@ namespace VaticanDefendor.Client.Accounts
                 string detail = !loading && !failed ? "Престиж доступен в онлайн-игре." : null;
                 RectTransform state = AddHubSectionState(page, "Prestige", title, detail,
                     _hubAccount == null ? HubSymbol.Lock : HubSymbol.Prestige,
-                    failed ? () => Run(_presenter.LoadPrestige(), "") : null);
+                    failed ? () => Run(_presenter.LoadPrestige, "") : null);
                 Place(state, TopLeft, TopRight, 0, failed ? -360 : -279, 0, -115);
                 return;
             }
@@ -209,7 +209,7 @@ namespace VaticanDefendor.Client.Accounts
                     ? "Сервер проверяет покупку улучшения."
                     : "Ожидается подтверждение покупки.";
                 RectTransform state = AddHubSectionState(content, "Pending prestige purchase", purchaseStatus,
-                    null, HubSymbol.Prestige, () => Run(_presenter.ResolvePrestigePurchase(catalog.pendingPurchase), ""),
+                    null, HubSymbol.Prestige, () => Run(() => _presenter.ResolvePrestigePurchase(catalog.pendingPurchase), ""),
                     "Проверить покупку");
                 state.gameObject.AddComponent<LayoutElement>().preferredHeight = 236;
             }
@@ -219,7 +219,7 @@ namespace VaticanDefendor.Client.Accounts
                     ? "Сервер проверяет возврат престижа."
                     : "Ожидается возврат престижа.";
                 RectTransform state = AddHubSectionState(content, "Pending prestige reset", title, null, HubSymbol.Prestige,
-                    () => Run(_presenter.ResolvePrestigeReset(catalog.pendingReset), ""), "Проверить сброс");
+                    () => Run(() => _presenter.ResolvePrestigeReset(catalog.pendingReset), ""), "Проверить сброс");
                 state.gameObject.AddComponent<LayoutElement>().preferredHeight = 236;
             }
             if (!pending && !resetting && catalog?.resetQuote is { amount: > 0 } quote && quote.revision?.Length == 64)
@@ -253,7 +253,7 @@ namespace VaticanDefendor.Client.Accounts
 
         private void ShowPrestigeResetConfirmation(PrestigeUpgradesResponse catalog)
         {
-            RectTransform page = BeginHub(HubPage.Prestige);
+            RectTransform page = BeginHub(HubPage.Prestige, HubScreen.Detail);
             RectTransform panel = ReliefPanel(page, "Confirm prestige reset");
             Place(panel, TopLeft, TopRight, 0, -340, 0, -12);
 
@@ -270,7 +270,7 @@ namespace VaticanDefendor.Client.Accounts
             Button cancel = ShopAction(panel, "Cancel prestige reset", "Отмена", () => ShowHubPrestige(catalog), relief: true);
             Place((RectTransform)cancel.transform, Vector2.zero, middle, 24, 20, -8, 91);
             Button confirm = ShopAction(panel, "Confirm prestige reset", "Сбросить",
-                () => Run(_presenter.ResolvePrestigeReset(null, catalog.resetQuote), "Возвращаем престиж…"),
+                () => Run(() => _presenter.ResolvePrestigeReset(null, catalog.resetQuote), "Возвращаем престиж…"),
                 primary: true, relief: true);
             Place((RectTransform)confirm.transform, middle, BottomRight, 8, 20, -24, 91);
         }
@@ -349,7 +349,7 @@ namespace VaticanDefendor.Client.Accounts
             Place(preview.rectTransform, Vector2.zero, BottomRight, 118, 12, -235, 58);
 
             Button buy = ShopAction(row, "Buy prestige level", affordable ? "Улучшить" : "Не хватает",
-                () => Run(_presenter.BuyPrestige(catalog.rulesetId, upgrade), "Покупаем улучшение…"),
+                () => Run(() => _presenter.BuyPrestige(catalog.rulesetId, upgrade), "Покупаем улучшение…"),
                 primary: affordable && !pending, relief: true);
             buy.interactable = affordable && !pending;
             Place((RectTransform)buy.transform, BottomRight, BottomRight, -222, 12, -15, 58);

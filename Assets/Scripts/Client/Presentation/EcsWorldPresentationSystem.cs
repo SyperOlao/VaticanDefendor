@@ -763,6 +763,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
                 {
                     EntityManager.AddComponentData(Child.Value, new URPMaterialPropertyBaseColor { Value = new float4(1) });
                 }
+                EntityManager.AddComponent<CharacterWounds>(Child.Value);
                 EntityManager.AddComponent<CharacterCorpseDissolve>(Child.Value);
                 EntityManager.AddComponent<CharacterCombatLight>(Child.Value);
                 EntityManager.AddComponent<CharacterUpgradeColor>(Child.Value);

@@ -7,8 +7,7 @@ namespace VaticanDefendor.Client.Shell
 {
     public sealed class ClientJoystickGraphic : MaskableGraphic
     {
-        private const int Facets = 12;
-        private const int ArcSegments = 44;
+        private const int ArcSegments = 64;
         private ClientPointerSurface _surface;
         private ClientShellView _view;
         private ClientPresentationDefinition _presentation;
@@ -86,65 +85,54 @@ namespace VaticanDefendor.Client.Shell
             float outerRadius = _presentation.RunRadius;
             float centerRadius = _presentation.CenterRadius;
             bool pushedOut = offset.sqrMagnitude >= movementRadius * movementRadius;
-            DrawBase(mesh, center, outerRadius, movementRadius, opacity, pushedOut);
-            DrawRing(mesh, center, centerRadius + 5, centerRadius + 8, ArcSegments, 1, 0x997252, 0x503632, opacity);
-            DrawRing(mesh, center, centerRadius + 4, centerRadius + 8, ArcSegments, combo,
-                ready ? 0xffebbd : 0xf1c383, 0xb77542, opacity);
-            if (charge > 0)
+            float fatigue = 0;
+            if (!_lesson && _view.Gameplay.MaximumStamina > 0)
             {
-                DrawRing(mesh, center, outerRadius + 5, outerRadius + 9, ArcSegments, 1, 0x7a5b4d, 0x3b292a, opacity);
-                DrawRing(mesh, center, outerRadius + 5, outerRadius + 9, ArcSegments, charge, 0xffffdc, 0xe5ab60, opacity);
+                fatigue = Mathf.InverseLerp(0.45f, 0.08f, _view.Gameplay.Stamina / _view.Gameplay.MaximumStamina);
+            }
+            float effort = fatigue * (0.5f + 0.5f * Mathf.Sin(Time.time * 8));
+            float radius = outerRadius - 3 * effort;
+            const int brass = 0xe9b571;
+            const int ivory = 0xffe6af;
+            DrawDisc(mesh, center + Vector2.down * 3, radius + 3, ArcSegments, 0x25171a, 0x100d12, opacity * 0.8f);
+            DrawDisc(mesh, center, radius, ArcSegments, 0x4d3533, 0x271c25, opacity * 0.84f);
+            DrawRing(mesh, center, radius - 5, radius, ArcSegments, 1, 0xe2b479, 0x81472c, opacity);
+            DrawRing(mesh, center, radius - 9, radius - 7, ArcSegments, 1, 0x9c6545, 0xd49b61, opacity * 0.78f);
+            for (int index = 0; index < 8; index++)
+            {
+                Vector2 normal = Direction(index * Mathf.PI * 0.25f);
+                Vector2 side = new Vector2(-normal.y, normal.x);
+                float length = index % 2 == 0 ? 9 : 4;
+                Vector2 tip = center + normal * (radius - 11);
+                AddTriangle(mesh, tip + side * 4, tip - side * 4, tip - normal * length, Tint(ivory, opacity * 0.8f));
             }
 
             Vector2 knob = center + Vector2.ClampMagnitude(offset, (movementRadius + outerRadius) * 0.5f);
-            if ((knob - center).sqrMagnitude > 1)
+            if (offset.sqrMagnitude > 1)
             {
-                DrawStem(mesh, center, knob, opacity);
+                Vector2 direction = offset.normalized;
+                Vector2 side = new Vector2(-direction.y, direction.x);
+                AddTriangle(mesh, center - side * 8, center + side * 8, knob, Tint(brass, opacity * 0.7f));
+                Vector2 tip = center + direction * (radius + 12);
+                AddTriangle(mesh, tip, tip - direction * 14 + side * 10, tip - direction * 14 - side * 10,
+                    Tint(pushedOut ? brass : ivory, opacity));
             }
-            bool lit = pushedOut || ready && offset.sqrMagnitude <= centerRadius * centerRadius;
-            DrawKnob(mesh, knob, centerRadius, opacity, lit);
-        }
-
-        private static void DrawBase(VertexHelper mesh, Vector2 center, float radius, float movementRadius, float opacity, bool lit)
-        {
-            DrawDisc(mesh, center + Vector2.down * 3, radius + 1, Facets, 0x271b20, 0x141013, opacity);
-            DrawDisc(mesh, center, radius, Facets, 0x5e3a35, 0x2a1c24, opacity);
-            DrawRing(mesh, center, radius - 6, radius, Facets, 1, lit ? 0xffe1a8 : 0xd6ad7b, 0x815439, opacity);
-            DrawRing(mesh, center, radius - 9, radius - 6, Facets, 1, 0x48302f, 0xaf815a, opacity);
-            DrawRing(mesh, center, movementRadius - 1, movementRadius + 2, ArcSegments, 1, 0xb28a66, 0x4c3432, opacity);
-            DrawDisc(mesh, center, movementRadius - 1, ArcSegments, 0x29202a, 0x3b3033, opacity * 0.95f);
-
-            for (int index = 0; index < 4; index++)
+            float grip = centerRadius + 6 - effort * 3;
+            int rim = fatigue > 0.5f ? 0xf3784e : ready || pushedOut ? ivory : brass;
+            DrawDisc(mesh, knob + Vector2.down * 3, grip + 3, ArcSegments, 0x2c181c, 0x110e12, opacity);
+            DrawDisc(mesh, knob, grip, ArcSegments, 0xab4941, 0x451e29, opacity);
+            DrawRing(mesh, knob, grip - 4, grip, ArcSegments, 1, rim, 0x915237, opacity);
+            DrawDisc(mesh, knob + Vector2.up * 2, grip * 0.61f, ArcSegments, 0xdf8056, 0x762d30, opacity);
+            if (combo > 0)
             {
-                Vector2 direction = Direction(index * Mathf.PI * 0.5f);
-                Vector2 cross = new Vector2(-direction.y, direction.x);
-                Vector2 point = center + direction * (movementRadius - 8);
-                AddTriangle(mesh, point + direction * 4, point - cross * 3, point + cross * 3,
-                    Tint(lit ? 0xffd9a0 : 0xb49167, opacity));
+                float timer = _lesson || _view.Gameplay.ComboIdleSeconds <= 0 ? 1 :
+                    Mathf.Clamp01(1 - _view.Gameplay.Action.ComboIdle / _view.Gameplay.ComboIdleSeconds);
+                DrawRing(mesh, center, radius + 3, radius + 7, ArcSegments, combo, brass, brass, opacity * (0.45f + timer * 0.55f));
             }
-        }
-
-        private static void DrawKnob(VertexHelper mesh, Vector2 center, float radius, float opacity, bool lit)
-        {
-            DrawDisc(mesh, center + Vector2.down * 2, radius + 1, Facets, 0x2b1b23, 0x171016, opacity);
-            DrawDisc(mesh, center, radius, Facets, lit ? 0xffe8b7 : 0xe6c08e, 0x936035, opacity);
-            DrawDisc(mesh, center, radius - 4, Facets, lit ? 0xecc07a : 0xb56559, lit ? 0x996031 : 0x562d3b, opacity);
-            float seam = radius * 0.36f;
-            AddTriangle(mesh, center + new Vector2(-seam, seam * 0.6f), center + new Vector2(-seam * 0.15f, seam),
-                center + new Vector2(seam * 0.7f, seam * 0.78f), Tint(lit ? 0xfff0c3 : 0xec9d7f, opacity));
-        }
-
-        private static void DrawStem(VertexHelper mesh, Vector2 center, Vector2 knob, float opacity)
-        {
-            Vector2 direction = (knob - center).normalized;
-            Vector2 cross = new Vector2(-direction.y, direction.x);
-            int first = mesh.currentVertCount;
-            mesh.AddVert(center - cross * 2, Tint(0x87593f, opacity), Vector2.zero);
-            mesh.AddVert(center + cross * 2, Tint(0xc49867, opacity), Vector2.zero);
-            mesh.AddVert(knob + cross * 5, Tint(0xffdda0, opacity), Vector2.zero);
-            mesh.AddVert(knob - cross * 5, Tint(0xa3754d, opacity), Vector2.zero);
-            mesh.AddTriangle(first, first + 1, first + 2);
-            mesh.AddTriangle(first, first + 2, first + 3);
+            if (charge > 0)
+            {
+                DrawRing(mesh, center, radius - 7, radius - 2, ArcSegments, charge, ivory, brass, opacity);
+            }
         }
 
         private static void DrawDisc(VertexHelper mesh, Vector2 center, float radius, int sides, int upper, int lower, float opacity)

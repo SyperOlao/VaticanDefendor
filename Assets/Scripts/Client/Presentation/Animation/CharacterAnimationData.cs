@@ -124,6 +124,7 @@ public struct CharacterVisualRoot : IComponentData
     public float SkeletalBlend;
     public float DashRecovery;
     public float3 Recoil;
+    public float BreathPhase;
     public float ReactionRemaining;
     public EnemyMotionState Enemy;
 }
@@ -182,6 +183,12 @@ public struct CharacterRenderTransform : IComponentData
 {
     public Entity Root;
     public float4x4 LocalMatrix;
+}
+
+[MaterialProperty("_Wounds")]
+public struct CharacterWounds : IComponentData
+{
+    public float Value;
 }
 
 [MaterialProperty("_CorpseDissolve")]

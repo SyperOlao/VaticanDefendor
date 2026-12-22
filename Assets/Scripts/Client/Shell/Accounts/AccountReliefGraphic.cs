@@ -8,7 +8,7 @@ namespace VaticanDefendor.Client.Accounts
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed partial class AccountReliefGraphic : MaskableGraphic
     {
-        private enum Surface { Dock, Icon, Header, Action, Frame, Inset, Experience, Medal, RatingRow }
+        private enum Surface { Icon, Header, Action, Frame, Inset, Experience, Medal, RatingRow, DockFrame, Tab }
 
         private Symbol _symbol;
         private bool _active;
@@ -24,22 +24,31 @@ namespace VaticanDefendor.Client.Accounts
             SetVerticesDirty();
         }
 
-        internal void Configure(Symbol symbol, bool active)
-        {
-            _symbol = symbol;
-            _active = active;
-            SetVerticesDirty();
-        }
-
         internal void ConfigureIcon(Symbol symbol)
         {
             _surface = Surface.Icon;
-            Configure(symbol, active: false);
+            _symbol = symbol;
+            _active = false;
+            SetVerticesDirty();
         }
 
         internal void ConfigurePlate(bool active = false, bool action = false)
         {
             _surface = action ? Surface.Action : Surface.Header;
+            _active = active;
+            SetVerticesDirty();
+        }
+
+        internal void ConfigureDockFrame()
+        {
+            _surface = Surface.DockFrame;
+            SetVerticesDirty();
+        }
+
+        internal void ConfigureTab(Symbol symbol, bool active)
+        {
+            _surface = Surface.Tab;
+            _symbol = symbol;
             _active = active;
             SetVerticesDirty();
         }
@@ -77,8 +86,14 @@ namespace VaticanDefendor.Client.Accounts
                 case Surface.Action:
                     DrawActionPlate(mesh, rect);
                     return;
+                case Surface.DockFrame:
+                    DrawDockFrame(mesh, rect);
+                    return;
+                case Surface.Tab:
+                    DrawTab(mesh, rect);
+                    return;
                 case Surface.Header:
-                    DrawPlate(mesh, rect, false, _active);
+                    DrawPlate(mesh, rect, _active);
                     return;
                 case Surface.Frame:
                     DrawFrame(mesh, rect);
@@ -96,15 +111,8 @@ namespace VaticanDefendor.Client.Accounts
                     DrawRatingRow(mesh, rect);
                     return;
             }
-            bool dock = _surface == Surface.Dock;
-            float size = dock ? Mathf.Min(rect.width - 9, rect.height - 15) : Mathf.Min(rect.width, rect.height);
-            var art = new IconMesh(mesh, rect.center + Vector2.up * (dock ? 2 : 0), size / 91f);
-            if (dock)
-            {
-                DrawPlate(mesh, rect, _symbol == Symbol.Home, _active);
-                art.Solid(0x110f12, new(-44, -31), new(-32, -24), new(29, -24), new(43, -30),
-                    new(34, -37), new(-34, -37));
-            }
+            float size = Mathf.Min(rect.width, rect.height);
+            var art = new IconMesh(mesh, rect.center, size / 91f);
             if (_isAvatar)
             {
                 DrawAvatar(art);
@@ -159,19 +167,19 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        private static void DrawPlate(VertexHelper mesh, Rect rect, bool home, bool active)
+        private static void DrawPlate(VertexHelper mesh, Rect rect, bool active)
         {
             var plate = new IconMesh(mesh, Vector2.zero, 1);
-            float bevel = home ? 18 : 12;
+            const float bevel = 12;
             Rect shadow = Rect.MinMaxRect(rect.xMin, rect.yMin, rect.xMax, rect.yMax - 3);
             plate.Cut(shadow, bevel, 0x24171a, 0x100f12);
             Rect rim = Rect.MinMaxRect(rect.xMin + 1, rect.yMin + 4, rect.xMax - 1, rect.yMax);
-            plate.Cut(rim, bevel, home ? 0xfbd490 : active ? 0xe8bd7d : 0x917656,
-                home ? 0x8c4a29 : active ? 0x895333 : 0x443131);
+            plate.Cut(rim, bevel, active ? 0xe8bd7d : 0x917656,
+                active ? 0x895333 : 0x443131);
             Rect face = Rect.MinMaxRect(rim.xMin + 4, rim.yMin + 6, rim.xMax - 4, rim.yMax - 4);
-            plate.Cut(face, bevel - 3, active ? 0x87373e : home ? 0x553238 : 0x423a39, active ? 0x371b25 : 0x211c22);
+            plate.Cut(face, bevel - 3, active ? 0x87373e : 0x423a39, active ? 0x371b25 : 0x211c22);
 
-            if (home || active)
+            if (active)
             {
                 float width = face.width * 0.34f;
                 plate.Box(face.center.x - width / 2, rim.yMax - 2, face.center.x + width / 2, rim.yMax,

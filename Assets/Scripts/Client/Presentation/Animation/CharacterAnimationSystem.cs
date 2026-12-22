@@ -42,6 +42,7 @@ public partial class CharacterAnimationSystem : SystemBase
             Delta = Delta, SwingDuration = Feel.SwingDuration, SpecialFinishDuration = Feel.SpecialFinishDuration, CorpseDuration = Feel.CorpseDuration,
             ChargeDuration = ChargeDuration, DefenseCastDuration = Feel.DefenseCastDuration,
             Positions = GetComponentLookup<LocalTransform>(true), Health = GetComponentLookup<CombatHealth>(true),
+            Stamina = GetComponentLookup<HeroCombatStamina>(true),
             PredictionTransitions = GetComponentLookup<SwitchPredictionSmoothing>(true),
             WorldTransforms = GetComponentLookup<LocalToWorld>(true),
             Actions = GetComponentLookup<HeroActionState>(true), Impacts = GetComponentLookup<CombatImpactState>(true),
@@ -53,6 +54,7 @@ public partial class CharacterAnimationSystem : SystemBase
         Dependency = new CharacterColorJob
         {
             Roots = GetComponentLookup<CharacterVisualRoot>(true), Impacts = GetComponentLookup<CombatImpactState>(true),
+            Health = GetComponentLookup<CombatHealth>(true),
             Enemies = GetComponentLookup<EnemyCombatTuning>(true),
             Actions = GetComponentLookup<HeroActionState>(true),
             Attacks = GetComponentLookup<EnemyCombatAttackState>(true), FlashDuration = Feel.HitFlashDuration,
@@ -73,6 +75,7 @@ public partial struct CharacterPoseJob : IJobEntity
     [ReadOnly] public ComponentLookup<LocalTransform> Positions;
     [ReadOnly] public ComponentLookup<SwitchPredictionSmoothing> PredictionTransitions;
     [ReadOnly] public ComponentLookup<LocalToWorld> WorldTransforms;
+    [ReadOnly] public ComponentLookup<HeroCombatStamina> Stamina;
     [ReadOnly] public ComponentLookup<CombatHealth> Health;
     [ReadOnly] public ComponentLookup<HeroActionState> Actions;
     [ReadOnly] public ComponentLookup<CombatImpactState> Impacts;
@@ -329,6 +332,14 @@ public partial struct CharacterPoseJob : IJobEntity
                 Weight = math.smoothstep(0, 1, Weight);
             }
         }
+        float breath = 0;
+        if (!bEnemy && !bDead && Root.Mode == 0 && Stamina.TryGetComponent(Root.Owner, out HeroCombatStamina stamina) &&
+            stamina.Maximum > 0)
+        {
+            float fatigue = 1 - math.smoothstep(0.06f, 0.45f, stamina.Current / stamina.Maximum);
+            Root.BreathPhase = math.fmod(Root.BreathPhase + Delta * (5 + 4 * fatigue), 2 * math.PI);
+            breath = fatigue * (0.13f + 0.08f * math.sin(Root.BreathPhase));
+        }
         for (int Bone = 0; Bone < Graph.BoneCount; Bone++)
         {
             CharacterBonePose Pose = SampleState(ref Graph, Root.State, Root.Time, Root.Progress, Parameters, Bone);
@@ -356,6 +367,12 @@ public partial struct CharacterPoseJob : IJobEntity
                 float3 Pelvis = math.lerp(Matrix.c3.xyz, TargetPelvis, Blend);
                 Matrix = math.mul(new float4x4(Bend, float3.zero), Matrix);
                 Matrix.c3 = new float4(Pelvis, 1);
+            }
+            if (breath > 0 && Bone == Graph.Spine)
+            {
+                float4 origin = Matrix.c3;
+                Matrix = math.mul(float4x4.RotateX(breath), Matrix);
+                Matrix.c3 = origin;
             }
             if (Root.ReactionRemaining > 0 && (Bone == Graph.Spine || Bone == Graph.Neck))
             {
@@ -636,6 +653,7 @@ public partial struct CharacterColorJob : IJobEntity
 {
     [ReadOnly] public ComponentLookup<CharacterVisualRoot> Roots;
     [ReadOnly] public ComponentLookup<CombatImpactState> Impacts;
+    [ReadOnly] public ComponentLookup<CombatHealth> Health;
     [ReadOnly] public ComponentLookup<EnemyCombatTuning> Enemies;
     [ReadOnly] public ComponentLookup<EnemyCombatAttackState> Attacks;
     [ReadOnly] public ComponentLookup<HeroActionState> Actions;
@@ -643,15 +661,20 @@ public partial struct CharacterColorJob : IJobEntity
     public bool bLinear;
 
     private void Execute(ref URPMaterialPropertyBaseColor Color, ref CharacterCorpseDissolve Dissolve, ref CharacterCombatLight Light,
-        ref CharacterUpgradeColor Upgrade, in CharacterRenderTransform Binding)
+        ref CharacterUpgradeColor Upgrade, ref CharacterWounds wounds, in CharacterRenderTransform Binding)
     {
         CharacterVisualRoot Root = Roots[Binding.Root];
         float4 Tint = Root.Color;
         Dissolve.Value = 0;
         Light.Value = float4.zero;
         Upgrade.Value = float4.zero;
+        wounds.Value = 0;
         if (Actions.TryGetComponent(Root.Owner, out HeroActionState Action))
         {
+            if (Health.TryGetComponent(Root.Owner, out CombatHealth hp) && hp.Maximum > 0)
+            {
+                wounds.Value = 1 - math.smoothstep(0.05f, 0.52f, hp.Current / hp.Maximum);
+            }
             Upgrade.Value = CombatRenderColor.UpgradeColor(Action.HealthUpgrades);
             if (bLinear)
             {

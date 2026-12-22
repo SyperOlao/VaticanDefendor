@@ -45,6 +45,9 @@ namespace VaticanDefendor.Client.Accounts
             _status.rectTransform.sizeDelta = new Vector2(600, 110);
             _status.color = ShopAccentColor;
             _status.alignment = TextAnchor.MiddleLeft;
+            _status.resizeTextForBestFit = true;
+            _status.resizeTextMinSize = 17;
+            _status.resizeTextMaxSize = 22;
         }
 
         private void LateUpdate()
@@ -104,9 +107,16 @@ namespace VaticanDefendor.Client.Accounts
 
         private void ClearShop(string title, long? balance = null, Action back = null)
         {
-            Clear(null);
             bool inHub = !bShopOverlay && (_hubAccount != null || _localStart != null);
-            RectTransform page = inHub ? AddHubChrome(HubPage.Shop) : _body;
+            RectTransform page = _body;
+            if (inHub)
+            {
+                page = BeginHub(HubPage.Shop, back == null ? HubScreen.Main : HubScreen.Detail);
+            }
+            else
+            {
+                Clear();
+            }
             // Draw the status last so long backend messages stay above the shop surfaces.
             _shopFrame = ShopPanel(page, "WeaponShop", ShopBackgroundColor);
             if (!inHub)
@@ -182,12 +192,12 @@ namespace VaticanDefendor.Client.Accounts
                 return;
             }
             ShopState("Покупка ещё проверяется", "Уточните результат предыдущей покупки.",
-                "Уточнить покупку", () => Run(_presenter.RetryPurchase()));
+                "Уточнить покупку", () => Run(_presenter.RetryPurchase));
         }
 
         public void ShowPurchaseConfirmation(ShopOffer offer, string version, long balance)
         {
-            ClearShop("Подтверждение", balance, () => Run(_presenter.LoadShop()));
+            ClearShop("Подтверждение", balance, () => Run(_presenter.LoadShop));
             RectTransform content = CreateShopList();
             RectTransform summary = ReliefPanel(content, "PurchaseSummary");
             summary.gameObject.AddComponent<LayoutElement>().preferredHeight = 298;
@@ -198,7 +208,7 @@ namespace VaticanDefendor.Client.Accounts
             Text remaining = ShopLabel(summary, "Remaining", "После покупки: " + FormatPrestige(balance - offer.price), 23, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
             Place(remaining.rectTransform, TopLeft, TopRight, 24, -199, -24, -154);
             var confirm = ShopAction(summary, "ConfirmPurchase", "Подтвердить покупку",
-                () => Run(_presenter.Buy(offer.id, version)), primary: true, relief: true);
+                () => Run(() => _presenter.Buy(offer.id, version)), primary: true, relief: true);
             Place(confirm.GetComponent<RectTransform>(), Vector2.zero, BottomRight, 24, 18, -24, 88);
         }
 
@@ -383,7 +393,7 @@ namespace VaticanDefendor.Client.Accounts
             bool inHub = _hubPage == HubPage.Shop;
             Place(_status.rectTransform, Vector2.zero, BottomRight,
                 inHub ? 32 : 0, inHub ? HubContentBottom + 1 : 2, inHub ? -203 : -180, inHub ? HubContentBottom + 65 : 65);
-            Button refresh = ShopAction(_shopFrame, "RefreshShop", "Обновить", () => Run(_presenter.LoadShop()), relief: true);
+            Button refresh = ShopAction(_shopFrame, "RefreshShop", "Обновить", () => Run(_presenter.LoadShop), relief: true);
             Place(refresh.GetComponent<RectTransform>(), BottomRight, BottomRight, -164, 4, 0, 66);
         }
 

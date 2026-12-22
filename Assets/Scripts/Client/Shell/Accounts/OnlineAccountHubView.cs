@@ -13,7 +13,9 @@ namespace VaticanDefendor.Client.Accounts
 {
     public sealed partial class OnlineAccountView
     {
+        // The order also determines which side a page enters from.
         private enum HubPage { None, Shop, Rating, Home, Prestige, Profile, Settings }
+        private enum HubScreen { Main, Detail, ProfileEditor }
 
         private sealed class HubAccount
         {
@@ -25,10 +27,9 @@ namespace VaticanDefendor.Client.Accounts
             public bool HasWeapons;
         }
 
-        private static readonly Color DockSurface = new Color32(27, 24, 25, 250);
-        private const float DockHeight = 132;
-        private const float HubContentBottom = 186;
-        private const float DockSideTabWidth = 0.1775f;
+        private const float DockHeight = 142;
+        private const float HubContentBottom = DockHeight + 40;
+        private const float HubStatusHeight = 78;
         private const double EnergySyncSeconds = 30;
         private static readonly (HubPage Page, HubIcon Icon, string Name)[] HubTabs =
         {
@@ -43,7 +44,16 @@ namespace VaticanDefendor.Client.Accounts
         private Action _localStart;
         private Action _tutorialStart;
         private HubPage _hubPage;
+        private HubScreen _hubScreen;
+        private RectTransform _hubViewport;
         private RectTransform _hubContent;
+        private RectTransform _outgoingPage;
+        private CanvasGroup _incomingGroup;
+        private HubPage _queuedPage;
+        private float _slideDirection;
+        private float _slideProgress;
+        private float _initialBackdropAlpha;
+        private const float SlideDuration = 0.28f;
         private Text _hubEnergyBalance;
         private Text _hubEnergyTimer;
         private Text _profileEnergyBalance;
@@ -56,6 +66,10 @@ namespace VaticanDefendor.Client.Accounts
 
         private void Update()
         {
+            if (_outgoingPage != null)
+            {
+                UpdateHubSlide(Mathf.Min(Time.unscaledDeltaTime, 0.05f));
+            }
             if (_hubPage == HubPage.None || _hubAccount == null || !_canvas.enabled ||
                 !_body.gameObject.activeInHierarchy || !_presenter.HasSession)
             {
@@ -176,6 +190,11 @@ namespace VaticanDefendor.Client.Accounts
 
         private void NavigateHub(HubPage page)
         {
+            if (_outgoingPage != null)
+            {
+                _queuedPage = page;
+                return;
+            }
             if (_hubPage == page)
             {
                 return;
@@ -183,16 +202,16 @@ namespace VaticanDefendor.Client.Accounts
             switch (page)
             {
                 case HubPage.Shop:
-                    Run(_presenter.LoadShop(), "");
+                    Run(_presenter.LoadShop, "");
                     break;
                 case HubPage.Rating:
-                    Run(_presenter.LoadRating(), "");
+                    Run(_presenter.LoadRating, "");
                     break;
                 case HubPage.Home:
                     ShowHubHome();
                     break;
                 case HubPage.Prestige:
-                    Run(_presenter.LoadPrestige(), "");
+                    Run(_presenter.LoadPrestige, "");
                     break;
                 case HubPage.Profile:
                     ShowHubProfile();
@@ -203,23 +222,104 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        private RectTransform BeginHub(HubPage page)
+        private void PrepareHubSlide(HubPage page, HubScreen screen)
         {
-            Clear(null);
-            return AddHubChrome(page);
+            if (page == HubPage.None || !_body.gameObject.activeInHierarchy || !_canvas.enabled)
+            {
+                FinishHubSlide();
+                return;
+            }
+            // A response can replace a loading view while its page is still moving.
+            if (_hubContent == null || (_hubPage == page && _hubScreen == screen))
+            {
+                return;
+            }
+
+            FinishHubSlide();
+            _outgoingPage = _hubContent;
+            _controls.Remove(_outgoingPage.gameObject);
+            _incomingGroup.interactable = false;
+            _incomingGroup.blocksRaycasts = false;
+            _slideDirection = page == _hubPage
+                ? Mathf.Sign((int)screen - (int)_hubScreen)
+                : Mathf.Sign((int)page - (int)_hubPage);
+            _slideProgress = 0;
+            _initialBackdropAlpha = _hubPage == HubPage.Home ? 1 : 0;
         }
 
-        private RectTransform AddHubChrome(HubPage page)
+        private void UpdateHubSlide(float deltaTime)
         {
-            _hubPage = page;
+            _slideProgress += deltaTime / SlideDuration;
+            if (_slideProgress < 1)
+            {
+                PositionHubPages();
+                return;
+            }
+
+            HubPage queued = _queuedPage;
+            FinishHubSlide();
+            if (queued != HubPage.None && _group.interactable)
+            {
+                NavigateHub(queued);
+            }
+        }
+
+        private void PositionHubPages()
+        {
+            float t = Mathf.SmoothStep(0, 1, _slideProgress);
+            SetPageOffset(_outgoingPage, -_slideDirection * t);
+            SetPageOffset(_hubContent, _slideDirection * (1 - t));
+            _accountBackdrop.alpha = Mathf.Lerp(_initialBackdropAlpha, _hubPage == HubPage.Home ? 1 : 0, t);
+        }
+
+        private void SetPageOffset(RectTransform page, float offset)
+        {
+            page.anchoredPosition = new Vector2(offset * _hubViewport.rect.width, page.anchoredPosition.y);
+        }
+
+        private void FinishHubSlide()
+        {
+            if (_outgoingPage == null)
+            {
+                return;
+            }
+            _outgoingPage.gameObject.SetActive(false);
+            Destroy(_outgoingPage.gameObject);
+            _outgoingPage = null;
+            _queuedPage = HubPage.None;
+            SetPageOffset(_hubContent, 0);
+            _incomingGroup.blocksRaycasts = true;
+            _accountBackdrop.alpha = _hubPage == HubPage.Home ? 1 : 0;
+            _accountBackdrop.gameObject.SetActive(_hubPage == HubPage.Home);
+        }
+
+        private RectTransform BeginHub(HubPage page, HubScreen screen = HubScreen.Main)
+        {
+            Clear(page, screen);
             FitAccountToScreen();
-            _hubContent = ShopPanel(_body, "Hub content", Color.clear);
+            _hubContent = ShopPanel(_hubViewport, "Hub content", Color.clear);
             _controls.Add(_hubContent.gameObject);
-            Place(_hubContent, Vector2.zero, Vector2.one, 22, HubContentBottom, -22, -152);
+            _incomingGroup = _hubContent.gameObject.AddComponent<CanvasGroup>();
+            _incomingGroup.blocksRaycasts = _outgoingPage == null;
+            bool editor = screen == HubScreen.ProfileEditor;
+            Place(_hubContent, Vector2.zero, Vector2.one, 22, editor ? 100 : HubContentBottom, -22, editor ? -30 : -152);
+            _accountBackdrop.gameObject.SetActive(page == HubPage.Home || (_outgoingPage != null && _initialBackdropAlpha > 0));
+            if (_outgoingPage != null)
+            {
+                PositionHubPages();
+            }
+            else
+            {
+                _accountBackdrop.alpha = page == HubPage.Home ? 1 : 0;
+            }
+            if (editor)
+            {
+                return _hubContent;
+            }
             BuildHubHeader();
             BuildHubDock();
             Place(_status.rectTransform, Vector2.zero, BottomRight,
-                30, HubContentBottom, -30, HubContentBottom + 58);
+                30, HubContentBottom + 4, -30, HubContentBottom + HubStatusHeight - 4);
             _status.transform.SetAsLastSibling();
             return _hubContent;
         }
@@ -228,10 +328,10 @@ namespace VaticanDefendor.Client.Accounts
         {
             RectTransform header = AddDockFrame("Player stats");
             _controls.Add(header.gameObject);
-            Place(header, TopLeft, TopRight, 22, -103, -22, -20);
+            Place(header, TopLeft, TopRight, 18, -114, -18, -18);
 
             Button avatar = ReliefButton(header, "Аватар игрока", () => NavigateHub(HubPage.Profile));
-            Place((RectTransform)avatar.transform, Vector2.zero, new Vector2(0.145f, 1), 10, 9, -7, -9);
+            Place((RectTransform)avatar.transform, Vector2.zero, new Vector2(0.15f, 1), 14, 14, -4, -12);
             var badge = AddAvatarBadge(avatar.transform);
             Place(badge.Art.rectTransform, Vector2.zero, Vector2.one, 2, 3, -2, -3);
             SetAvatarBadge(badge, _hubAccount?.Avatar);
@@ -244,13 +344,12 @@ namespace VaticanDefendor.Client.Accounts
             _hubEnergyBalance = HubMetric(header, "Энергия", HubIcon.Energy, "", 0.58f, 0.853f);
             _hubEnergyTimer = HubLabel((RectTransform)_hubEnergyBalance.transform.parent, "", 19, SiegeUiTheme.Muted);
             _hubEnergyTimer.gameObject.name = "Energy countdown";
-            _hubEnergyTimer.alignment = TextAnchor.MiddleLeft;
             Place(_hubEnergyTimer.rectTransform, Vector2.zero, BottomRight, 51, 3, -7, 25);
             RenderHubEnergy();
 
             Button settings = ReliefButton(header, "Настройки", () => NavigateHub(HubPage.Settings),
                 _hubPage == HubPage.Settings);
-            Place((RectTransform)settings.transform, new Vector2(0.857f, 0), Vector2.one, 6, 9, -10, -9);
+            Place((RectTransform)settings.transform, new Vector2(0.853f, 0), Vector2.one, 4, 14, -14, -12);
             Place(AddReliefIcon(settings.transform, HubIcon.Settings).rectTransform,
                 Vector2.zero, Vector2.one, 6, 5, -6, -5);
 
@@ -261,7 +360,7 @@ namespace VaticanDefendor.Client.Accounts
                 AccountReliefGraphic track = AddReliefGraphic(_body, "Experience");
                 track.ConfigureExperience(fraction);
                 _controls.Add(track.gameObject);
-                Place(track.rectTransform, TopLeft, TopRight, 30, -149, -30, -113);
+                Place(track.rectTransform, TopLeft, TopRight, 30, -151, -30, -118);
                 string value = target > 0 ? $"{FormatPrestige(progression.totalXp)} / {FormatPrestige(target)} XP" : $"{FormatPrestige(progression.totalXp)} XP";
                 Text xp = HubLabel(track.rectTransform, value, 18, SiegeUiTheme.Ink);
                 Place(xp.rectTransform, Vector2.zero, Vector2.one, 8, 4, -8, -3);
@@ -275,30 +374,28 @@ namespace VaticanDefendor.Client.Accounts
         {
             RectTransform dock = AddDockFrame("Навигация");
             _controls.Add(dock.gameObject);
-            Place(dock, Vector2.zero, BottomRight, 16, 12, -16, DockHeight);
-            int center = HubTabs.Length / 2;
+            Place(dock, Vector2.zero, BottomRight, 18, 12, -18, DockHeight);
+            RectTransform slots = ShopPanel(dock, "Tabs", Color.clear);
+            Place(slots, Vector2.zero, Vector2.one, 10, 14, -10, -12);
             for (int index = 0; index < HubTabs.Length; index++)
             {
                 var tab = HubTabs[index];
-                bool selected = _hubPage == tab.Page;
-                bool isHome = tab.Page == HubPage.Home;
-                AccountReliefGraphic graphic = AddReliefGraphic(dock, tab.Name);
-                graphic.Configure(tab.Icon, selected);
+                bool home = tab.Page == HubPage.Home;
+                AccountReliefGraphic graphic = AddReliefGraphic(slots, tab.Name);
+                graphic.ConfigureTab(tab.Icon, _hubPage == tab.Page);
                 BindReliefButton(graphic, () => NavigateHub(tab.Page));
 
-                float left = index <= center ? index * DockSideTabWidth : 1 - (HubTabs.Length - index) * DockSideTabWidth;
-                float right = index < center ? (index + 1) * DockSideTabWidth : 1 - (HubTabs.Length - index - 1) * DockSideTabWidth;
-                float top = isHome ? (selected ? 44 : 30) : -7;
-                Place(graphic.rectTransform, new Vector2(left, 0), new Vector2(right, 1), 5, 7, -5, top);
+                float left = (float)index / HubTabs.Length;
+                float right = (float)(index + 1) / HubTabs.Length;
+                Place(graphic.rectTransform, new Vector2(left, 0), new Vector2(right, 1),
+                    4, 0, -4, home ? 22 : 0);
             }
         }
 
         private RectTransform AddDockFrame(string name)
         {
-            var item = new GameObject(name, typeof(RectTransform), typeof(AccountLoginGraphic));
-            item.transform.SetParent(_body, false);
-            var frame = item.GetComponent<AccountLoginGraphic>();
-            frame.Configure(DockSurface);
+            AccountReliefGraphic frame = AddReliefGraphic(_body, name);
+            frame.ConfigureDockFrame();
             return frame.rectTransform;
         }
 
@@ -315,10 +412,9 @@ namespace VaticanDefendor.Client.Accounts
                 plate.ConfigurePlate();
                 tile = plate.rectTransform;
             }
-            Place(tile, new Vector2(left, 0), new Vector2(right, 1), 4, 9, -4, -9);
+            Place(tile, new Vector2(left, 0), new Vector2(right, 1), 4, 14, -4, -12);
             Place(AddReliefIcon(tile, icon).rectTransform, Vector2.zero, Vector2.up, 5, 8, 49, -8);
             Text metric = HubLabel(tile, value, 28, SiegeUiTheme.Ink);
-            metric.alignment = TextAnchor.MiddleLeft;
             Place(metric.rectTransform, Vector2.zero, Vector2.one, 51, 6, -7, -5);
             return metric;
         }
@@ -436,21 +532,9 @@ namespace VaticanDefendor.Client.Accounts
         private void ShowHubHome()
         {
             RectTransform page = BeginHub(HubPage.Home);
-            _accountBackdrop.gameObject.SetActive(true);
-            Place(_status.rectTransform, Vector2.zero, BottomRight,
-                30, HubContentBottom + 119, -30, HubContentBottom + 167);
-
             Text brand = SiegeUiTheme.Wordmark(page);
             Place(brand.rectTransform, TopLeft, TopRight, 12, -138, -12, -34);
-            float modeBottom = 123;
-            if (_tutorialStart != null)
-            {
-                Button tutorial = ReliefButton(page, "Tutorial", StartHubTutorial);
-                Place((RectTransform)tutorial.transform, new Vector2(0.26f, 0), new Vector2(0.74f, 0), 0, 127, 0, 193);
-                Text tutorialLabel = HubLabel((RectTransform)tutorial.transform, "Обучение", 26, SiegeUiTheme.Ink);
-                Place(tutorialLabel.rectTransform, Vector2.zero, Vector2.one, 24, 4, -24, -4);
-                modeBottom = 201;
-            }
+
             int stage = Math.Max(1, _hubAccount?.Profile?.campaignStage ?? _localCampaignStage);
             int circle = InfernalCircles.Circle(stage);
             int cycle = InfernalCircles.Cycle(stage);
@@ -459,23 +543,30 @@ namespace VaticanDefendor.Client.Accounts
             {
                 campaign += $"\nПрохождение {cycle}";
             }
-            Text progress = HubLabel(page, campaign, 27, SiegeUiTheme.Ink);
-            progress.alignment = TextAnchor.MiddleCenter;
-            Place(progress.rectTransform, Vector2.zero, BottomRight, 30, modeBottom + 46, -30, modeBottom + 112);
-            if (_localStart != null)
+
+            var actions = ShopPanel(page, "Run actions", Color.clear);
+            Place(actions, new Vector2(0, 0.05f), new Vector2(1, 0.05f), 0, 0, 0, 280);
+            float startBottom = 12;
+            if (_tutorialStart != null)
             {
-                Text mode = HubLabel(page, "Локальная игра", 22, SiegeUiTheme.Muted);
-                Place(mode.rectTransform, Vector2.zero, BottomRight, 30, modeBottom, -30, modeBottom + 42);
+                Button tutorial = ReliefButton(actions, "Tutorial", StartHubTutorial);
+                Place((RectTransform)tutorial.transform, new Vector2(0.25f, 0), new Vector2(0.75f, 0), 0, 12, 0, 84);
+                Text tutorialLabel = HubLabel((RectTransform)tutorial.transform, "Обучение", 26, SiegeUiTheme.Ink);
+                Place(tutorialLabel.rectTransform, Vector2.zero, Vector2.one, 18, 6, -18, -3);
+                startBottom = 98;
             }
 
-            Button start = ReliefButton(page, "Start", StartHubRun, primary: true);
-            Place((RectTransform)start.transform, new Vector2(0.17f, 0), new Vector2(0.83f, 0), 0, 19, 0, 113);
-            Text label = HubLabel((RectTransform)start.transform, "Начать забег", 32, SiegeUiTheme.Ink);
-            Place(label.rectTransform, Vector2.zero, Vector2.one, 62, 6, -62, -4);
+            Text progress = HubLabel(actions, campaign, 27, SiegeUiTheme.Ink);
+            Place(progress.rectTransform, Vector2.zero, BottomRight, 30, startBottom + 110, -30, startBottom + 182);
+            Button start = ReliefButton(actions, "Start", StartHubRun, primary: true);
+            Place((RectTransform)start.transform, new Vector2(0.14f, 0), new Vector2(0.86f, 0),
+                0, startBottom, 0, startBottom + 102);
+            Text label = HubLabel((RectTransform)start.transform, "Начать забег", 33, SiegeUiTheme.Ink);
+            Place(label.rectTransform, Vector2.zero, Vector2.one, 62, 8, -62, -3);
+            Place(AddReliefIcon(start.transform, HubIcon.Play).rectTransform,
+                Vector2.right, Vector2.one, -76, 24, -23, -18);
             _hubStartButton = start;
             RenderHubEnergy();
-            Place(AddReliefIcon(start.transform, HubIcon.Play).rectTransform,
-                Vector2.right, Vector2.one, -72, 20, -22, -20);
         }
 
         private void StartHubTutorial()

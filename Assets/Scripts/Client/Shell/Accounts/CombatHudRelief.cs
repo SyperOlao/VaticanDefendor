@@ -1,26 +1,47 @@
 #if !UNITY_SERVER || UNITY_EDITOR
 using UnityEngine;
 using UnityEngine.UI;
-using VaticanDefendor.Client.Presentation;
 using VaticanDefendor.Construction;
-using Symbol = VaticanDefendor.Client.Accounts.AccountHubIcon.Symbol;
 
 namespace VaticanDefendor.Client.Accounts
 {
     public static class CombatHudRelief
     {
-        public enum Emblem { Health, Stamina, Special, Church, Wave, Pause, Hammer }
+        public static readonly Color32 Brass = new(239, 185, 111, 255);
+        public static readonly Color32 Ivory = new(255, 242, 216, 255);
 
         public static RectTransform Plate(Transform parent, string name)
         {
-            AccountReliefGraphic surface = Create(parent, name);
-            surface.ConfigurePlate();
-            return surface.rectTransform;
+            var obj = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(AccountReliefGraphic));
+            obj.transform.SetParent(parent, false);
+            var face = obj.GetComponent<AccountReliefGraphic>();
+            face.ConfigurePlate();
+            face.raycastTarget = false;
+            return face.rectTransform;
+        }
+
+        public static RectTransform MapFrame(Transform parent)
+        {
+            var obj = new GameObject("Map frame", typeof(RectTransform), typeof(CanvasRenderer), typeof(FieldPlateGraphic));
+            obj.transform.SetParent(parent, false);
+            var frame = obj.GetComponent<FieldPlateGraphic>();
+            frame.raycastTarget = false;
+            return frame.rectTransform;
+        }
+
+        public static void AddPauseIcon(Transform parent)
+        {
+            var obj = new GameObject("Pause", typeof(RectTransform), typeof(CanvasRenderer), typeof(AccountReliefGraphic));
+            obj.transform.SetParent(parent, false);
+            var icon = obj.GetComponent<AccountReliefGraphic>();
+            icon.ConfigureIcon(AccountHubIcon.Symbol.Pause);
+            icon.raycastTarget = false;
+            CombatUIFactory.Stretch(icon.rectTransform, Vector2.one * 6, Vector2.one * -6);
         }
 
         public static RectTransform AddPanelFace(RectTransform panel)
         {
-            RectTransform plate = Plate(panel, "Bevel");
+            var plate = Plate(panel, "Bevel");
             plate.SetAsFirstSibling();
             CombatUIFactory.Stretch(plate, Vector2.zero, Vector2.zero);
             return plate;
@@ -29,20 +50,17 @@ namespace VaticanDefendor.Client.Accounts
         public static void StyleButton(Button button, bool primary = false)
         {
             button.image.enabled = false;
-            AccountReliefGraphic surface = Create(button.transform, "Bevel");
-            surface.transform.SetAsFirstSibling();
-            surface.ConfigurePlate(action: primary);
+            var surface = AddPanelFace((RectTransform)button.transform).GetComponent<AccountReliefGraphic>();
             surface.raycastTarget = true;
-            CombatUIFactory.Stretch(surface.rectTransform, Vector2.zero, Vector2.zero);
-
+            surface.ConfigurePlate(active: primary);
             button.targetGraphic = surface;
             button.transition = Selectable.Transition.ColorTint;
             ColorBlock colors = ColorBlock.defaultColorBlock;
-            colors.highlightedColor = new Color32(255, 242, 215, 255);
-            colors.selectedColor = new Color32(255, 220, 183, 255);
-            colors.pressedColor = new Color32(187, 151, 130, 255);
-            colors.disabledColor = new Color32(129, 120, 114, 255);
-            colors.fadeDuration = 0.1f;
+            colors.highlightedColor = new Color32(255, 249, 235, 255);
+            colors.selectedColor = Color.white;
+            colors.pressedColor = new Color32(186, 174, 151, 255);
+            colors.disabledColor = new Color32(138, 138, 138, 200);
+            colors.fadeDuration = 0.12f;
             button.colors = colors;
         }
 
@@ -51,48 +69,32 @@ namespace VaticanDefendor.Client.Accounts
             ((AccountReliefGraphic)button.targetGraphic).ConfigurePlate(active: selected);
         }
 
-        public static RectTransform Icon(Transform parent, Emblem emblem)
+        public static Texture2D Texture(string name) => Resources.Load<Texture2D>("SiegeUI/FieldIcons/" + name);
+
+        public static RectTransform Icon(Transform parent, string name)
         {
-            var graphic = Create(parent, "Emblem");
-            graphic.ConfigureIcon(emblem switch
-            {
-                Emblem.Health => Symbol.Health,
-                Emblem.Stamina => Symbol.Energy,
-                Emblem.Church => Symbol.Home,
-                Emblem.Wave => Symbol.Hourglass,
-                Emblem.Hammer => Symbol.Hammer,
-                Emblem.Pause => Symbol.Pause,
-                _ => Symbol.Level
-            });
-            return graphic.rectTransform;
+            var obj = new GameObject(name, typeof(RectTransform), typeof(RawImage));
+            obj.transform.SetParent(parent, false);
+            var icon = obj.GetComponent<RawImage>();
+            icon.texture = Texture(name);
+            icon.raycastTarget = false;
+            return icon.rectTransform;
         }
 
         public static RectTransform BuildingIcon(Transform parent, StructureKind kind)
         {
-            var graphic = Create(parent, "Building icon");
-            graphic.ConfigureIcon(kind switch
+            return Icon(parent, kind switch
             {
-                StructureKind.Wall => Symbol.Wall,
-                StructureKind.Tower => Symbol.Tower,
-                StructureKind.Sawmill => Symbol.Sawmill,
-                StructureKind.Quarry => Symbol.Quarry,
-                StructureKind.IronMine => Symbol.Mine,
-                StructureKind.Forge => Symbol.Forge,
-                StructureKind.HealingShrine => Symbol.Shrine,
-                StructureKind.Church => Symbol.Home,
-                StructureKind.Artillery => Symbol.Trebuchet,
-                _ => Symbol.Level
+                StructureKind.Wall => "stone-wall",
+                StructureKind.Tower => "stone-tower",
+                StructureKind.Sawmill => "axe-in-log",
+                StructureKind.Quarry => "stone-crafting",
+                StructureKind.IronMine => "gold-mine",
+                StructureKind.Forge => "anvil",
+                StructureKind.HealingShrine => "healing",
+                StructureKind.Artillery => "trebuchet",
+                _ => "church"
             });
-            return graphic.rectTransform;
-        }
-
-        private static AccountReliefGraphic Create(Transform parent, string name)
-        {
-            var item = new GameObject(name, typeof(RectTransform), typeof(AccountReliefGraphic));
-            item.transform.SetParent(parent, false);
-            var graphic = item.GetComponent<AccountReliefGraphic>();
-            graphic.raycastTarget = false;
-            return graphic;
         }
     }
 }

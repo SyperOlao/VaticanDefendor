@@ -1,0 +1,25 @@
+Game-icons.net  https://game-icons.net/
+Creative Commons Attribution 3.0 Unported  https://creativecommons.org/licenses/by/3.0/
+Original SVG files from https://github.com/game-icons/icons
+SVG references in ArtSources/GameIcons. The combat HUD uses new Blender renders.
+
+Lorc  https://lorcblog.blogspot.com/
+broadsword  https://game-icons.net/1x1/lorc/broadsword.html
+barbed-spear  https://game-icons.net/1x1/lorc/barbed-spear.html
+flat-hammer  https://game-icons.net/1x1/lorc/flat-hammer.html
+metal-bar  https://game-icons.net/1x1/lorc/metal-bar.html
+stone-tower  https://game-icons.net/1x1/lorc/stone-tower.html
+stone-crafting  https://game-icons.net/1x1/lorc/stone-crafting.html
+anvil  https://game-icons.net/1x1/lorc/anvil.html
+
+Delapouite  https://delapouite.com/
+war-axe  https://game-icons.net/1x1/delapouite/war-axe.html
+wood-pile  https://game-icons.net/1x1/delapouite/wood-pile.html
+stone-pile  https://game-icons.net/1x1/delapouite/stone-pile.html
+church  https://game-icons.net/1x1/delapouite/church.html
+stone-wall  https://game-icons.net/1x1/delapouite/stone-wall.html
+axe-in-log  https://game-icons.net/1x1/delapouite/axe-in-log.html
+gold-mine  https://game-icons.net/1x1/delapouite/gold-mine.html
+healing  https://game-icons.net/1x1/delapouite/healing.html
+trebuchet  https://game-icons.net/1x1/delapouite/trebuchet.html
+templar-shield  https://game-icons.net/1x1/delapouite/templar-shield.html

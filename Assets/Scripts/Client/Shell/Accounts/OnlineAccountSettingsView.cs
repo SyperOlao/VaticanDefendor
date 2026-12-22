@@ -85,7 +85,7 @@ namespace VaticanDefendor.Client.Accounts
             RefreshDock();
             RectTransform map = ReliefPanel(content, "Map settings");
             Place(map, TopLeft, TopRight, 0, 12 - 3 * ChoiceSectionHeight, 0, -2 * ChoiceSectionHeight);
-            AddSettingsSectionTitle(map, "Размер карты", SettingsIcon.Map);
+            AddSettingsSectionTitle(map, "Размер мини-карты", SettingsIcon.Map);
 
             int count = ClientMapSettings.Presets.Count;
             var choices = new AccountReliefGraphic[count];
@@ -131,12 +131,7 @@ namespace VaticanDefendor.Client.Accounts
                 bool bMap = ClientControlSettings.Mode == ClientControlMode.MapSwipe;
                 ControlChoices[0].ConfigurePlate(active: bMap);
                 ControlChoices[1].ConfigurePlate(active: !bMap);
-                map.gameObject.SetActive(bMap);
-                float EffectsTop = 2 * ChoiceSectionHeight;
-                if (bMap)
-                {
-                    EffectsTop += ChoiceSectionHeight;
-                }
+                float EffectsTop = 3 * ChoiceSectionHeight;
                 float Height = EffectsTop + 486;
                 Place(effects, TopLeft, TopRight, 0, -Height + 4, 0, -EffectsTop);
                 Place(content, TopLeft, TopRight, 0, -Height, 0, 0);

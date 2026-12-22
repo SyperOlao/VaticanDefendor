@@ -11,6 +11,7 @@ namespace VaticanDefendor.Client.Presentation
         private const float SpinSpeed = 192f;
         private RectTransform _content;
         private RectTransform _spinner;
+        private Text _caption;
         private Vector2Int _screenSize;
         private Rect _safeArea;
 
@@ -24,6 +25,8 @@ namespace VaticanDefendor.Client.Presentation
             screen.Build(surface.rectTransform);
             return screen;
         }
+
+        public void SetCaption(string caption) => _caption.text = caption;
 
         private void Build(RectTransform root)
         {
@@ -46,15 +49,15 @@ namespace VaticanDefendor.Client.Presentation
 
             var captionObject = new GameObject("Loading status", typeof(RectTransform), typeof(Text));
             captionObject.transform.SetParent(_content, false);
-            var caption = captionObject.GetComponent<Text>();
-            caption.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            caption.text = "Подключение…";
-            caption.alignment = TextAnchor.MiddleCenter;
-            caption.fontSize = 26;
-            caption.fontStyle = FontStyle.Bold;
-            caption.color = SiegeUiTheme.Ink;
-            caption.raycastTarget = false;
-            SiegeUiTheme.Place(caption.rectTransform, new Vector2(0.1f, loaderHeight), new Vector2(0.9f, loaderHeight),
+            _caption = captionObject.GetComponent<Text>();
+            _caption.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _caption.text = "Подключение…";
+            _caption.alignment = TextAnchor.MiddleCenter;
+            _caption.fontSize = 26;
+            _caption.fontStyle = FontStyle.Bold;
+            _caption.color = SiegeUiTheme.Ink;
+            _caption.raycastTarget = false;
+            SiegeUiTheme.Place(_caption.rectTransform, new Vector2(0.1f, loaderHeight), new Vector2(0.9f, loaderHeight),
                 new Vector2(0, -57), new Vector2(0, -10));
         }
 

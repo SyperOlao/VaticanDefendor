@@ -19,7 +19,7 @@ namespace VaticanDefendor.Client.Shell
         private bool _suspended;
         private bool _resumeConnection;
         private float _mapFraction;
-        private float? MapFractionBeforeSwipe;
+        private bool _mapSlowMotion;
         private Vector2 PreviousMovement;
 
         public ClientShellPresenter(IClientShellView view, IClientSessionPort session, float initialMapFraction)
@@ -53,10 +53,10 @@ namespace VaticanDefendor.Client.Shell
                 snapshot = _session.Read();
             }
             ClientShellScreen screen = ResolveScreen(snapshot.Phase);
-            if (MapFractionBeforeSwipe.HasValue && (snapshot.Phase != ClientConnectionPhase.InGame ||
+            if (_mapSlowMotion && (snapshot.Phase != ClientConnectionPhase.InGame ||
                 snapshot.Run.Phase != RunPhase.Active || ClientControlSettings.Mode != ClientControlMode.MapSwipe))
             {
-                RestoreMap();
+                EndMapSlowMotion();
             }
             if (screen != ClientShellScreen.Game)
             {
@@ -145,9 +145,9 @@ namespace VaticanDefendor.Client.Shell
                 _session.SubmitMovement(Vector2.zero, false);
                 return;
             }
-            if (MapFractionBeforeSwipe.HasValue && direction != Vector2.zero && direction != PreviousMovement)
+            if (_mapSlowMotion && direction != Vector2.zero && direction != PreviousMovement)
             {
-                RestoreMap();
+                EndMapSlowMotion();
                 Tick();
             }
             PreviousMovement = direction;
@@ -342,35 +342,24 @@ namespace VaticanDefendor.Client.Shell
             _session.Exit();
         }
 
-        public void SwipeMap(bool bExpand)
+        public void StartMapSlowMotion()
         {
-            if (!bExpand)
+            if (!_mapSlowMotion)
             {
-                SetMapRatio(ClientMapSettings.Presets[0]);
-                return;
-            }
-            if (!MapFractionBeforeSwipe.HasValue)
-            {
-                MapFractionBeforeSwipe = _mapFraction;
+                _mapSlowMotion = true;
                 _session.SubmitMapExpansion(true);
             }
-            SetMapRatio(ClientMapSettings.Presets[ClientMapSettings.Presets.Count - 1]);
         }
 
-        private void RestoreMap()
+        private void EndMapSlowMotion()
         {
-            _mapFraction = MapFractionBeforeSwipe.Value;
-            MapFractionBeforeSwipe = null;
+            _mapSlowMotion = false;
             _session.SubmitMapExpansion(false);
         }
 
         private void SetMapRatio(float fraction)
         {
             _mapFraction = Mathf.Clamp(fraction, 0.2f, 0.5f);
-            if (_overlay == ClientShellScreen.Settings && MapFractionBeforeSwipe.HasValue)
-            {
-                MapFractionBeforeSwipe = _mapFraction;
-            }
             Tick();
         }
     }
