@@ -169,8 +169,9 @@ def verify_charts():
             records = cursor.fetchall()
             ids = {str(uuid): chart_id for chart_id, uuid, _ in records}
             contexts = {chart_id: json.loads(context) for chart_id, _, context in records if context}
+    from starter import board as starter_board
     charts = [(ids[str(identity('chart', spec.key))], spec)
-              for board in BOARDS for row in board.rows for spec in row]
+              for board in [*BOARDS, starter_board()] for row in board.rows for spec in row]
     base = os.getenv('VD_SUPERSET_VERIFY_URL', 'http://superset:8088').rstrip('/')
     with requests.Session() as session:
         login = session.post(base + '/api/v1/security/login', json={
@@ -184,7 +185,9 @@ def verify_charts():
                 raise RuntimeError(f'Chart {chart_id} ({spec.title}): HTTP {response.status_code}: {response.text[:800]}')
             for result in response.json()['result']:
                 assert not result.get('error') and result.get('status') != 'failed', (chart_id, result.get('error'))
-                if spec.dataset != 'refresh_status':
+                if spec.dataset.startswith('starter_'):
+                    assert spec.dataset in result['query'], (chart_id, result['query'])
+                elif spec.dataset != 'refresh_status':
                     assert spec.dataset + '_snapshot' in result['query'], (chart_id, result['query'])
                     assert ' FINAL' not in result['query'], (chart_id, result['query'])
             print(f'Chart {chart_id}: OK — {spec.title}')

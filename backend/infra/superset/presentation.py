@@ -122,6 +122,11 @@ def layout(board, charts, navigation):
     if board.show_period and board.show_limit_note:
         positions['MARKDOWN-INTRO']['meta']['code'] += ('\n\nОшибка загрузки не означает ноль. Проверьте «Обновление BI»; '
             'при повторной ошибке передайте администратору код обращения из сообщения.')
+    if board.slug == 'vatican-starter':
+        positions['MARKDOWN-INTRO']['meta']['height'] = 10
+        positions['MARKDOWN-SUMMARY']['meta']['height'] = 9
+        for key in positions['ROW-READING']['children']:
+            positions[key]['meta']['height'] = 23
     for index, row in enumerate(board.rows):
         for row_index, title in board.row_headers:
             if row_index == index:

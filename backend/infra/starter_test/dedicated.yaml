@@ -1,0 +1,9 @@
+services:
+  unity_server:
+    image: vatican-dedicated-server:starter-v1
+    environment:
+      VD_STARTER_TEST_FILE: /run/starter/roster.json
+      VD_STARTER_TEST_EVENTS: /var/lib/starter-joins
+    volumes:
+      - /opt/vatican-defendor/updates/20261223-starter-v1/roster.json:/run/starter/roster.json:ro
+      - /opt/vatican-defendor/updates/20261223-starter-v1/events:/var/lib/starter-joins

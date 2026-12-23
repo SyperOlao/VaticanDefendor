@@ -17,6 +17,8 @@ namespace VaticanDefendor.Server
     [UpdateInGroup(typeof(SimulationSystemGroup))]
     public partial class ServerApprovalSystem : SystemBase
     {
+        internal System.Action OnFirstApproval { private get; set; }
+
         protected override void OnCreate()
         {
             RequireForUpdate<RunSession>();
@@ -80,6 +82,8 @@ namespace VaticanDefendor.Server
                     SystemAPI.SetSingleton(activity);
                     commandBuffer.AddComponent<ConnectionApproved>(connection);
                     commandBuffer.AddComponent<JoinValidated>(connection);
+                    OnFirstApproval?.Invoke();
+                    OnFirstApproval = null;
                     Debug.Log($"[Server] Approved account {session.AccountId} for existing run {session.RunId}.");
                 }
                 else
