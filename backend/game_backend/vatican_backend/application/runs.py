@@ -17,7 +17,7 @@ from dataclasses import replace
 from ..domain.clock import Clock, UtcClock
 from .settlements import delivery_response, settle
 from .prestige import victory_rate
-from ..domain.weapon_stats import combat_snapshot
+from .experiments import combat_kit
 
 
 CAMPAIGN_PROTOCOL = 12
@@ -35,7 +35,7 @@ def assignment_response(run):
     return {"assigned": True, "runId": str(run.id), "accountId": str(run.account_id),
             "contentReleaseId": run.content_release_id, "rulesetId": run.ruleset_id, "profileVersion": run.profile_version,
             "displayName": run.profile_display_name, "generation": run.generation,
-            "weaponsJson": json.dumps(combat_snapshot(run.weapon_snapshot)),
+            "weaponsJson": json.dumps(combat_kit(run)),
             "prestigeJson": json.dumps(run.prestige_snapshot or {"schemaVersion":1,"upgrades":[],"modifiers":[]}),
             "assignmentExpiresAt": run.assignment_expires_at.isoformat() if run.assignment_expires_at else None,
             **campaign_fields(run)}
@@ -428,6 +428,10 @@ class RunUseCases:
                         run.campaign_stage = profile.campaign_stage
                     self.energy.spend(work, account_id, run.id, self.clock.now())
                     run.prestige_snapshot = prestige
+                    run.starter_snapshot = work.experiments.kit(account_id)
+                    if run.starter_snapshot and not any(
+                            item['Id'] == run.starter_snapshot['weapon'] for item in weapon_snapshot['Configurations']):
+                        raise ApplicationError(503, 'Starter weapon unavailable')
                     run.weapon_snapshot = weapon_snapshot
                     run.xp_rules_snapshot = xp_rules
                     server.status = RuntimeStatus.ASSIGNED

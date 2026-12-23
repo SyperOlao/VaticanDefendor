@@ -374,3 +374,14 @@ def test_console_cookie_survives_restart_rotates_and_logs_out_independently(clie
     client.cookies.set("__Secure-vd-refresh", original, domain="testserver.local", path="/v1/auth/browser")
     assert client.post(base + "refresh", headers=console).status_code == 204
     assert "__Secure-vd-refresh" not in client.cookies
+
+
+def test_experiment_logins_are_admin_only(client):
+    player = register(client, "test_participant")
+    path = "/v1/auth/experiment-logins"
+    keys = [player["accountId"], str(uuid4())]
+    assert client.post(path, json=keys).status_code == 401
+    assert client.post(path, headers=headers(player), json=keys).status_code == 403
+    reply = client.post(path, headers=headers(admin_account(client)), json=keys)
+    assert reply.json() == {keys[0]: "test_participant"}
+    assert reply.headers["Cache-Control"] == "no-store"

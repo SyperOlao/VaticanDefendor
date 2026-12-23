@@ -7,6 +7,7 @@ from fastapi.security import HTTPBearer
 from sqlalchemy import text
 
 from ..application.catalog import PERMISSION_MAP
+from ..application.ports import UnitOfWorkFactory
 from ..application.errors import InvalidCredentials, PermissionDenied
 from ..application.models import SessionTokens
 from ..application.access import (
@@ -18,7 +19,7 @@ from ..application.use_cases import (
 )
 from ..migrate import SCHEMA_REVISION
 from ..persistence.postgres.database import Database
-from .access import AuthorizedRoute, bearer_token, require_permission
+from .access import AuthorizedRoute, bearer_token, require_permission, require_roles
 from .documentation import endpoint_docs
 from .errors import SchemaNotReady
 from .examples import ACCOUNT_ID, REQUEST_EXAMPLES
@@ -116,6 +117,15 @@ async def browser_logout(request: Request, use_case: FromDishka[LogoutUseCase]):
 
 
 router.include_router(browser)
+
+
+@router.post("/v1/auth/experiment-logins", include_in_schema=False)
+@require_roles("ADMIN")
+async def experiment_logins(players: Annotated[list[UUID], Body(min_length=1, max_length=250)],
+                            response: Response, uow: FromDishka[UnitOfWorkFactory]):
+    response.headers["Cache-Control"] = "no-store"
+    async with uow() as work:
+        return await work.credentials.logins(players)
 
 
 @router.post("/v1/auth/register", response_model=CredentialResponse, status_code=201, **endpoint_docs("register"))

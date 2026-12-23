@@ -160,20 +160,6 @@ namespace VaticanDefendor.Server
                 });
                 Entity economyEntity = RunEconomySession.Create(entities, economy.InitialWood, economy.WoodPerKill,
                     economy.ExperiencePerKill);
-#if UNITY_SERVER || UNITY_EDITOR
-                WeaponInventory assignedWeapons = null;
-                if (assignment != null)
-                {
-                    assignedWeapons = JsonUtility.FromJson<WeaponInventory>(assignment.weaponsJson);
-                    if (checkpoint == null)
-                    {
-                        RunEconomyState bank = entities.GetComponentData<RunEconomyState>(economyEntity);
-                        StarterExperiment.Apply(assignment, assignedWeapons, ref bank,
-                            world.GetExistingSystemManaged<ServerApprovalSystem>());
-                        entities.SetComponentData(economyEntity, bank);
-                    }
-                }
-#endif
                 ChurchSnapshot church = release.Church;
                 if (string.IsNullOrEmpty(church.StableId) || church.MaximumHealth <= 0f ||
                     church.InitialLevel < 1)
@@ -241,6 +227,21 @@ namespace VaticanDefendor.Server
                     HeroClearanceMeters = construction.HeroClearanceMeters
                 }, Array.Empty<ConstructionDefinitionRuntime>());
                 SharedGameplayInitialization.Initialize(world, release, true, Configuration);
+                // Shared initialization sets the default bank. Apply the pinned kit only to a fresh run.
+#if UNITY_SERVER || UNITY_EDITOR
+                WeaponInventory assignedWeapons = null;
+                if (assignment != null)
+                {
+                    assignedWeapons = JsonUtility.FromJson<WeaponInventory>(assignment.weaponsJson);
+                    if (checkpoint == null)
+                    {
+                        RunEconomyState bank = entities.GetComponentData<RunEconomyState>(economyEntity);
+                        StarterExperiment.Apply(assignment, assignedWeapons, ref bank, economy.InitialWood,
+                            world.GetExistingSystemManaged<ServerApprovalSystem>());
+                        entities.SetComponentData(economyEntity, bank);
+                    }
+                }
+#endif
                 if (launch.Tutorial && !launch.DevelopmentIdentity)
                 {
                     throw new InvalidOperationException("The tutorial runs only in a local session.");

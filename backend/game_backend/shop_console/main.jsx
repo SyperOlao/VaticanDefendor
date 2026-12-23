@@ -2,6 +2,7 @@ import React, {useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import './style.css'
 import {Icon} from './icons'
+import {Experiments,TestActions,newTest,playersForTests} from './experiments'
 import {ServerDashboard} from './serverDashboard'
 import logo from './logo.svg'
 
@@ -10,10 +11,10 @@ import {Offers,newOffer} from './offers'
 import {Prestige} from './prestige'
 import {WeaponStats,weaponChanges} from './weaponStats'
 
-const tabs = {config:'Валюта и кейс',offers:'Оружие',weapons:'Характеристики',prestige:'Престиж'}
+const tabs = {config:'Валюта и кейс',offers:'Оружие',weapons:'Характеристики',prestige:'Престиж',experiments:'A/B-тесты'}
 const path = tab=>'/v1/shop-console/'+tab
 const rarities = {COMMON:'Обычное', RARE:'Редкое', EPIC:'Эпическое', LEGENDARY:'Легендарное'}
-const titles = {config:'Магазин валюты',offers:'Магазин оружия',weapons:'Характеристики оружия',prestige:'Улучшения престижа'}
+const titles = {config:'Магазин валюты',offers:'Магазин оружия',weapons:'Характеристики оружия',prestige:'Улучшения престижа',experiments:'A/B-тесты старта'}
 const pct = n => n.toLocaleString('ru-RU',{maximumFractionDigits:4}) + ' %'
 
 // The console serves only HTML, JS and CSS. Share the bundled SVG with the tab icon.
@@ -62,6 +63,7 @@ function Field({label,value,onChange,max=2147483647,icon,context}) {
 
 function App() {
   const [checking,check]=useState(true)
+  const [players,setPlayers]=useState([])
   const [catalog,setCatalog]=useState([])
   const [monitoring,showMonitor]=useState(false)
   const [saved,save]=useState(null), [draft,set]=useState(null)
@@ -73,11 +75,17 @@ function App() {
   const change=patch=>{set({...draft,...patch});tell('');fail('')}
   const select=row=>{if(discard()){accept(row);tell('');fail('')}}
   async function open(next) {
-    if(next==='offers') {
+    if(next==='experiments'){
+      const [{tests},directory]=await Promise.all([api(path(next)),playersForTests()])
+      setPlayers(directory)
+      setRows(tests)
+      accept(tests.find(x=>x.id===saved?.id)||tests[0]||newTest())
+    } else if(next==='offers') {
       const items=await listOffers()
       setRows(items)
       accept(items.find(x=>x.id===saved?.id)||items[0]||newOffer())
     } else accept(await api(path(next)))
+    history.replaceState(null,'',next==='experiments'?'#experiments':location.pathname)
     setTab(next)
     if(next!==tab)window.scrollTo(0,0)
   }
@@ -96,6 +104,12 @@ function App() {
         if(e.status===403) await logout().catch(()=>{})
       }
       const specific={
+        'Player already assigned':'Игрок уже участвует в другом тесте. Обновите список.',
+        'Empty group':'Назначьте хотя бы одного игрока в каждую группу.',
+        'Duplicate group name':'Названия групп должны различаться.',
+        'Experiment closed':'Тест уже завершён.',
+        'Unknown player':'Профиль не найден. Обновите список игроков.',
+        'Unknown starter weapon':'Оружия нет в каталоге. Обновите страницу.',
         'Shop offer ID already exists':'Этот ID уже занят. Задайте другой ID.',
         'Shop catalog limit reached':'В каталоге может быть до 200 товаров.',
         'Prestige bonus conflicts with purchased level':'Следующий бонус должен превышать уже купленный игроками. Проверьте проценты уровней.',
@@ -108,7 +122,7 @@ function App() {
   }
   async function loadConsole() {
     try {
-      await open('config')
+      await open(location.hash==='#experiments'?'experiments':'config')
       setCatalog(await api('/v1/weapon-configurations'))
     } catch(e) {
       accept(null)
@@ -134,7 +148,7 @@ function App() {
   if (!draft) return <div className="login">
     <ThemeToggle/>
     <form onSubmit={login}>
-      <Brand/><h1>Магазин и престиж</h1>
+      <Brand/><h1>Управление игрой</h1>
       <p>Войдите с игровым аккаунтом администратора.</p>
       <label>Логин<input name="login" autoComplete="username" required autoFocus/></label>
       <label>Пароль<input name="password" type="password" autoComplete="current-password" required/></label>
@@ -153,6 +167,22 @@ function App() {
   }
   function publish(e) {
     e.preventDefault()
+    if(tab==='experiments'){
+      const status=e.nativeEvent.submitter?.value
+      if(!status||draft.status==='finished'||(!dirty&&status===draft.status))return
+      const {results,...body}=draft
+      const action={active:'Применить наборы в новых онлайн-матчах для '+Object.keys(body.members).length+' игроков?',
+        paused:'Сохранить тест на паузе? Новые матчи будут запускаться без его наборов.',
+        finished:'Завершить тест? Результаты останутся доступны, редактирование закроется.'}
+      if(action[status]&&!confirm(action[status]))return
+      run(async()=>{
+        const {selected,tests}=await api(path(tab),'PUT',{...body,status})
+        setRows(tests)
+        accept(tests.find(t=>t.id===selected))
+        tell({active:'Тест запущен',paused:'Тест на паузе',finished:'Тест завершён',draft:'Черновик сохранён'}[status])
+      })
+      return
+    }
     const prompt=tab==='weapons'
       ?'Опубликовать для всех игроков изменения оружия ('+Object.keys(weaponChanges(saved,draft).changes).join(', ')+')?'
       :'Применить изменения для всех игроков на Sacura?'
@@ -175,7 +205,7 @@ function App() {
       <nav aria-label="Настройки игры">{Object.entries(tabs).map(([key,title])=>
         <button key={key} type="button" aria-current={tab===key?'page':undefined} disabled={busy}
           onClick={()=>key!==tab&&discard()&&run(()=>open(key))}>
-          <Icon name={key==='config'?'gem':key}/>{title}
+          <Icon name={key==='config'?'gem':key==='experiments'?'chart':key}/>{title}
         </button>)}</nav>
       <button type="button" className="quiet server" aria-haspopup="dialog" aria-label="Нагрузка сервера Sacura"
         title="Нагрузка сервера Sacura" disabled={busy} onClick={()=>showMonitor(true)}>
@@ -187,25 +217,25 @@ function App() {
       </button>
     </div></header>
     {monitoring&&<ServerDashboard close={()=>showMonitor(false)}/>}
-    <form className="wrap editor" onSubmit={publish}>
+    <form className={tab==='experiments'?'wrap editor abEditor':'wrap editor'} onSubmit={publish}>
       <div className="toolbar">
         <div className="title"><h1>{titles[tab]}</h1>
-          {tab!=='offers'&&<span>{saved.version?'Версия '+saved.version:'Базовая версия'}</span>}</div>
+          {tab!=='offers'&&(tab!=='experiments'||saved.version>0)&&<span>{saved.version?'Версия '+saved.version:'Базовая версия'}</span>}</div>
         <div className="actions">
           <span role={error?'alert':'status'} className={dirty&&!error?'changed':''}>
             <Icon name={error||dirty||busy?'info':'check'}/>
-            {error||notice||(busy?'Подождите…':dirty?'Есть изменения':'Все изменения сохранены')}
+            {error||notice||(busy?'Подождите…':dirty?'Есть изменения':tab==='experiments'&&!draft.id?'Новый тест':'Все изменения сохранены')}
           </span>
           <button type="button" className="secondary" disabled={busy} onClick={()=>discard()&&run(()=>open(tab))}>
             <Icon name="refresh"/>Обновить
           </button>
-          <button disabled={busy||!dirty}>
+          {tab==='experiments'?<TestActions {...{busy,dirty,draft}}/>:<button disabled={busy||!dirty}>
             <Icon name="publish"/>{tab==='offers'?'Сохранить товар':'Опубликовать'}
-          </button>
+          </button>}
         </div>
       </div>
       <fieldset disabled={busy}>
-        {tab==='config'?<Currency {...{draft,change,catalog}}/>:tab==='offers'?
+        {tab==='experiments'?<Experiments key={(draft.id||'new')+'-'+draft.version} {...{draft,change,catalog,rows,select,players,dirty}}/>:tab==='config'?<Currency {...{draft,change,catalog}}/>:tab==='offers'?
           <Offers {...{draft,change,rows,select,catalog,file,attach,remove}}/>:tab==='weapons'?
           <WeaponStats {...{draft,saved,change}}/>:<Prestige {...{draft,change}}/>}
       </fieldset>

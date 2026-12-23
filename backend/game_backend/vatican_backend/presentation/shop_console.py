@@ -1,6 +1,8 @@
 """Private economy and weapon configuration, authenticated through the existing game login."""
 import logging
 from pathlib import Path
+from typing import Annotated, Literal
+from uuid import UUID
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Request
@@ -8,6 +10,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..application.runs import RunUseCases
+from ..application.ports import UnitOfWorkFactory
+from ..application import experiments
 from ..application.prestige import PrestigeUseCases
 from ..application.weapons import WeaponDefinitionsUseCases
 from ..application.access import AuthenticatePlayer
@@ -136,3 +140,49 @@ def publish_weapons(request: Request, body: WeaponChanges, weapons: FromDishka[W
     logging.getLogger('uvicorn.error').info('Weapon version %s published by %s for %s',
                                             updated['version'], actor, sorted(body.changes))
     return updated
+
+
+class StarterGroup(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True, strict=True)
+    name: str = Field(min_length=1, max_length=40)
+    wood: int = Field(ge=0, le=1_000_000)
+    stone: int = Field(ge=0, le=1_000_000)
+    iron: int = Field(ge=0, le=1_000_000)
+    weapon: str = Field(min_length=1, max_length=128)
+
+
+class StarterSettings(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    id: UUID | None
+    version: int = Field(strict=True, ge=0, lt=2_147_483_647)
+    name: str = Field(min_length=1, max_length=80)
+    status: Literal['draft', 'active', 'paused', 'finished']
+    groups: list[StarterGroup] = Field(min_length=2, max_length=8)
+    members: dict[Annotated[str, Field(pattern=r'^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$')],
+                  Annotated[int, Field(strict=True, ge=0, lt=8)]] = Field(max_length=5000)
+
+
+@console.get('/experiment-players')
+@inject_sync
+def experiment_players(request: Request, uow: FromDishka[UnitOfWorkFactory],
+                       access: FromDishka[AuthenticatePlayer], after: UUID | None = None):
+    admin(request, access)
+    with uow() as work:
+        return JSONResponse(work.experiments.players(after), headers=headers)
+
+
+@console.get('/experiments')
+@inject_sync
+def read_experiments(request: Request, uow: FromDishka[UnitOfWorkFactory], access: FromDishka[AuthenticatePlayer]):
+    admin(request, access)
+    with uow() as work:
+        return JSONResponse({'tests': experiments.dashboard(work.experiments)}, headers=headers)
+
+
+@console.put('/experiments')
+@inject_sync
+def save_experiment(request: Request, body: StarterSettings,
+                    uow: FromDishka[UnitOfWorkFactory], access: FromDishka[AuthenticatePlayer]):
+    actor = admin(request, access)
+    with uow() as work:
+        return JSONResponse(experiments.publish(work, actor, body.model_dump()), headers=headers)

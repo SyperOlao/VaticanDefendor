@@ -7,7 +7,7 @@ from alembic.config import Config
 from .persistence.postgres.database import Database, environment_url
 
 
-SCHEMA_REVISION = "0004_infernal_circles"
+SCHEMA_REVISION = "0005_starter_tests"
 
 
 def migration_config() -> Config:
