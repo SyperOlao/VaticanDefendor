@@ -321,6 +321,12 @@ def claim_level_reward(claim_id: ClaimId, request: Request, use_case: FromDishka
     return JSONResponse(result, status_code=200 if result['status'] == LevelClaimStatus.CLAIMED else 202)
 
 
+@router.get('/v1/currency-shop', dependencies=[Depends(bearer)])
+@inject_sync
+def currency_shop(request: Request, use_case: FromDishka[CaseUseCases], access: FromDishka[AuthenticatePlayer]):
+    return use_case.currency_shop(access.execute(request.headers.get('authorization')).account_id)
+
+
 @router.get('/v1/cases')
 @inject_sync
 def case_catalog(use_case: FromDishka[CaseUseCases], limit: int = Query(default=50,ge=1,le=100,description="Количество записей на странице, 1–100."),

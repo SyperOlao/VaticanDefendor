@@ -198,11 +198,13 @@ namespace VaticanDefendor.Client.Accounts
                 return;
             }
 
-            AddPrestigeWallet(page);
-            Text titleLabel = ShopHeading(page, "Upgrades title", "Постоянные улучшения", 43, relief: true);
-            Place(titleLabel.rectTransform, TopLeft, TopRight, 5, -325, -10, -266);
+            Text titleLabel = ShopHeading(page, "Upgrades title", "Постоянные улучшения", 39, relief: true);
+            Place(titleLabel.rectTransform, TopLeft, TopRight, 5, -164, -10, -110);
+            Text note = ShopLabel(page, "Activation", "Действуют со следующего забега", 22,
+                SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
+            Place(note.rectTransform, TopLeft, TopRight, 6, -201, -10, -164);
 
-            RectTransform content = CreateAccountList(page, "Prestige upgrades", 337, 10);
+            RectTransform content = CreateAccountList(page, "Prestige upgrades", 216, 10);
             if (pending)
             {
                 string purchaseStatus = catalog.pendingPurchase?.status == "REVIEW"
@@ -275,86 +277,83 @@ namespace VaticanDefendor.Client.Accounts
             Place((RectTransform)confirm.transform, middle, BottomRight, 8, 20, -24, 91);
         }
 
-        private void AddPrestigeWallet(RectTransform page)
-        {
-            RectTransform balance = ReliefPanel(page, "Prestige wallet", highlighted: true);
-            Place(balance, TopLeft, TopRight, 0, -254, 0, -115);
-
-            var middleLeft = new Vector2(0, 0.5f);
-            var middleRight = new Vector2(1, 0.5f);
-            const float textInset = 134;
-            RectTransform badge = ReliefPanel(balance, "Prestige wallet badge");
-            Place(badge, middleLeft, middleLeft, 18, -48, 114, 48);
-            Place(AddReliefIcon(badge, HubSymbol.Prestige).rectTransform, Vector2.zero, Vector2.one, 7, 7, -7, -7);
-
-            Text caption = ShopLabel(balance, "Wallet label", "Баланс престижа", 23, SiegeUiTheme.Ink,
-                FontStyle.Normal, TextAnchor.MiddleLeft);
-            Place(caption.rectTransform, middleLeft, middleRight, textInset, 12, -18, 44);
-            Text amount = ShopHeading(balance, "Wallet amount",
-                _hubAccount.Prestige is long value ? FormatPrestige(value) : "—", 52, relief: true);
-            Place(amount.rectTransform, middleLeft, middleRight, textInset, -44, -18, 12);
-        }
-
         private void AddPrestigeUpgrade(RectTransform content, PrestigeUpgradesResponse catalog, PrestigeUpgrade upgrade,
             bool pending)
         {
             RectTransform row = ReliefPanel(content, upgrade.code);
-            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 154;
-            var (target, icon) = upgrade.target switch
+            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 158;
+            var (owner, emblem) = upgrade.target switch
             {
-                "HERO" => ("Герой", HubSymbol.Profile),
-                "ARCHER" => ("Башня", HubSymbol.Tower),
-                "WALL" => ("Стена", HubSymbol.Wall),
-                _ => ("Улучшение", HubSymbol.Level)
+                "HERO" => ("героя", HubSymbol.Profile),
+                "ARCHER" => ("башни", HubSymbol.Tower),
+                "WALL" => ("стены", HubSymbol.Wall),
+                _ => ("", HubSymbol.Level)
             };
-            RectTransform badge = ReliefPanel(row, "Upgrade badge");
-            Place(badge, new Vector2(0, 0.5f), new Vector2(0, 0.5f), 15, -47, 103, 47);
-            Place(AddReliefIcon(badge, icon).rectTransform, Vector2.zero, Vector2.one, 5, 7, -5, -5);
+            var (stat, icon) = upgrade.stat switch
+            {
+                "MOVE_SPEED" => ("Скорость", HubSymbol.Energy),
+                "ATTACK_SPEED" => ("Скорость атаки", HubSymbol.Hourglass),
+                "HEALTH" => ("Здоровье", HubSymbol.Health),
+                "ATTACK_DAMAGE" => ("Урон", HubSymbol.Damage),
+                _ => ("Бонус", HubSymbol.Level)
+            };
 
-            string stat = upgrade.stat switch
-            {
-                "MOVE_SPEED" => "Скорость движения",
-                "ATTACK_SPEED" => "Скорость атаки",
-                "HEALTH" => "Здоровье",
-                "ATTACK_DAMAGE" => "Урон",
-                _ => "Бонус"
-            };
-            Text title = ShopHeading(row, "Upgrade", $"{target} · {stat}", 38, relief: true);
-            Place(title.rectTransform, TopLeft, TopRight, 118, -58, -18, -8);
+            AccountReliefGraphic socket = AddReliefGraphic(row, "Stat frame");
+            socket.ConfigureInset();
+            Place(socket.rectTransform, TopLeft, TopLeft, 16, -128, 120, -24);
+            Place(AddReliefIcon(socket.transform, icon).rectTransform, Vector2.zero, Vector2.one, 11, 12, -11, -11);
+            RectTransform badge = ReliefPanel(row, "Target");
+            Place(badge, TopLeft, TopLeft, 77, -144, 130, -90);
+            Place(AddReliefIcon(badge, emblem).rectTransform, Vector2.zero, Vector2.one, 4, 6, -4, -4);
+
+            Text title = ShopHeading(row, "Upgrade", $"{stat} {owner}", 34, relief: true);
+            Place(title.rectTransform, TopLeft, TopRight, 143, -59, -156, -9);
             string current = FormatBonus(catalog.bonuses?.upgrades?.FirstOrDefault(bonus => bonus?.code == upgrade.code)?.modifierValue);
-            string progress = $"Уровень {upgrade.currentLevel}/{upgrade.maxLevel}";
-            if (current != null)
-            {
-                progress += " · " + current;
-            }
-            Text levelLabel = ShopLabel(row, "Owned level", progress,
-                22, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
             var next = upgrade.nextLevel;
             bool canBuyLevel = !upgrade.requiresReview && next is { level: > 0, cost: > 0 };
-            Place(levelLabel.rectTransform, TopLeft, TopRight, 118, -94, canBuyLevel ? -170 : -18, -58);
+            Text level = ShopLabel(row, "Owned level", $"Ур. {upgrade.currentLevel}/{upgrade.maxLevel}", 20,
+                SiegeUiTheme.Muted, FontStyle.Bold, TextAnchor.MiddleLeft);
+            Place(level.rectTransform, TopLeft, TopLeft, 144, -94, 247, -60);
+            RectTransform progress = ShopPanel(row, "Progress", Color.clear);
+            Place(progress, TopLeft, TopRight, 244, -86, -219, -68);
+            for (int i = 0; i < upgrade.maxLevel; i++)
+            {
+                var cell = ShopPanel(progress, "Level", SiegeUiTheme.Inset);
+                Place(cell, new Vector2((float)i / upgrade.maxLevel, 0), new Vector2((float)(i + 1) / upgrade.maxLevel, 1),
+                    0, 0, -4, 0);
+                if (i < upgrade.currentLevel)
+                {
+                    Place(ShopPanel(cell, "Owned", SiegeUiTheme.Brass), Vector2.zero, Vector2.one, 2, 2, -2, -2);
+                }
+            }
+
+            string bonus = current ?? "0%";
+            if (canBuyLevel)
+            {
+                bonus += "  →  " + (FormatBonus(next.modifierValue) ?? $"ур. {next.level}");
+            }
+            Text preview = ShopLabel(row, "Bonus", bonus, 26, new Color32(165, 226, 172, 255),
+                FontStyle.Bold, TextAnchor.MiddleLeft);
+            FitCardText(preview);
+            Place(preview.rectTransform, TopLeft, TopRight, 143, -138, -213, -95);
+
             if (!canBuyLevel)
             {
-                string state = upgrade.requiresReview ? "Требуется проверка" : "Максимальный уровень";
-                Text caption = ShopLabel(row, "Upgrade state", state, 22, SiegeUiTheme.Ink,
-                    FontStyle.Normal, TextAnchor.MiddleLeft);
-                Place(caption.rectTransform, Vector2.zero, BottomRight, 118, 12, -18, 58);
+                string state = upgrade.requiresReview ? "На проверке" : "Максимум";
+                Text caption = ShopLabel(row, "Upgrade state", state, 22, SiegeUiTheme.Brass,
+                    FontStyle.Bold, TextAnchor.MiddleRight);
+                Place(caption.rectTransform, BottomRight, BottomRight, -208, 16, -21, 86);
                 return;
             }
 
             bool affordable = _hubAccount.Prestige >= next.cost;
-            string nextBonus = FormatBonus(next.modifierValue);
-            string nextText = nextBonus != null ? $"Далее {nextBonus}" : $"Далее уровень {next.level}";
-            Text preview = ShopLabel(row, "Next level bonus", nextText, 22, SiegeUiTheme.Ink,
-                FontStyle.Normal, TextAnchor.MiddleLeft);
-            Place(preview.rectTransform, Vector2.zero, BottomRight, 118, 12, -235, 58);
-
+            RectTransform price = ShopPrice(row, "Next level cost", FormatPrestige(next.cost), 31);
+            Place(price, TopRight, TopRight, -149, -69, -15, -12);
             Button buy = ShopAction(row, "Buy prestige level", affordable ? "Улучшить" : "Не хватает",
                 () => Run(() => _presenter.BuyPrestige(catalog.rulesetId, upgrade), "Покупаем улучшение…"),
                 primary: affordable && !pending, relief: true);
             buy.interactable = affordable && !pending;
-            Place((RectTransform)buy.transform, BottomRight, BottomRight, -222, 12, -15, 58);
-            RectTransform price = ShopPrice(row, "Next level cost", FormatPrestige(next.cost), 27);
-            Place(price, BottomRight, BottomRight, -155, 62, -15, 98);
+            Place((RectTransform)buy.transform, BottomRight, BottomRight, -205, 16, -17, 81);
         }
 
         private static string FormatBonus(string value) =>

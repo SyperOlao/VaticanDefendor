@@ -17,6 +17,8 @@ from vatican_backend.application.weapons import WeaponDefinitionsUseCases
 def docs_client(monkeypatch):
     # OpenAPI/docs require no database. Avoid connecting during the app lifespan.
     monkeypatch.setattr(WeaponDefinitionsUseCases,'register_catalog',lambda self:None)
+    from vatican_backend.application.cases import CaseUseCases
+    monkeypatch.setattr(CaseUseCases, 'register_shop', lambda self: None)
     settings=Settings('postgresql://docs@127.0.0.1:9/unreachable',{},120)
     with TestClient(create_app(settings)) as client:yield client
 

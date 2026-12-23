@@ -177,6 +177,25 @@ docker compose --env-file /etc/vatican-defendor/dedicated.env -p vatican-dedicat
   -f compose.yaml -f compose.sacura.yaml up -d --build
 ```
 
+### Магазин и престиж на Sacura, 23 декабря 2026 года
+
+В пустой каталог PostgreSQL опубликованы шесть предложений из `backend/shop/shop-catalog.json`. Иллюстрации загружены в S3 по ключам из `media/generated/manifest.json`. Для аудита этой разовой загрузки использован UUIDv5 с пространством URL и именем `urn:vatican-defendor:sacura:deployment:20261223-arsenal`. При штатном обновлении повторная загрузка не нужна.
+
+Конфигурация `prestige-v1` из `prestige-example.json` опубликована через `configure_prestige`. В `/etc/vatican-defendor/backend.env` для `game_backend` и `game_rewards` задано `VD_PRESTIGE_RULESET_ID=prestige-v1`. При проверке через гостевой профиль `/v1/shop` вернул шесть доступных товаров, а `/v1/prestige-upgrades` — восемь улучшений по пять уровней.
+
+До выпуска образа с обновлённой папкой `backend/game_backend/media` при ручном обновлении этих двух сервисов к основным Compose-файлам после `20261218-protocol18/backend-image.yaml` добавлять по порядку:
+
+```sh
+-f /opt/vatican-defendor/updates/20261218-browser/backend-image.yaml \
+-f /opt/vatican-defendor/updates/20261223-arsenal/arsenal.yaml \
+-f /opt/vatican-defendor/updates/20261223-android21/backend-image.yaml \
+-f /opt/vatican-defendor/updates/20261223-currency-shop/currency.yaml
+```
+
+Первый файл сохраняет настройки подключения. Второй монтирует иконки оружия в `/app/media` только для чтения. После перехода на образ с новыми иконками убрать это монтирование, чтобы последующие обновления изображений брались из образа.
+
+Третий файл подключает версию Android с протоколом 21. Четвёртый обновляет только `game_backend` и `game_rewards` до `vatican-game:20261223-android21-currency` и передаёт `VD_TEST_GEM_ACCOUNTS` из `/etc/vatican-defendor/backend.env`. Для следующих выпусков включите [магазин валюты](../game_backend/README.md#магазин-валюты) в основной образ и Compose перед снятием этого переопределения. Если версия магазина отсутствует в Git-релизе, обычное развёртывание из него вернёт 404 на `GET /v1/currency-shop`.
+
 ### Обновление 18 декабря 2026 года
 
 На Sacura развёрнут Linux Dedicated Server Unity 6000.6.6f1 с протоколом 18 и выпуском `sha256-c67f77fb1d2ae32ceff8c7811cf039130a70c4628e149623dfa58684b6f5596c`. Источник сборки — текущее рабочее состояние `feature/map-swipe` с незакоммиченными изменениями. Сетевой код, игровые модули, bootstrap, сетевые prefab, выбранный ContentRelease, Packages и ProjectSettings совпадали с `feature/tap-construction`. Сохранённая вершина `feature/map-swipe` использует протокол 17 и с этим сервером несовместима.

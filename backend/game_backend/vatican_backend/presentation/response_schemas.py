@@ -204,6 +204,17 @@ class LevelRewardList(BaseModel):
     offset: int
 
 
+class CurrencyOffer(BaseModel):
+    caseId: UUID
+    kind: Literal['gems', 'prestige', 'energy', 'weapon']
+    price: int
+    quantity: int
+
+
+class CurrencyShop(BaseModel):
+    offers: list[CurrencyOffer]
+
+
 class CaseCatalog(BaseModel):
     cases: list[dict[str,Any]]
     limit: int

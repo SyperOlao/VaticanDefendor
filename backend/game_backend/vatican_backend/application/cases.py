@@ -4,15 +4,32 @@ from ..domain.cases import CaseRules, OpeningStatus, PaymentMode, CASE_CONSUME, 
 from ..domain.clock import Clock, UtcClock
 from ..domain.analytics import CASE_ANALYTICS_EVENT
 from ..domain.level_rewards import RewardType, GrantStatus
+from .catalog import GameErrorCode
 from .energy import EnergyService
 from .errors import ApplicationError
 from .ports import UnitOfWorkFactory
 
 
 class CaseUseCases:
-    def __init__(self, uow: UnitOfWorkFactory, energy: EnergyService, clock: Clock | None = None, randbelow=None):
+    def __init__(self, uow: UnitOfWorkFactory, energy: EnergyService, clock: Clock | None = None, randbelow=None, *,
+                 shop: tuple[CaseRules, ...] = (), test_accounts=frozenset()):
         self.uow, self.energy, self.clock = uow, energy, clock or UtcClock()
         self.randbelow = randbelow
+        self.shop = {rules.id: rules for rules in shop}
+        self.test_accounts = test_accounts
+
+    def register_shop(self):
+        if not self.shop:
+            return
+        with self.uow() as work:
+            work.cases.publish_shop(tuple(self.shop.values()))
+
+    def currency_shop(self, account_id):
+        return {'offers': [
+            {'caseId': str(r.id), 'kind': r.code.removeprefix('shop.'), 'price': r.price,
+             'quantity': r.drops[0].plan.items[0].quantity}
+            for r in self.shop.values() if r.code != 'shop.gems' or account_id in self.test_accounts
+        ]}
 
     @staticmethod
     def _lock(work, account_id):
@@ -33,8 +50,9 @@ class CaseUseCases:
     def catalog(self, limit=50, offset=0):
         if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or not 0 <= offset <= 100000:
             raise ApplicationError(422,'Invalid case page')
+        weapon_id = next((r.id for r in self.shop.values() if r.code == 'shop.weapon'), None)
         with self.uow() as work:
-            return {'cases':work.cases.catalog(limit,offset),'limit':limit,'offset':offset}
+            return {'cases':work.cases.catalog(limit, offset, weapon_id),'limit':limit,'offset':offset}
 
     def get(self, account_id, opening_id):
         with self.uow() as work:
@@ -60,16 +78,40 @@ class CaseUseCases:
                 raise ApplicationError(422,'Case configuration is invalid') from None
             if rules is None:
                 raise ApplicationError(404,'Published case not found')
+            shop_offer = rules.ruleset_id.startswith('currency-shop-v')
+            if shop_offer:
+                reason = None
+                if (self.shop.get(case_id) != rules or payment_mode != PaymentMode.WALLET
+                        or rules.code == 'shop.gems' and account_id not in self.test_accounts):
+                    reason = 'OfferUnavailable'
+                elif work.cases.active(account_id, rules.code):
+                    reason = 'PurchasePending'
+                if reason:
+                    work.cases.decline_shop(account_id, request_key, rules, payment_mode, reason, self.clock.now())
+                    return self._response(work, work.cases.by_request(account_id, request_key))
             if not all(work.level_rewards.validate_references(d.plan.items) for d in rules.drops):
                 raise ApplicationError(422,'Case reward content is unavailable')
             if any(line.reward_type in (RewardType.ENERGY,RewardType.EFFECT) for d in rules.drops for line in d.plan.items):
                 # Verify local rules before any remote debit. They may later become unavailable;
                 # a successful debit then remains resumable via the same frozen operation.
-                self.energy.refresh(work,account_id,self.clock.now())
-            if work.cases.active(account_id,rules.code):
+                try:
+                    self.energy.refresh(work, account_id, self.clock.now())
+                except ApplicationError as error:
+                    if not shop_offer or error.code != GameErrorCode.ENERGY_RULES_UNAVAILABLE:
+                        raise
+                    work.cases.decline_shop(account_id, request_key, rules, payment_mode, error.code, self.clock.now())
+                    return self._response(work, work.cases.by_request(account_id, request_key))
+            if not shop_offer and work.cases.active(account_id,rules.code):
                 raise ApplicationError(409,'Another opening of this case is still pending')
             opening_id = uuid4()
             payload = {'accountId':str(account_id),'openingId':str(opening_id),'caseCode':rules.code}
+            if shop_offer and rules.code == 'shop.gems':
+                # Only this exact published pack on the test allowlist skips the debit.
+                work.cases.create(opening_id, account_id, request_key, rules, payment_mode,
+                                  secrets.token_bytes(32), funded=True)
+                opening = work.cases.opening(account_id, opening_id)
+                self._grant(work, opening, {'outcome': 'APPLIED', 'amount': 0, 'test': True}, self.clock.now())
+                return self._response(work, work.cases.opening(account_id, opening_id))
             if payment_mode == PaymentMode.INVENTORY:
                 event, destination = CASE_CONSUME, 'inventory'
                 payload['quantity'] = 1
@@ -93,6 +135,10 @@ class CaseUseCases:
         if receipt['outcome']=='REJECTED':
             work.cases.reject(identity,receipt,at)
             return
+        self._grant(work, opening, receipt, at)
+
+    def _grant(self, work, opening, receipt, at):
+        account, identity = opening.account_id, opening.id
         rules = CaseRules.parse(opening.snapshot)
         before = work.cases.pity(account,rules.code)
         drop, after, guaranteed, roll, total = rules.draw(before,self.randbelow or (lambda upper: seeded_randbelow(opening.random_seed,upper)))

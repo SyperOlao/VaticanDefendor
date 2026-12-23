@@ -1,3 +1,4 @@
+from uuid import uuid4
 from sqlalchemy import func, select
 from .analytics import enqueue as enqueue_analytics
 from ....domain.analytics import CASE_ANALYTICS_EVENT
@@ -14,9 +15,11 @@ class CasesRepository:
     def __init__(self, session):
         self.session = session
 
-    def catalog(self, limit, offset):
+    def catalog(self, limit, offset, shop_weapon_id):
         rows = self.session.scalars(select(CaseDefinition).join(Ruleset,Ruleset.id==CaseDefinition.ruleset_id)
-            .where(Ruleset.status==RulesetStatus.PUBLISHED).order_by(CaseDefinition.code,CaseDefinition.id).limit(limit).offset(offset))
+            .where(Ruleset.status == RulesetStatus.PUBLISHED,
+                   ~Ruleset.id.startswith('currency-shop-v') | (CaseDefinition.id == shop_weapon_id))
+            .order_by(CaseDefinition.code, CaseDefinition.id).limit(limit).offset(offset))
         return [{'caseId':str(r.id),'code':r.code,'rulesetId':r.ruleset_id,'priceCurrency':r.price_currency,
                  'price':r.price,'pityThreshold':r.pity_threshold,'guaranteedRarity':r.guaranteed_rarity} for r in rows]
 
@@ -30,6 +33,18 @@ class CasesRepository:
             'priceCurrency':row.price_currency,'price':row.price,'pityThreshold':row.pity_threshold,
             'guaranteedRarity':row.guaranteed_rarity,'drops':[{'entryIndex':d.entry_index,'rarity':d.rarity,
                 'weight':d.weight,'reward':rewards.bundle_snapshot(d.reward_bundle_id)} for d in drops]})
+
+    def publish_shop(self, offers):
+        rewards = LevelRewardsRepository(self.session)
+        version = offers[0].ruleset_id
+        self.session.execute(insert(Ruleset).values(id=version, code=version, status=RulesetStatus.PUBLISHED)
+                             .on_conflict_do_nothing(index_elements=[Ruleset.id]))
+        for rules in offers:
+            for drop in rules.drops:
+                if not rewards.publish_bundle(f'{version}.{rules.code}.{drop.index}', 1, drop.plan):
+                    raise ValueError(f'Immutable shop reward changed: {rules.code}. Increase shop version.')
+            if not self.publish(rules):
+                raise ValueError(f'Cannot publish {rules.code}. Check weapon references and shop version.')
 
     def publish(self, rules):
         # Lock ID and semantic version in a consistent order, including competing IDs.
@@ -71,10 +86,17 @@ class CasesRepository:
         return self.session.scalar(select(CaseOpening.id).where(CaseOpening.account_id==account_id,
             CaseOpening.case_code==code,CaseOpening.status.in_([OpeningStatus.FUNDING,OpeningStatus.PENDING,OpeningStatus.REVIEW])).limit(1)) is not None
 
-    def create(self, opening_id, account_id, key, rules, mode, seed):
+    def decline_shop(self, account_id, key, rules, mode, reason, at):
+        # Record the refusal under the same lock as acceptance, even if another opening is active.
+        self.session.add(CaseOpening(id=uuid4(), account_id=account_id, case_id=rules.id, case_code=rules.code,
+            client_request_key=key, status=OpeningStatus.REJECTED, payment_mode=mode, result={}, completed_at=at,
+            payment_receipt={'outcome': 'REJECTED', 'code': reason}))
+        self.session.flush()
+
+    def create(self, opening_id, account_id, key, rules, mode, seed, *, funded=False):
         self.session.add(CaseOpening(id=opening_id,account_id=account_id,case_id=rules.id,case_code=rules.code,
             client_request_key=key,status=OpeningStatus.FUNDING,payment_mode=mode,definition_snapshot=rules.snapshot(),
-            result={},random_seed=seed,payment_message_id=funding_id(opening_id)))
+            result={},random_seed=seed,payment_message_id=None if funded else funding_id(opening_id)))
         self.session.flush()
 
     def grants(self, opening_id):

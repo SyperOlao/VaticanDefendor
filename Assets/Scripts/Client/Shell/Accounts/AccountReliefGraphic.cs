@@ -8,13 +8,29 @@ namespace VaticanDefendor.Client.Accounts
     [RequireComponent(typeof(CanvasRenderer))]
     internal sealed partial class AccountReliefGraphic : MaskableGraphic
     {
-        private enum Surface { Icon, Header, Action, Frame, Inset, Experience, Medal, RatingRow, DockFrame, Tab }
+        private enum Surface { Icon, Header, Action, Frame, Inset, Experience, Medal, RatingRow, DockFrame, Tab, WeaponFrame }
 
         private Symbol _symbol;
         private bool _active;
         private Surface _surface;
         private bool _isAvatar;
         private int _medalPosition;
+        private WeaponRarity _rarity;
+
+        internal void ConfigureWeaponFrame(WeaponRarity rarity)
+        {
+            _surface = Surface.WeaponFrame;
+            _rarity = rarity;
+            SetVerticesDirty();
+        }
+
+        internal static Color32 RarityColor(WeaponRarity rarity) => rarity switch
+        {
+            WeaponRarity.Rare => new Color32(104, 201, 255, 255),
+            WeaponRarity.Epic => new Color32(214, 154, 255, 255),
+            WeaponRarity.Legendary => new Color32(255, 193, 81, 255),
+            _ => new Color32(208, 221, 225, 255)
+        };
 
         internal void ConfigureRatingRow(bool own, int medalPosition = 0)
         {
@@ -83,6 +99,9 @@ namespace VaticanDefendor.Client.Accounts
 
             switch (_surface)
             {
+                case Surface.WeaponFrame:
+                    DrawWeaponFrame(mesh, rect);
+                    return;
                 case Surface.Action:
                     DrawActionPlate(mesh, rect);
                     return;
@@ -124,6 +143,7 @@ namespace VaticanDefendor.Client.Accounts
                 case Symbol.Rating: DrawTrophy(art); break;
                 case Symbol.Home: DrawAbbey(art); break;
                 case Symbol.Prestige: DrawGem(art); break;
+                case Symbol.Crystal: DrawCrystal(art); break;
                 case Symbol.Profile: DrawShield(art); break;
                 case Symbol.Level: DrawLevel(art); break;
                 case Symbol.Energy: DrawEnergy(art); break;
@@ -137,12 +157,41 @@ namespace VaticanDefendor.Client.Accounts
                 case Symbol.Pause: DrawPause(art); break;
                 case Symbol.Hammer: DrawHammer(art); break;
                 case Symbol.Hourglass: DrawHourglass(art); break;
+                case Symbol.Damage: DrawBlade(art); break;
                 case Symbol.Sawmill: DrawSawmill(art); break;
                 case Symbol.Quarry: DrawQuarry(art); break;
                 case Symbol.Mine: DrawMine(art); break;
                 case Symbol.Forge: DrawForge(art); break;
                 case Symbol.Shrine: DrawShrine(art); break;
                 case Symbol.Trebuchet: DrawTrebuchet(art); break;
+            }
+        }
+
+        private void DrawWeaponFrame(VertexHelper mesh, Rect rect)
+        {
+            var art = new IconMesh(mesh, rect.center, 1);
+            Color32 tint = RarityColor(_rarity);
+            int rim = (tint.r << 16) | (tint.g << 8) | tint.b;
+            var (light, dark, rank) = _rarity switch
+            {
+                WeaponRarity.Rare => (0x245888, 0x101a32, 2),
+                WeaponRarity.Epic => (0x694086, 0x231534, 3),
+                WeaponRarity.Legendary => (0x925128, 0x391b19, 4),
+                _ => (0x47535f, 0x171921, 1)
+            };
+            float x = rect.width * 0.5f;
+            float y = rect.height * 0.5f;
+            art.Cut(new Rect(-x, -y, rect.width, rect.height), 16, rim, light);
+            art.Cut(new Rect(4 - x, 4 - y, rect.width - 8, rect.height - 8), 13, 0x110e14, rim);
+            art.Cut(new Rect(6 - x, 7 - y, rect.width - 12, rect.height - 13), 11, light, dark);
+            for (int i = 0; i < rank; i++)
+            {
+                float center = (i - (rank - 1) * 0.5f) * 22;
+                float bottom = 10 - y;
+                art.Face(rim, light, new(center - 9, bottom + 10), new(center, bottom + 20),
+                    new(center + 9, bottom + 10), new(center, bottom));
+                art.Face(0xffffff, rim, new(center - 9, bottom + 10), new(center, bottom + 20),
+                    new(center, bottom + 7));
             }
         }
 
@@ -340,6 +389,16 @@ namespace VaticanDefendor.Client.Accounts
             Art.Box(-35, 30, -10, 34, 0xe7eef4, 0xa2b4c7);
         }
 
+        private static void DrawBlade(IconMesh art)
+        {
+            art.Face(0xfff9df, 0x9ab3c1, new(-22, -5), new(16, 33), new(40, 40), new(-13, -15));
+            art.Face(0xb9d3dc, 0x496783, new(-13, -15), new(40, 40), new(34, 15), new(-5, -24));
+            art.Face(0xd88657, 0x7d392e, new(-39, -30), new(-19, -10), new(-10, -20), new(-30, -40));
+            art.Face(0xffe6a3, 0xb25b29, new(-40, 5), new(-32, 13), new(12, -31), new(4, -39));
+            art.Face(0xffe3a8, 0xbb6934, new(-43, -32), new(-33, -24), new(-24, -33), new(-33, -43));
+            art.Face(0xff9783, 0x9e2737, new(-24, -13), new(-17, -9), new(-10, -17), new(-16, -24));
+        }
+
         private static void DrawHourglass(IconMesh Art)
         {
             Art.Face(0xf7edd5, 0x90725e, new(-27, 30), new(27, 30), new(19, 13), new(0, -4), new(-19, 13));
@@ -417,6 +476,16 @@ namespace VaticanDefendor.Client.Accounts
             art.Face(0xbd6a62, 0x79323b, new(1, -10), new(8, -10), new(8, -22), new(4, -26), new(1, -22));
             art.Face(0xe0b892, 0x755041, new(-39, -27), new(35, -25), new(42, -29),
                 new(35, -34), new(-36, -35), new(-43, -32));
+        }
+
+        private static void DrawCrystal(IconMesh art)
+        {
+            art.Face(0xd0faff, 0x2a466a, new(-29, 13), new(1, 41), new(29, 14), new(20, -23), new(-4, -41), new(-25, -19));
+            art.Face(0x9feafa, 0x3186ae, new(-25, 12), new(1, 36), new(-8, 8), new(-21, -17));
+            art.Face(0xbaffff, 0x56caef, new(1, 36), new(25, 13), new(12, 6), new(-8, 8));
+            art.Face(0x62dcfa, 0x3371b2, new(-8, 8), new(12, 6), new(-4, -36), new(-21, -17));
+            art.Face(0x408eca, 0x223d8a, new(12, 6), new(25, 13), new(17, -21), new(-4, -36));
+            art.Solid(0xf0ffff, new(-8, 8), new(2, 7), new(-6, 4), new(-15, -7));
         }
 
         private static void DrawGem(IconMesh art)
