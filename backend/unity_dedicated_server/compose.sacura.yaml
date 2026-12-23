@@ -1,6 +1,7 @@
 services:
   unity_server:
     image: vatican-dedicated-server:production
+    cpu_shares: 4096
     network_mode: host
     ports: !reset []
     environment:

@@ -214,7 +214,8 @@ namespace VaticanDefendor.Client
                 if (connectionEvent.State == ConnectionState.State.Disconnected &&
                     status.Phase != ClientConnectionPhase.Error &&
                     status.Phase != ClientConnectionPhase.Idle &&
-                    (!SystemAPI.TryGetSingleton(out ClientRunStatus result) || result.BackendResult == 0))
+                    (!SystemAPI.TryGetSingleton(out ClientRunStatus result) ||
+                        (result.BackendResult == 0 && result.Phase != RunPhase.Completed)))
                 {
                     if (SystemAPI.TryGetSingleton(out ClientMoveIntent input))
                         SystemAPI.SetSingleton(new ClientMoveIntent { SelectedSlot = input.SelectedSlot });

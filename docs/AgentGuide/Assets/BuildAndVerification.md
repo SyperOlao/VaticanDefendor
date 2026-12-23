@@ -2,6 +2,12 @@
 
 Обязательные инструкции для Assets. Область действия, даты, исключения и разрешения исходного Assets/AGENTS.md сохранены.
 
+## Android и Play Asset Delivery
+
+Android использует `Assets/Plugins/Android/mainTemplate.gradle`, созданный из шаблона Unity 6000.6.6f1, и включённый Custom Main Gradle Template. Зависимость `com.google.android.play:asset-delivery:2.3.0` предоставляет `AssetPackManager`, который проверяет Android Player при запуске. Все игровые ресурсы APK по-прежнему поставляются вместе с приложением. При обновлении Unity нужно сверять шаблон с установленным Editor и сохранять зависимость. Проверка включает наличие класса в DEX и холодный запуск на телефоне без `ClassNotFoundException`.
+
+Источник зависимости: [официальная интеграция Play Asset Delivery](https://developer.android.com/guide/playcore/asset-delivery/integrate-java).
+
 
 ### Исходный раздел: Согласованная архитектура и игровой цикл, 12 ноября 2026; строка 43
 

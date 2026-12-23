@@ -145,12 +145,13 @@ namespace VaticanDefendor.Backend
     internal sealed class StartRunRequest
     {
         public string requestKey;
+        public int protocolVersion;
     }
 
     public static class BackendClientGateway
     {
         public static async Task<BackendAssignment> AssignAsync(string baseUrl, string guestToken,
-            CancellationToken cancel, string requestKey = null)
+            int ProtocolVersion, CancellationToken cancel, string requestKey = null)
         {
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             if (string.IsNullOrEmpty(guestToken))
@@ -165,7 +166,8 @@ namespace VaticanDefendor.Backend
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", guestToken);
             string body = JsonUtility.ToJson(new StartRunRequest
             {
-                requestKey = requestKey ?? Guid.NewGuid().ToString("D")
+                requestKey = requestKey ?? Guid.NewGuid().ToString("D"),
+                protocolVersion = ProtocolVersion
             });
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             deadline.CancelAfter(TimeSpan.FromSeconds(45));

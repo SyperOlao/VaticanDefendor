@@ -31,7 +31,7 @@ class CheckpointPublish(StrictBody):
     model_config=ConfigDict(json_schema_extra={'examples':[ex.CHECKPOINT]})
     runId: UUID = Field(description='Текущий забег сервера.')
     generation: int = Field(ge=1,description='Поколение из назначения.')
-    schemaVersion: int = Field(ge=4,le=6,description='Поддерживается checkpoint schemaVersion=4/5/6.')
+    schemaVersion: int = Field(ge=4,le=8,description='Поддерживается checkpoint schemaVersion=4/5/6/7/8.')
     simulationTick: int = Field(ge=0,description='Монотонный номер тика симуляции.')
     snapshotJson: str = Field(min_length=2,max_length=8_000_000,description='Точная строка сериализованного RunCheckpointData. Пример сокращён: для реального recovery нужен полный экспорт Unity.')
     sha256: str = Field(pattern='^[0-9a-f]{64}$',description='SHA-256 точных UTF-8 байтов snapshotJson, lowercase hex.')
@@ -127,6 +127,7 @@ class StartRun(StrictBody):
     """Новое намерение запустить dedicated-забег либо безопасный повтор прежнего."""
     model_config=ConfigDict(json_schema_extra={'examples':[ex.START_RUN]})
     requestKey: UUID = Field(description='Создайте UUID один раз и сохраните до ответа. При таймауте повторите тот же ключ; новый ключ означает новое намерение.')
+    protocolVersion: int | None = Field(default=None,strict=True,ge=1,description='Версия JoinProtocol клиента. Несовместимое назначение отклоняется до списания энергии.')
 
 
 class ClaimLevelReward(StrictBody):

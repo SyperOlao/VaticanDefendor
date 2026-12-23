@@ -229,7 +229,8 @@ def update_profile(body: UpdateProfile, request: Request, use_case: FromDishka[P
 @inject_sync
 def start_run(body: StartRun, request: Request, use_case: FromDishka[RunUseCases], access: FromDishka[AuthenticatePlayer]):
     principal = access.execute(request.headers.get("authorization"))
-    return use_case.assign(principal.account_id, respond_async=True, request_key=body.requestKey)
+    return use_case.assign(principal.account_id, respond_async=True, request_key=body.requestKey,
+                           ProtocolVersion=body.protocolVersion)
 
 
 @router.get("/v1/runs/{run_id}", dependencies=[Depends(bearer)])

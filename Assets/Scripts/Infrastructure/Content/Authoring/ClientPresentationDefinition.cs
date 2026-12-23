@@ -34,6 +34,7 @@ namespace VaticanDefendor.Content
         [SerializeField] private Light _heroLantern;
         [SerializeField] private Light _churchLantern;
         [SerializeField] private Light _buildingLantern;
+        [SerializeField] private Light _wallTorch;
         [SerializeField] private Material _obstructingBuildingMaterial;
         [SerializeField, Range(0.05f, 0.5f)] private float _obstructingBuildingOpacity = 0.14f;
         [SerializeField] private GameObject _buildingSmoke;
@@ -91,6 +92,7 @@ namespace VaticanDefendor.Content
         public Light HeroLantern => _heroLantern;
         public Light ChurchLantern => _churchLantern;
         public Light BuildingLantern => _buildingLantern;
+        public Light WallTorch => _wallTorch;
         public Material ObstructingBuildingMaterial => _obstructingBuildingMaterial;
         public float ObstructingBuildingOpacity => _obstructingBuildingOpacity;
         public GameObject BuildingSmoke => _buildingSmoke;
