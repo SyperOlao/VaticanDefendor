@@ -62,7 +62,7 @@ class AuthGrpcGateway:
                 account = UUID(response.account_id)
                 if account.int == 0 or not response.HasField('is_guest'):
                     raise ValueError()
-                return Principal(account, response.is_guest)
+                return Principal(account, response.is_guest, tuple(response.roles))
             except (ValueError, TypeError, AttributeError):
                 raise ApplicationError(503, 'Auth returned an invalid response') from None
         raise ApplicationError(503, 'Auth service is unavailable')

@@ -229,3 +229,21 @@ def test_initialization_preserves_an_existing_nonstarter_loadout(inventory):
     result = inventory.api.get(account)
     assert result["Loadout"] == [str(instance)] and len(result["Weapons"]) == 2 and result["Revision"] == 6
     assert inventory.api.get(account) == result
+
+
+def test_per_run_experience_is_independent_and_pinned(inventory):
+    definition = inventory.definitions.values[0]
+    definition.update(ExperiencePerLevel=100, ExperiencePerRun=50)
+    first = run_payload(inventory)
+    definition['ExperiencePerRun'] = 0
+    receive(inventory, first)
+    receive(inventory, run_payload(inventory))
+    def starter():
+        return next(w for w in inventory.api.get(inventory.account)['Weapons'] if w['InstanceId'] == first['snapshot']['Loadout'][0])
+    assert (starter()['Level'], starter()['Experience']) == (1, 50)
+    definition['ExperiencePerRun'] = 50
+    receive(inventory, run_payload(inventory))
+    assert (starter()['Level'], starter()['Experience']) == (2, 100)
+    definition['MaximumLevel'] = 1
+    receive(inventory, run_payload(inventory))
+    assert starter()['Level'] == 2

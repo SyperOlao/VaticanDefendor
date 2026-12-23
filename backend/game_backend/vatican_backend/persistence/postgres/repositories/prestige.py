@@ -1,4 +1,6 @@
-from sqlalchemy import delete,select,func
+from sqlalchemy import delete,select,func,Numeric,cast,union_all
+from uuid import NAMESPACE_URL, uuid5
+from ..tables import RulesetLimit
 from sqlalchemy.dialects.postgresql import insert
 from ..tables import (PrestigeConfiguration,PrestigePurchase,PrestigeUpgradeDefinition,PrestigeUpgradeType,
     PlayerPrestigeUpgrade,Ruleset,OutboxMessage,PrestigeReset)
@@ -15,7 +17,45 @@ class PrestigeRepository:
         rules=self.session.get(Ruleset,ruleset)
         return row.snapshot if row and rules.status==RulesetStatus.PUBLISHED else None
 
-    def publish(self,rules):
+    @staticmethod
+    def _series(seed):
+        return 'prestige-live-' + uuid5(NAMESPACE_URL, 'vatican/prestige/' + seed).hex
+
+    def active_rules(self, seed, *, lock=False):
+        if not seed:
+            return seed, 0
+        if lock:
+            self.session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended('prestige.configuration',0))))
+        row = self.session.execute(select(Ruleset.id, Ruleset.version)
+            .join(PrestigeConfiguration, PrestigeConfiguration.ruleset_id == Ruleset.id)
+            .where(Ruleset.code == self._series(seed), Ruleset.status == RulesetStatus.PUBLISHED)
+            .order_by(Ruleset.version.desc()).limit(1)).first()
+        return (row.id, row.version) if row else (seed, 0)
+
+    def limits(self, ruleset):
+        return {(r.rule_key, r.target_key): int(r.maximum) for r in self.session.scalars(
+            select(RulesetLimit).where(RulesetLimit.ruleset_id == ruleset,
+                RulesetLimit.rule_key.in_(('prestige.disabled', 'prestige.local', 'prestige.dedicated'))))}
+
+    def protected_bonuses(self):
+        # Take one snapshot so that settlement cannot move a purchase between the two reads.
+        owned = select(PlayerPrestigeUpgrade.code, PlayerPrestigeUpgrade.level,
+            PlayerPrestigeUpgrade.bonus_snapshot['modifierValue'].astext.label('bonus')).where(
+                PlayerPrestigeUpgrade.bonus_snapshot.is_not(None))
+        pending = select(PrestigePurchase.code, PrestigePurchase.to_level,
+            PrestigePurchase.snapshot['modifierValue'].astext).where(PrestigePurchase.status == PurchaseStatus.PENDING)
+        rows = union_all(owned, pending).subquery().c
+        return {(code, level): amount for code, level, amount in self.session.execute(
+            select(rows.code, rows.level, func.max(cast(rows.bonus, Numeric))).group_by(rows.code, rows.level))}
+
+    def publish_live(self, seed, version, rules, limits):
+        key = rules.snapshot()['rulesetId']
+        if not self.publish(rules, series=self._series(seed), version=version):
+            raise ApplicationError(409, 'Prestige version exists')
+        for (name, target), value in limits.items():
+            self.session.add(RulesetLimit(ruleset_id=key, rule_key=name, target_key=target, minimum=value, maximum=value))
+
+    def publish(self,rules, *, series=None, version=1):
         value=rules.snapshot();key=value['rulesetId']
         self.session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended('prestige.configuration',0))))
         prior=self.session.get(PrestigeConfiguration,key)
@@ -28,7 +68,7 @@ class PrestigeRepository:
                 if ((row.code==item['code']) != ((row.target,row.stat)==(item['target'],item['stat']))):
                     raise ApplicationError(409,'Prestige code and bonus target cannot be reassigned')
             self.session.execute(insert(PrestigeUpgradeType).values(code=item['code']).on_conflict_do_nothing())
-        self.session.execute(insert(Ruleset).values(id=key,code=key,version=1,status=RulesetStatus.PUBLISHED).on_conflict_do_nothing())
+        self.session.execute(insert(Ruleset).values(id=key,code=series or key,version=version,status=RulesetStatus.PUBLISHED).on_conflict_do_nothing())
         if self.session.get(Ruleset,key).status!=RulesetStatus.PUBLISHED:raise ApplicationError(409,'Ruleset is not published')
         # Existing historical definitions are preserved, rather than silently replaced.
         existing=list(self.session.scalars(select(PrestigeUpgradeDefinition).where(PrestigeUpgradeDefinition.ruleset_id==key)))

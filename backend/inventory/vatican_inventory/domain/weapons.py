@@ -19,16 +19,20 @@ def configuration_id(value: object) -> str:
 class WeaponProgression:
     experience_per_level: int
     maximum_level: int
+    experience_per_run: int | None = None
 
     @classmethod
     def parse(cls, definition: dict) -> "WeaponProgression":
         xp, level = definition["ExperiencePerLevel"], definition["MaximumLevel"]
         if any(type(value) is not int or not 1 <= value <= MAX_INTEGER for value in (xp, level)):
             raise ValueError("Invalid weapon progression")
-        return cls(xp, level)
+        reward = definition.get("ExperiencePerRun", xp)
+        if type(reward) is not int or not 0 <= reward <= MAX_INTEGER:
+            raise ValueError("Invalid weapon experience reward")
+        return cls(xp, level, reward)
 
     def advance(self, level: int, experience: int) -> tuple[int, int]:
-        experience += self.experience_per_level
+        experience += self.experience_per_level if self.experience_per_run is None else self.experience_per_run
         if experience > MAX_INTEGER:
             raise ValueError("Weapon experience capacity exceeded")
         return max(level, min(self.maximum_level, 1 + experience // self.experience_per_level)), experience

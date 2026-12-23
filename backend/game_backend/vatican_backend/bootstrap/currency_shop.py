@@ -12,26 +12,26 @@ class Config(BaseModel):
 
 
 class Pack(Config):
-    price: int = Field(gt=0)
-    quantity: int = Field(gt=0)
+    price: int = Field(gt=0, le=2_147_483_647)
+    quantity: int = Field(gt=0, le=2_147_483_647)
 
 
 class WeaponDrop(Config):
     weapon: str
     rarity: str
-    weight: int
+    weight: int = Field(gt=0, le=1_000_000)
 
 
 class WeaponCase(Config):
-    price: int = Field(gt=0)
-    pityThreshold: int
+    price: int = Field(gt=0, le=2_147_483_647)
+    pityThreshold: int = Field(ge=1, le=1_000_000)
     guaranteedRarity: str
-    drops: list[WeaponDrop] = Field(min_length=1)
+    drops: list[WeaponDrop] = Field(min_length=1, max_length=1000)
 
 
 class CurrencyShop(Config):
     version: int = Field(ge=1, le=2_147_483_647)
-    testGems: int
+    testGems: int = Field(gt=0, le=2_147_483_647)
     prestige: Pack
     energy: Pack
     weaponCase: WeaponCase
@@ -39,7 +39,10 @@ class CurrencyShop(Config):
 
 def load_currency_shop():
     path = Path(__file__).resolve().parents[2] / 'currency-shop.json'
-    shop = CurrencyShop.model_validate_json(path.read_bytes())
+    return build_offers(CurrencyShop.model_validate_json(path.read_bytes()))
+
+
+def build_offers(shop: CurrencyShop):
     version = f'currency-shop-v{shop.version}'
     weapon = shop.weaponCase
 

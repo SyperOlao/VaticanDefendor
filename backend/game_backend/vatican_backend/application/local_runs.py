@@ -3,6 +3,8 @@ from uuid import UUID,uuid4
 from .ports import UnitOfWorkFactory,InventoryGateway,GamePolicy
 from .catalog import RuntimeStatus,SimulationMode
 from .errors import ApplicationError
+from .prestige import victory_rate
+from ..domain.weapon_stats import combat_snapshot
 from .energy import EnergyService
 from .progression import ProgressionService
 from .settlements import settle,delivery_response
@@ -15,7 +17,7 @@ def local_response(work,run,replayed=False):
     settlement=submission.settlement if submission else None
     return {'runId':str(run.id),'accountId':str(run.account_id),'simulationMode':SimulationMode.LOCAL,
         'status':run.status,'replayed':replayed,'contentReleaseId':run.content_release_id,'rulesetId':run.ruleset_id,
-        'profileVersion':run.profile_version,'displayName':run.profile_display_name,'weapons':run.weapon_snapshot,
+        'profileVersion':run.profile_version,'displayName':run.profile_display_name,'weapons':combat_snapshot(run.weapon_snapshot),
         'prestigeBonuses':run.prestige_snapshot or {'schemaVersion':1,'upgrades':[],'modifiers':[]},
         'sessionId':str(context.session_id) if context else None,
         'policyId':context.validation_snapshot['policyId'] if context and context.validation_snapshot else None,
@@ -89,7 +91,8 @@ class LocalRunUseCases:
             if prior is not None:return local_response(work,self._owned(work,account,prior),True)
             value=work.local_runs.policy(policy_id)
             if value is None:raise ApplicationError(404,'Local policy not found')
-            policy=LocalPolicy(value);at=self.clock.now()
+            rate = victory_rate(work, self.settings, 'local', policy_id, value['prestigePerChurchLevel'])
+            policy=LocalPolicy({**value, 'prestigePerChurchLevel': rate});at=self.clock.now()
             active=work.runs.active(account)
             if active is not None and active.simulation_mode==SimulationMode.LOCAL:self._expire(work,active,at)
             if active is not None and active.status in (RuntimeStatus.READY,RuntimeStatus.PENDING):

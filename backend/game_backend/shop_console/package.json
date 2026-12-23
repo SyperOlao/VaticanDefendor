@@ -1,0 +1,7 @@
+{
+  "name": "vatican-shop-console",
+  "private": true,
+  "scripts": {"build": "esbuild main.jsx --bundle --minify --outfile=dist/app.js && cp index.html dist/"},
+  "dependencies": {"react": "^19.2.0", "react-dom": "^19.2.0"},
+  "devDependencies": {"esbuild": "^0.27.0"}
+}

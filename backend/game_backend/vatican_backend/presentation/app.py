@@ -15,6 +15,7 @@ from ..application.prestige import PrestigeUseCases
 from ..application.local_runs import LocalRunUseCases
 from ..persistence.postgres.database import Database
 from .routes import router
+from .shop_console import console
 from .errors import install_error_handling
 from .openapi import DESCRIPTION,TAGS,configure_router,install_openapi
 
@@ -43,6 +44,7 @@ def create_app(settings=None, *, auth_gateway=None, inventory_gateway=None, deli
         (ProfileUseCases, RunUseCases, WeaponDefinitionsUseCases, HealthUseCases, DeliverRewards, EnergyUseCases, ProgressionUseCases, LevelRewardsUseCases, CaseUseCases, LocalRunUseCases, PrestigeUseCases)))
     configure_router(router)
     app.include_router(router)
+    app.include_router(console, include_in_schema=False)
     install_openapi(app)
     install_error_handling(app)
     return app

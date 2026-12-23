@@ -10,6 +10,7 @@ from vatican_backend.application.cases import PublishCase
 from vatican_backend.application.errors import ApplicationError
 from vatican_backend.application.level_rewards import PublishRewardBundle
 from vatican_backend.application.messaging import DeliverRewards
+from vatican_backend.application.ports import Principal
 from vatican_backend.domain.cases import CaseRules, CASE_REWARD, CASE_CONSUME, CASE_PAYMENT, validate_case_receipt
 from vatican_backend.domain.level_rewards import RewardPlan, LEVEL_REWARD_EVENT
 from vatican_backend.persistence.postgres.tables import (CaseDefinition, CaseDropEntry, CaseOpening, CaseRewardGrant,
@@ -90,7 +91,7 @@ def deliver(w, **options):
 
 
 def open_case(w, key=None, mode='INVENTORY'):
-    return w['cases'].open(w['account'],w['case'],key or uuid4(),mode)
+    return w['cases'].open(Principal(w['account'], False), w['case'], key or uuid4(), mode)
 
 
 def get(w, identity):

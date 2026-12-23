@@ -688,7 +688,8 @@ namespace VaticanDefendor.Client.Accounts
 
         public void ShowProfile()
         {
-            _view.ShowHubProfile(_weapons, _progression, _walletAvailable ? WalletBalance : (long?)null);
+            _view.ShowHubProfile(_weapons, _progression, _walletAvailable ? WalletBalance : (long?)null,
+                _walletAvailable ? _gemBalance : (long?)null);
             if (_weapons?.Weapons.Length > 0)
             {
                 RenderLoadoutSelection();

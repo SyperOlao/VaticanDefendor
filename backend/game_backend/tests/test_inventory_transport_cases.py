@@ -45,6 +45,6 @@ def test_case_debit_draw_and_reward_settle_through_mq_and_grpc(case_game, rabbit
     assert items(w)['case:level-case'] == 0 and items(w)['case:bonus-case'] == 1
     assert all(line['status'] == 'COMPLETED' for line in final['lines'])
     count = len(w['inventory'].get(w['account'])['Weapons'])
-    repeated = w['cases'].open(w['account'], w['case'], UUID(opening['requestKey']), 'INVENTORY')
+    repeated = open_case(w, UUID(opening['requestKey']))
     assert repeated['replayed'] and repeated['result'] == final['result']
     assert len(w['inventory'].get(w['account'])['Weapons']) == count

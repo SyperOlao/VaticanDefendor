@@ -16,7 +16,7 @@ namespace VaticanDefendor.Client.Accounts
         private Button _saveLoadout;
         private RectTransform _profileList;
 
-        internal void ShowHubProfile(WeaponInventory inventory, PlayerProgression progression, long? prestige)
+        internal void ShowHubProfile(WeaponInventory inventory, PlayerProgression progression, long? prestige, long? crystals = null)
         {
             if (_hubAccount != null)
             {
@@ -26,7 +26,7 @@ namespace VaticanDefendor.Client.Accounts
             }
 
             RectTransform page = BeginHub(HubPage.Profile);
-            AddProfileHeading(page, "Профиль");
+            AddProfileHeading(page, "Профиль", crystals);
             if (_hubAccount == null)
             {
                 RectTransform state = AddHubSectionState(page, "Profile", "Нужен онлайн-профиль",
@@ -102,13 +102,17 @@ namespace VaticanDefendor.Client.Accounts
             ShowError("Снаряжение сохранено.");
         }
 
-        private static void AddProfileHeading(RectTransform page, string title)
+        private void AddProfileHeading(RectTransform page, string title, long? crystals = null)
         {
             RectTransform crest = ReliefPanel(page, "Profile crest");
             Place(crest, TopLeft, TopLeft, 2, -86, 78, -10);
             Place(AddReliefIcon(crest, ProfileIcon.Profile).rectTransform, Vector2.zero, Vector2.one, 6, 7, -6, -5);
             Text heading = ShopHeading(page, "Profile title", title, 65, relief: true);
-            Place(heading.rectTransform, TopLeft, TopRight, 92, -91, -10, -4);
+            Place(heading.rectTransform, TopLeft, TopRight, 92, -91, crystals.HasValue ? -180 : -10, -4);
+            if (crystals is long balance)
+            {
+                AddWalletBadge(page, balance, crystals: true);
+            }
             RectTransform rule = ShopPanel(page, "Profile trim", SiegeUiTheme.Line);
             Place(rule, TopLeft, TopRight, 0, -102, 0, -100);
         }

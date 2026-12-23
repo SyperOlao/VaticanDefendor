@@ -16,6 +16,8 @@ from ..domain.match_results import validate_snapshot
 from dataclasses import replace
 from ..domain.clock import Clock, UtcClock
 from .settlements import delivery_response, settle
+from .prestige import victory_rate
+from ..domain.weapon_stats import combat_snapshot
 
 
 CAMPAIGN_PROTOCOL = 12
@@ -33,7 +35,7 @@ def assignment_response(run):
     return {"assigned": True, "runId": str(run.id), "accountId": str(run.account_id),
             "contentReleaseId": run.content_release_id, "rulesetId": run.ruleset_id, "profileVersion": run.profile_version,
             "displayName": run.profile_display_name, "generation": run.generation,
-            "weaponsJson": json.dumps(run.weapon_snapshot),
+            "weaponsJson": json.dumps(combat_snapshot(run.weapon_snapshot)),
             "prestigeJson": json.dumps(run.prestige_snapshot or {"schemaVersion":1,"upgrades":[],"modifiers":[]}),
             "assignmentExpiresAt": run.assignment_expires_at.isoformat() if run.assignment_expires_at else None,
             **campaign_fields(run)}
@@ -415,7 +417,9 @@ class RunUseCases:
                     run = work.runs.create(id=uuid4(), account_id=account_id, server_id=server.id,
                         content_release_id=server.content_release_id, ruleset_id=ruleset_id, profile_version=profile.version,
                         profile_display_name=profile.display_name, generation=server.generation + 1,
-                        status=RuntimeStatus.PENDING, reward_per_church_level=policy.per_church_level if policy else None,
+                        status=RuntimeStatus.PENDING, reward_per_church_level=victory_rate(
+                            work, self.settings, 'dedicated', server.content_release_id, policy.per_church_level
+                        ) if policy else None,
                         assignment_expires_at=self.clock.now() + timedelta(seconds=self.settings.assignment_lease_seconds))
                     if server.protocol_version >= CAMPAIGN_PROTOCOL:
                         run.campaign_stage = profile.campaign_stage

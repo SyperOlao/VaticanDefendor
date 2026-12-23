@@ -10,6 +10,9 @@ from ....domain.local_runs import VALIDATOR_VERSION
 class LocalRunsRepository:
     def __init__(self,session):self.session=session
 
+    def prestige_rates(self):
+        return {row.id: row.snapshot['prestigePerChurchLevel'] for row in self.session.scalars(select(LocalRunPolicy))}
+
     def policy(self,identity):
         row=self.session.get(LocalRunPolicy,identity)
         return row.snapshot if row else None
