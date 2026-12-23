@@ -23,6 +23,7 @@ namespace VaticanDefendor.Editor
         public static string Run()
         {
             VerifySkeletalImpact();
+            VerifyTutorialDamageProtection();
             foreach (WorldFlags Flags in new[] { WorldFlags.GameServer, WorldFlags.GameClient })
             {
                 VerifyAuto(Flags, 0);
@@ -35,6 +36,7 @@ namespace VaticanDefendor.Editor
                 VerifyDefense(Flags, 0);
                 VerifyDefense(Flags, 1);
                 VerifyDefense(Flags, 2);
+                VerifyTutorialSpecialPractice(Flags);
                 VerifyReplay(Flags);
                 VerifyMotion(Flags, 0, false);
                 VerifyMotion(Flags, 1, false);
@@ -75,7 +77,7 @@ namespace VaticanDefendor.Editor
                 Restored.hero.Impact.Velocity.x == 8 && Restored.hero.Action.MotionKind == 2 &&
                 Restored.Projectiles[0].BlastRadius == 2.4f && Restored.Projectiles[0].FlightDistance == 18 &&
                 Restored.targets[0].AimDistance == 18 && Restored.targets[0].AttackVictims[1] == 42, "Combat checkpoint serialization lost live combat state.");
-            return "Combat feel passed: 52 authority/prediction cases, directional shield and both tower branches plus client partial replay, weapon areas, recoil, push integration and interruption, swept dash damage, special movement/finish, enemy archetypes, telegraph dodge, projectile travel/dodge, checkpoint serialization.";
+            return "Combat feel passed: 55 authority/prediction cases, tutorial invulnerability, special preservation and hold timing, directional shield and both tower branches plus client partial replay, weapon areas, recoil, push integration and interruption, swept dash damage, special movement/finish, enemy archetypes, telegraph dodge, projectile travel/dodge, checkpoint serialization.";
         }
 
         private static void VerifySkeletalImpact()
@@ -213,6 +215,76 @@ namespace VaticanDefendor.Editor
             CombatDamage.Hit(Fixture.Entities, Enemy, 10, new float2(0, 1), 1.2f, 0.2f, 0, true, Fixture.Feel);
             Require(math.distance(Velocity, Fixture.Entities.GetComponentData<CombatImpactState>(Enemy).Velocity) < 0.001f,
                 "A weaker auto push replaced a stronger special push.");
+        }
+
+        private static void VerifyTutorialDamageProtection()
+        {
+            using var Fixture = new CombatFixture(WorldFlags.GameServer, 0);
+            Fixture.Entities.AddComponent<CombatInvulnerability>(Fixture.Hero);
+            Require(CombatDamage.Hit(Fixture.Entities, Fixture.Hero, 1000, new float2(1, 0), 4, 0.3f, 0, false, Fixture.Feel),
+                "A protected target did not register the attack.");
+            Require(Fixture.Health(Fixture.Hero) == 100 &&
+                Fixture.Entities.GetComponentData<CombatHealth>(Fixture.Hero).Dead == 0 &&
+                Fixture.Entities.GetComponentData<CombatImpactState>(Fixture.Hero).PushRemaining == 0 &&
+                Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero).ComboPendingLoss == 0,
+                "Tutorial invulnerability allowed damage, death or interruption.");
+            Fixture.Entities.RemoveComponent<CombatInvulnerability>(Fixture.Hero);
+            CombatDamage.Apply(Fixture.Entities, Fixture.Hero, 1000);
+            Require(Fixture.Entities.GetComponentData<CombatHealth>(Fixture.Hero).Dead != 0,
+                "The hero stayed immortal after tutorial protection was removed.");
+        }
+
+        private static void VerifyTutorialSpecialPractice(WorldFlags Flags)
+        {
+            using var Fixture = new CombatFixture(Flags, 0);
+            using EntityQuery ActivityQuery = Fixture.Entities.CreateEntityQuery(typeof(RunActivityState));
+            ActivityQuery.SetSingleton(new RunActivityState { PreserveFullSpecial = 1, MapOpenedAt = 1 });
+            HeroActionState Action = Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero);
+            Action.Combo = Fixture.Feel.FirstSpecialCost;
+            Action.ComboRequired = Fixture.Feel.FirstSpecialCost;
+            Action.ComboIdle = Fixture.Feel.ComboIdleSeconds + 10;
+            Action.ComboPendingLoss = Action.ComboRequired;
+            Fixture.Entities.SetComponentData(Fixture.Hero, Action);
+            for (int Tick = 0; Tick < 120; Tick++)
+            {
+                Fixture.Step();
+            }
+            Action = Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero);
+            Require(Action.Combo == Action.ComboRequired && Action.ComboPendingLoss == 0,
+                "The tutorial lost a full special to idle time or pending injury.");
+            CombatDamage.Hit(Fixture.Entities, Fixture.Hero, 10, new float2(1, 0), 0, 0, 0, false, Fixture.Feel);
+            Fixture.Step();
+            Require(Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero).Combo == Action.ComboRequired,
+                "Taking damage removed the full tutorial special.");
+            Fixture.SetInput(new HeroMoveInput { Charging = 1 });
+            for (int Tick = 0; Tick < 45; Tick++)
+            {
+                Fixture.Step();
+            }
+            Action = Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero);
+            Require(Action.ChargeProgress >= 0.7f, "Tutorial slow motion lengthened the hold gesture.");
+            HeroMoveInput Input = default;
+            Input.Defense.Set();
+            Fixture.SetInput(Input);
+            Fixture.Step();
+            Action = Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero);
+            Require(Action.SpecialUses == 1 && Action.Combo == 0, "The tutorial did not consume the activated special.");
+            Action.SpecialUses = 0;
+            Action.Combo = Fixture.Feel.FirstSpecialCost * 0.5f;
+            Action.ComboIdle = Fixture.Feel.ComboIdleSeconds + 10;
+            Fixture.Entities.SetComponentData(Fixture.Hero, Action);
+            Fixture.SetInput(default);
+            Fixture.Step();
+            Require(Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero).Combo < Fixture.Feel.FirstSpecialCost * 0.5f,
+                "The tutorial preserved an incomplete special.");
+            ActivityQuery.SetSingleton(default(RunActivityState));
+            Action = Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero);
+            Action.Combo = Fixture.Feel.FirstSpecialCost;
+            Action.ComboIdle = Fixture.Feel.ComboIdleSeconds + 10;
+            Fixture.Entities.SetComponentData(Fixture.Hero, Action);
+            Fixture.Step();
+            Require(Fixture.Entities.GetComponentData<HeroActionState>(Fixture.Hero).Combo < Fixture.Feel.FirstSpecialCost,
+                "Normal combat inherited the tutorial special preservation.");
         }
 
         private static void VerifyDefense(WorldFlags Flags, int Model)

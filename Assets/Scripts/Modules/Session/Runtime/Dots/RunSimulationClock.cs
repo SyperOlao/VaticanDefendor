@@ -24,6 +24,7 @@ namespace VaticanDefendor.Session
         public byte Started;
         public byte Paused;
         public byte Terminal;
+        public byte PreserveFullSpecial;
         public uint MapOpenedAt;
         public bool bMapSlowMotion => MapOpenedAt != 0;
 

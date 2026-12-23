@@ -62,7 +62,10 @@ namespace VaticanDefendor.Combat
                         Health.ValueRW.Dead = 0;
                         Stamina.ValueRW.Current = Stamina.ValueRO.Maximum;
                         Action.ValueRW.CancelGathering();
-                        Action.ValueRW.Combo = 0;
+                        if (Activity.PreserveFullSpecial == 0 || Action.ValueRO.Combo < Action.ValueRO.ComboRequired)
+                        {
+                            Action.ValueRW.Combo = 0;
+                        }
                         Action.ValueRW.DashRemaining = 0;
                         Action.ValueRW.RespawnRemaining = 0;
                         Action.ValueRW.SpecialMotionRemaining = 0;

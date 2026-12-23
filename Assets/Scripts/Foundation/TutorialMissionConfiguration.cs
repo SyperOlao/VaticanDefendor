@@ -21,8 +21,16 @@ namespace VaticanDefendor
         public int DashEnemyCount;
         public int SpecialEnemyKind;
         public int ChurchEnemyKind;
+        public int DemonstrationEnemyKind;
+        public int CannonEnemyCount;
+        public float DemonstrationSpawnDistance;
+        public float ShowcaseSearchRadius;
+        public float CameraFocusSeconds;
         public string SpeakerName;
         public string FailureSpeech;
+        public string SpecialReadySpeech;
+        public string SpecialChargeSpeech;
+        public string SpecialReleaseSpeech;
         public string CompletionTitle;
         public string CompletionText;
         public TutorialShopOffer[] TrainingShop;
@@ -45,7 +53,8 @@ namespace VaticanDefendor
                     throw new InvalidOperationException("Tutorial loadout contains an empty weapon identifier.");
                 }
             }
-            foreach (float Value in new[] { FordReachRadius, ChurchReachRadius, RunSecondsRequired, ScriptedKillDistance })
+            foreach (float Value in new[] { FordReachRadius, ChurchReachRadius, RunSecondsRequired, ScriptedKillDistance,
+                DemonstrationSpawnDistance, ShowcaseSearchRadius, CameraFocusSeconds })
             {
                 if (!float.IsFinite(Value) || Value <= 0)
                 {
@@ -58,7 +67,7 @@ namespace VaticanDefendor
             {
                 throw new InvalidOperationException("Tutorial delays or church failure fraction are invalid.");
             }
-            foreach (int Kind in new[] { AutoAttackEnemyKind, DashEnemyKind, SpecialEnemyKind, ChurchEnemyKind })
+            foreach (int Kind in new[] { AutoAttackEnemyKind, DashEnemyKind, SpecialEnemyKind, ChurchEnemyKind, DemonstrationEnemyKind })
             {
                 if (Kind < 0 || Kind >= EnemyKindCount)
                 {
@@ -69,9 +78,13 @@ namespace VaticanDefendor
             {
                 throw new InvalidOperationException("Tutorial dash chapter needs one to eight enemies.");
             }
+            if (CannonEnemyCount < 2 || CannonEnemyCount > 8)
+            {
+                throw new InvalidOperationException("Tutorial cannon demonstration needs two to eight enemies.");
+            }
             if (EnemyKindCount < 4)
             {
-                throw new InvalidOperationException("Tutorial enemy lessons need four enemy kinds.");
+                throw new InvalidOperationException("Tutorial wave needs four enemy kinds.");
             }
             if (TrainingShop == null || TrainingShop.Length < 1 || TrainingShop.Length > 12)
             {
@@ -85,6 +98,8 @@ namespace VaticanDefendor
                 }
             }
             if (string.IsNullOrWhiteSpace(SpeakerName) || string.IsNullOrWhiteSpace(FailureSpeech) ||
+                string.IsNullOrWhiteSpace(SpecialReadySpeech) || string.IsNullOrWhiteSpace(SpecialChargeSpeech) ||
+                string.IsNullOrWhiteSpace(SpecialReleaseSpeech) ||
                 string.IsNullOrWhiteSpace(CompletionTitle) || string.IsNullOrWhiteSpace(CompletionText))
             {
                 throw new InvalidOperationException("Tutorial speaker, failure and completion texts are required.");

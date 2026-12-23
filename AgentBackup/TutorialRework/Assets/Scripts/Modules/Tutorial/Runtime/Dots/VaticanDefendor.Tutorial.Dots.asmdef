@@ -1,0 +1,22 @@
+{
+  "name": "VaticanDefendor.Tutorial.Dots",
+  "rootNamespace": "VaticanDefendor.Tutorial",
+  "references": [
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.NetCode",
+    "Unity.Transforms",
+    "VaticanDefendor.Foundation",
+    "VaticanDefendor.Combat.Dots",
+    "VaticanDefendor.Waves.Dots",
+    "VaticanDefendor.Session.Dots",
+    "VaticanDefendor.RunEconomy.Dots",
+    "VaticanDefendor.RunRules.Dots",
+    "VaticanDefendor.Agents.Dots",
+    "VaticanDefendor.Navigation.Dots",
+    "VaticanDefendor.Construction.Dots",
+    "VaticanDefendor.Production.Contracts"
+  ],
+  "autoReferenced": true
+}

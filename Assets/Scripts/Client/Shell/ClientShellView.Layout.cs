@@ -81,7 +81,6 @@ namespace VaticanDefendor.Client.Shell
             if (!MapExpanded)
             {
                 _combatHud.Layout(_stock);
-                _tutorialPanel.anchoredPosition = new Vector2(0, _combatHud.Bottom - 122);
             }
         }
 

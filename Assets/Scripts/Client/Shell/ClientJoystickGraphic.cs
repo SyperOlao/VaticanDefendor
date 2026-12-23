@@ -11,8 +11,6 @@ namespace VaticanDefendor.Client.Shell
         private ClientPointerSurface _surface;
         private ClientShellView _view;
         private ClientPresentationDefinition _presentation;
-        private bool _lesson;
-        private Vector2 _lessonOffset;
 
         public Vector2 DefaultCenter => new Vector2(rectTransform.rect.xMax - _presentation.RunRadius - 46,
             rectTransform.rect.yMin + _presentation.RunRadius + 122);
@@ -26,21 +24,6 @@ namespace VaticanDefendor.Client.Shell
             SetVerticesDirty();
         }
 
-        // The movement lesson draws the same stick, with a scripted offset and no pointer capture.
-        public void BeginLesson(ClientPresentationDefinition presentation)
-        {
-            _presentation = presentation;
-            _lesson = true;
-            raycastTarget = false;
-            SetVerticesDirty();
-        }
-
-        public void SetLessonOffset(Vector2 offset)
-        {
-            _lessonOffset = offset;
-            SetVerticesDirty();
-        }
-
         private void LateUpdate()
         {
             SetVerticesDirty();
@@ -49,11 +32,6 @@ namespace VaticanDefendor.Client.Shell
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
-            if (_lesson)
-            {
-                DrawStick(mesh, rectTransform.rect.center, _lessonOffset, 0, 0, false, 1f);
-                return;
-            }
             if (_surface == null || _view == null)
             {
                 return;
@@ -77,6 +55,16 @@ namespace VaticanDefendor.Client.Shell
                 ? Mathf.Clamp01(gameplay.Action.ChargeProgress / gameplay.ChargeSeconds) : 0;
             bool ready = combo >= 1 && gameplay.Action.SpecialRemaining <= 0;
             DrawStick(mesh, center, offset, combo, charge, ready, active ? 1f : 0.84f);
+            if (_view.IsTutorialSpecialReady)
+            {
+                float Pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f);
+                DrawRing(mesh, center, _presentation.CenterRadius + 10f,
+                    _presentation.CenterRadius + 14f + Pulse * 3f, ArcSegments, 1, 0xffe6af, 0xe9b571, 0.6f + Pulse * 0.4f);
+                if (!active)
+                {
+                    DrawDisc(mesh, center, 5f + Pulse * 2f, ArcSegments, 0xfff3d9, 0xffe6af, 0.6f + Pulse * 0.4f);
+                }
+            }
         }
 
         private void DrawStick(VertexHelper mesh, Vector2 center, Vector2 offset, float combo, float charge, bool ready, float opacity)
@@ -86,7 +74,7 @@ namespace VaticanDefendor.Client.Shell
             float centerRadius = _presentation.CenterRadius;
             bool pushedOut = offset.sqrMagnitude >= movementRadius * movementRadius;
             float fatigue = 0;
-            if (!_lesson && _view.Gameplay.MaximumStamina > 0)
+            if (_view.Gameplay.MaximumStamina > 0)
             {
                 fatigue = Mathf.InverseLerp(0.45f, 0.08f, _view.Gameplay.Stamina / _view.Gameplay.MaximumStamina);
             }
@@ -125,7 +113,7 @@ namespace VaticanDefendor.Client.Shell
             DrawDisc(mesh, knob + Vector2.up * 2, grip * 0.61f, ArcSegments, 0xdf8056, 0x762d30, opacity);
             if (combo > 0)
             {
-                float timer = _lesson || _view.Gameplay.ComboIdleSeconds <= 0 ? 1 :
+                float timer = _view.Gameplay.ComboIdleSeconds <= 0 ? 1 :
                     Mathf.Clamp01(1 - _view.Gameplay.Action.ComboIdle / _view.Gameplay.ComboIdleSeconds);
                 DrawRing(mesh, center, radius + 3, radius + 7, ArcSegments, combo, brass, brass, opacity * (0.45f + timer * 0.55f));
             }

@@ -17,13 +17,15 @@ namespace VaticanDefendor.Client
         public byte ShowMarker;
         public byte ShowGather;
         public byte PaletteKind;
-        public byte ShowArtillery;
         public byte ActionMask;
         public byte ShowWheel;
         public byte TrainingPage;
         public byte AwaitAcknowledge;
         public byte MoveHint;
         public byte Approach;
+        public byte BlockControls;
+        public byte FocusCamera;
+        public byte InHub;
         public int FocusFirstId;
         public int FocusCount;
         public int Progress;
@@ -60,13 +62,15 @@ namespace VaticanDefendor.Client
                         ShowMarker = data.ShowMarker,
                         ShowGather = data.ShowGather,
                         PaletteKind = data.PaletteKind,
-                        ShowArtillery = data.ShowArtillery,
                         ActionMask = data.ActionMask,
                         ShowWheel = data.ShowWheel,
                         TrainingPage = data.TrainingPage,
                         AwaitAcknowledge = data.AwaitAcknowledge,
                         MoveHint = data.MoveHint,
                         Approach = data.Approach,
+                        BlockControls = data.BlockControls,
+                        FocusCamera = data.FocusCamera,
+                        InHub = data.InHub,
                         FocusFirstId = data.FocusFirstId,
                         FocusCount = data.FocusCount,
                         Progress = data.Progress,

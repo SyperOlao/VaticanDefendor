@@ -63,6 +63,46 @@ namespace VaticanDefendor.Client.Accounts
         private double _nextEnergyRefreshAt;
         private long _displayedEnergySeconds;
         private bool _energyRefreshPending;
+        private bool bTutorialHub;
+        private RectTransform TutorialHubDock;
+
+        public void ShowTutorialHub(bool bPractice)
+        {
+            if (!bTutorialHub)
+            {
+                EndConnectionLoading();
+                ActivateAccountCanvas(backgroundCamera: true);
+                BeginHub(HubPage.Home);
+                bTutorialHub = true;
+            }
+            _group.interactable = false;
+            _group.blocksRaycasts = false;
+            if (_accountInput != null)
+            {
+                _accountInput.SetActive(false);
+            }
+            _canvas.GetComponent<Image>().color = Color.clear;
+            if (!bPractice)
+            {
+                _canvas.GetComponent<Image>().color = ShopBackgroundColor;
+            }
+            _accountBackdrop.gameObject.SetActive(!bPractice);
+            _accountBackdrop.alpha = 1;
+            _backgroundCamera.enabled = !bPractice;
+            TutorialHubDock.gameObject.SetActive(!bPractice);
+        }
+
+        public void HideTutorialHub()
+        {
+            if (!bTutorialHub)
+            {
+                return;
+            }
+            bTutorialHub = false;
+            _group.blocksRaycasts = true;
+            _canvas.GetComponent<Image>().color = ShopBackgroundColor;
+            Hide();
+        }
 
         private void Update()
         {
@@ -70,7 +110,7 @@ namespace VaticanDefendor.Client.Accounts
             {
                 UpdateHubSlide(Mathf.Min(Time.unscaledDeltaTime, 0.05f));
             }
-            if (_hubPage == HubPage.None || _hubAccount == null || !_canvas.enabled ||
+            if (bTutorialHub || _hubPage == HubPage.None || _hubAccount == null || !_canvas.enabled ||
                 !_body.gameObject.activeInHierarchy || !_presenter.HasSession)
             {
                 return;
@@ -373,6 +413,7 @@ namespace VaticanDefendor.Client.Accounts
         private void BuildHubDock()
         {
             RectTransform dock = AddDockFrame("Навигация");
+            TutorialHubDock = dock;
             _controls.Add(dock.gameObject);
             Place(dock, Vector2.zero, BottomRight, 18, 12, -18, DockHeight);
             RectTransform slots = ShopPanel(dock, "Tabs", Color.clear);

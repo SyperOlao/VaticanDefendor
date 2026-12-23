@@ -29,32 +29,99 @@ namespace VaticanDefendor.Client.Shell
         private TMP_Text _trainingBody;
         private UnityEngine.UI.Button _trainingButton;
         private byte _tutorialPaletteKind;
-        private RectTransform _moveHint;
-        private ClientJoystickGraphic _moveStick;
         private RectTransform _approach;
+        private Vector3 TutorialCameraPosition;
+        private bool bTutorialCameraInitialized;
+        private bool bShowingTutorialHub;
+        private bool bTutorialReturned;
+        private Canvas TutorialCanvas;
+        private VaticanDefendor.Bootstrap.OnlineStartup TutorialStartup;
+
+        private Vector3 TutorialCameraTarget()
+        {
+            Vector3 Target = _model.HeroPosition;
+            if (!_model.Tutorial.Active)
+            {
+                bTutorialCameraInitialized = false;
+                return Target;
+            }
+            if (_model.Tutorial.FocusCamera)
+            {
+                Vector2 Marker = _model.Tutorial.Marker;
+                Target = new Vector3(Marker.x, _worldPresentation.Surface.Height(Marker.x, Marker.y), Marker.y);
+            }
+            if (!bTutorialCameraInitialized)
+            {
+                TutorialCameraPosition = _model.HeroPosition;
+                bTutorialCameraInitialized = true;
+            }
+            TutorialCameraPosition = Vector3.Lerp(TutorialCameraPosition, Target,
+                1 - Mathf.Exp(-Time.unscaledDeltaTime / _tutorialScript.CameraFocusSeconds));
+            return TutorialCameraPosition;
+        }
+
+        private void SetTutorialHub(bool bVisible, bool bPractice)
+        {
+            if (!bVisible && !bShowingTutorialHub)
+            {
+                return;
+            }
+            if (TutorialStartup == null)
+            {
+                TutorialStartup = UnityEngine.Object.FindAnyObjectByType<VaticanDefendor.Bootstrap.OnlineStartup>();
+            }
+            TutorialStartup.PresentTutorialHub(bVisible, bPractice);
+            if (bShowingTutorialHub == bVisible)
+            {
+                return;
+            }
+            bShowingTutorialHub = bVisible;
+            if (bVisible && TutorialCanvas == null)
+            {
+                GameObject Overlay = new GameObject("TutorialHubOverlay", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.GraphicRaycaster));
+                Overlay.transform.SetParent(_split.parent, false);
+                SiegeUiTheme.Place((RectTransform)Overlay.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                TutorialCanvas = Overlay.GetComponent<Canvas>();
+                TutorialCanvas.overrideSorting = true;
+                TutorialCanvas.sortingOrder = 110;
+            }
+            Transform Parent = _battleArea;
+            if (bVisible)
+            {
+                Parent = TutorialCanvas.transform;
+            }
+            _tutorialPanel.SetParent(Parent, false);
+            _trainingCard.SetParent(Parent, false);
+            _tutorialPanel.anchoredPosition = new Vector2(20, 122);
+            if (bVisible)
+            {
+                _tutorialPanel.anchoredPosition = new Vector2(20, 182);
+            }
+            TutorialCanvas.gameObject.SetActive(bVisible);
+        }
 
         private void CreateTutorialPanel()
         {
             _tutorialPanel = CombatHudRelief.Plate(_battleArea, "TutorialDialogue");
-            SiegeUiTheme.Place(_tutorialPanel, Vector2.up, Vector2.one, new Vector2(12, -440), new Vector2(-12, -220));
+            _tutorialPanel.anchorMin = _tutorialPanel.anchorMax = _tutorialPanel.pivot = Vector2.zero;
+            _tutorialPanel.anchoredPosition = new Vector2(20, 122);
+            _tutorialPanel.sizeDelta = new Vector2(420, 240);
             _tutorialSpeaker = CombatUIFactory.Text(_tutorialPanel, "Speaker", "", Vector2.up, Vector2.zero, Vector2.zero, 20, _font);
             _tutorialSpeaker.color = SiegeUiTheme.Brass;
             _tutorialSpeaker.fontStyle = FontStyles.Bold;
-            SiegeUiTheme.Place(_tutorialSpeaker.rectTransform, Vector2.up, Vector2.one, new Vector2(18, -38), new Vector2(-18, -8));
+            SiegeUiTheme.Place(_tutorialSpeaker.rectTransform, Vector2.up, Vector2.one, new Vector2(18, -34), new Vector2(-18, -8));
             _tutorialSpeech = CombatUIFactory.Text(_tutorialPanel, "Speech", "", Vector2.up, Vector2.zero, Vector2.zero, 21, _font);
             _tutorialSpeech.color = SiegeUiTheme.Ink;
             _tutorialSpeech.alignment = TextAlignmentOptions.TopLeft;
             _tutorialSpeech.enableAutoSizing = true;
             _tutorialSpeech.fontSizeMin = 14;
             _tutorialSpeech.fontSizeMax = 21;
-            SiegeUiTheme.Place(_tutorialSpeech.rectTransform, Vector2.zero, Vector2.one, new Vector2(18, 86), new Vector2(-18, -40));
-            _tutorialGoal = CombatUIFactory.Text(_tutorialPanel, "Goal", "", Vector2.zero, Vector2.zero, Vector2.zero, 20, _font);
-            _tutorialGoal.color = SiegeUiTheme.Brass;
+            _tutorialGoal = CombatUIFactory.Text(_tutorialPanel, "Goal", "", Vector2.zero, Vector2.zero, Vector2.zero, 24, _font);
+            _tutorialGoal.color = SiegeUiTheme.Ink;
             _tutorialGoal.fontStyle = FontStyles.Bold;
             _tutorialGoal.enableAutoSizing = true;
             _tutorialGoal.fontSizeMin = 14;
-            _tutorialGoal.fontSizeMax = 20;
-            SiegeUiTheme.Place(_tutorialGoal.rectTransform, Vector2.zero, Vector2.right, new Vector2(18, 50), new Vector2(-18, 80));
+            _tutorialGoal.fontSizeMax = 24;
             // The panel sits over the combat surface; it must not take touches from the joystick.
             foreach (UnityEngine.UI.Graphic Graphic in _tutorialPanel.GetComponentsInChildren<UnityEngine.UI.Graphic>(true))
             {
@@ -84,23 +151,19 @@ namespace VaticanDefendor.Client.Shell
                 new Vector2(320, 52), SubmitTutorialAcknowledge, primary: true, combat: true);
             _trainingCard.gameObject.SetActive(false);
             _tutorialPanel.gameObject.SetActive(false);
-            CreateMoveHint();
             CreateApproachArrows();
         }
 
-        private void CreateMoveHint()
+        private void LayoutTutorialPanel()
         {
-            GameObject Root = new GameObject("TutorialMoveHint", typeof(RectTransform), typeof(CanvasRenderer), typeof(ClientJoystickGraphic));
-            Root.transform.SetParent(_battleArea, false);
-            _moveHint = Root.GetComponent<RectTransform>();
-            _moveHint.anchorMin = _moveHint.anchorMax = new Vector2(0.5f, 0f);
-            _moveHint.pivot = new Vector2(0.5f, 0.5f);
-            float Diameter = (_presentation.RunRadius + 16f) * 2f;
-            _moveHint.sizeDelta = new Vector2(Diameter, Diameter);
-            _moveHint.anchoredPosition = new Vector2(0f, 292f);
-            _moveStick = Root.GetComponent<ClientJoystickGraphic>();
-            _moveStick.BeginLesson(_presentation);
-            _moveHint.gameObject.SetActive(false);
+            float Width = Mathf.Min(420f, _battleArea.rect.width - _presentation.RunRadius * 2f - 82f);
+            float GoalHeight = Mathf.Ceil(_tutorialGoal.GetPreferredValues(_tutorialGoal.text, Width - 36f, 0f).y);
+            float SpeechHeight = Mathf.Ceil(_tutorialSpeech.GetPreferredValues(_tutorialSpeech.text, Width - 36f, 0f).y);
+            _tutorialPanel.sizeDelta = new Vector2(Width, 106f + GoalHeight + SpeechHeight);
+            SiegeUiTheme.Place(_tutorialGoal.rectTransform, Vector2.up, Vector2.one,
+                new Vector2(18, -38f - GoalHeight), new Vector2(-18, -38));
+            SiegeUiTheme.Place(_tutorialSpeech.rectTransform, Vector2.zero, Vector2.one,
+                new Vector2(18, 60), new Vector2(-18, -46f - GoalHeight));
         }
 
         private void CreateApproachArrows()
@@ -129,6 +192,14 @@ namespace VaticanDefendor.Client.Shell
         private void RenderTutorial(ClientShellViewModel Model, bool bFinished, bool bGame)
         {
             ClientTutorialSnapshot Tutorial = Model.Tutorial;
+            if (Tutorial.Completed && bFinished && !bTutorialReturned)
+            {
+                bTutorialReturned = true;
+                UnityEngine.Object.FindAnyObjectByType<VaticanDefendor.Bootstrap.OnlineStartup>().ReturnToLobby(showLocalMenu: true);
+                return;
+            }
+            bool bHub = Tutorial.Active && Tutorial.InHub && !bFinished && bGame && Model.Screen == ClientShellScreen.Game;
+            SetTutorialHub(bHub, Tutorial.ShowWheel);
             ApplyTutorialControls(Tutorial);
             if (!Tutorial.Active)
             {
@@ -153,14 +224,26 @@ namespace VaticanDefendor.Client.Shell
                 TutorialStepScript Step = Chapter.Steps[Mathf.Clamp(Tutorial.Step, 0, Chapter.Steps.Length - 1)];
                 _tutorialSpeaker.text = $"Глава {Tutorial.Chapter}. {Chapter.Title}";
                 _tutorialSpeech.text = Tutorial.Failed ? _tutorialScript.FailureSpeech : Step.Speech;
+                if (IsTutorialSpecialReady)
+                {
+                    _tutorialSpeech.text = _tutorialScript.SpecialReadySpeech;
+                    if (Model.Gameplay.Action.ChargeProgress > 0)
+                    {
+                        _tutorialSpeech.text = _tutorialScript.SpecialChargeSpeech;
+                    }
+                    if (IsSpecialCharged)
+                    {
+                        _tutorialSpeech.text = _tutorialScript.SpecialReleaseSpeech;
+                    }
+                }
                 _tutorialGoal.text = Tutorial.Goal > 0 ? $"{Step.Goal}: {Tutorial.Progress}/{Tutorial.Goal}" : Step.Goal;
+                LayoutTutorialPanel();
             }
             bool bDialogueContinue = bVisible && Tutorial.AwaitAcknowledge && Tutorial.TrainingPage == 0;
             _tutorialContinue.gameObject.SetActive(bDialogueContinue);
             _tutorialSkip.gameObject.SetActive(bVisible);
             RenderTraining(Model, Tutorial, bVisible);
             RenderTutorialMarker(Tutorial, bVisible);
-            RenderMoveHint(Tutorial, bVisible);
             RenderApproachArrows(Tutorial, bVisible);
             if (bFinished)
             {
@@ -203,10 +286,6 @@ namespace VaticanDefendor.Client.Shell
                 {
                     _tutorialSkip.gameObject.SetActive(false);
                 }
-                if (_moveHint != null)
-                {
-                    _moveHint.gameObject.SetActive(false);
-                }
                 if (_approach != null)
                 {
                     _approach.gameObject.SetActive(false);
@@ -229,6 +308,8 @@ namespace VaticanDefendor.Client.Shell
             {
                 return;
             }
+            _trainingCard.anchoredPosition = new Vector2(0,
+                _tutorialPanel.anchoredPosition.y + _tutorialPanel.rect.height + 16f + _trainingCard.rect.height * 0.5f);
             string Title = "Энергия";
             string Body = "В настоящем забеге списывается энергия.\nВ обучении счёт аккаунта не меняется.";
             string Action = "Дальше";
@@ -249,6 +330,10 @@ namespace VaticanDefendor.Client.Shell
                 Body = "Место появится после первого зачтённого забега.";
             }
             _trainingTitle.text = Title;
+            if (Tutorial.InHub && Tutorial.Step == 0)
+            {
+                _trainingTitle.text = "Победа";
+            }
             _trainingBody.text = Body;
             _trainingButton.transform.Find("Label").GetComponent<TMP_Text>().text = Action;
         }
@@ -300,22 +385,6 @@ namespace VaticanDefendor.Client.Shell
                 Lines.Append(Name);
             }
             return Lines.ToString();
-        }
-
-        private void RenderMoveHint(ClientTutorialSnapshot Tutorial, bool bVisible)
-        {
-            bool bShow = bVisible && Tutorial.MoveHint != 0 && _moveHint != null;
-            _moveHint.gameObject.SetActive(bShow);
-            if (!bShow)
-            {
-                return;
-            }
-            bool bRun = Tutorial.MoveHint == TutorialMission.MoveRun;
-            float Travel = Mathf.PingPong(Time.unscaledTime * 0.55f, 1f);
-            float Reach = bRun
-                ? Mathf.Lerp(_presentation.JoystickRadius, _presentation.RunRadius, Travel)
-                : Mathf.Lerp(12f, _presentation.JoystickRadius - 8f, Travel);
-            _moveStick.SetLessonOffset(new Vector2(0.45f, 0.9f).normalized * Reach);
         }
 
         private void RenderApproachArrows(ClientTutorialSnapshot Tutorial, bool bVisible)

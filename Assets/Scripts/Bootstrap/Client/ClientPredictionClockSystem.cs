@@ -3,6 +3,7 @@ using Unity.Entities;
 using Unity.NetCode;
 using VaticanDefendor.RunRules;
 using VaticanDefendor.Session;
+using VaticanDefendor.Tutorial;
 
 namespace VaticanDefendor.Client
 {
@@ -27,6 +28,11 @@ namespace VaticanDefendor.Client
                 Paused = Status.Paused,
                 Terminal = System.Convert.ToByte(Status.Phase != RunPhase.Active)
             };
+            if (SystemAPI.TryGetSingleton(out ClientTutorialStatus Tutorial) &&
+                TutorialMission.IsSpecialPractice(Tutorial.Chapter, Tutorial.Step, Tutorial.Completed))
+            {
+                Activity.PreserveFullSpecial = 1;
+            }
             if (Status.MapOpenedAt.IsValid && Network.ServerTick.IsValid && Network.ServerTick.TicksSince(Status.MapOpenedAt) >= 0)
             {
                 Activity.MapOpenedAt = Status.MapOpenedAt.SerializedData;

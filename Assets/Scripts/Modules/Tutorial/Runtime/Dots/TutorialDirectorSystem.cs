@@ -96,7 +96,7 @@ namespace VaticanDefendor.Tutorial
                 ChurchHealth.Current = ChurchHealth.Maximum;
                 EntityManager.SetComponentData(Church, ChurchHealth);
                 bool bRestartChurch = State.Chapter == (byte)TutorialChapter.ChurchFirst;
-                bool bRestartWave = State.Chapter == (byte)TutorialChapter.Wave && State.Step == 1;
+                bool bRestartWave = State.Chapter == (byte)TutorialChapter.Wave;
                 if (bRestartChurch || bRestartWave)
                 {
                     RemoveEnemies(Tracked, Enemies, Pending);
@@ -188,11 +188,22 @@ namespace VaticanDefendor.Tutorial
                     {
                         Spawn(ref State, Tracked, Pending, Tuning.SpecialEnemyKind, 1, Tuning.Ford, true);
                     }
-                    if (State.Step == 0 && bSpecialUsed)
+                    if (State.Step == 0)
+                    {
+                        State.Goal = (int)math.ceil(Action.ComboRequired);
+                        State.Progress = (int)math.floor(math.min(Action.Combo, Action.ComboRequired));
+                        if (Action.ComboRequired > 0 && Action.Combo >= Action.ComboRequired)
+                        {
+                            AdvanceStep(ref State, Time);
+                            State.Goal = 0;
+                            State.Progress = 0;
+                        }
+                    }
+                    else if (State.Step == 1 && bSpecialUsed)
                     {
                         AdvanceStep(ref State, Time);
                     }
-                    else if (State.Step == 1)
+                    else if (State.Step == 2)
                     {
                         State.Goal = 1;
                         State.Progress = Defeated;
@@ -238,14 +249,11 @@ namespace VaticanDefendor.Tutorial
                         }
                     }
                     break;
-                case TutorialChapter.Enemies:
-                    RunEnemies(ref State, Tracked, Pending, Time, Tuning, Alive, Defeated, Resources);
-                    break;
                 case TutorialChapter.Resources:
                     RunResources(ref State, Hero, Time, Tuning, Resources, Tracked);
                     break;
                 case TutorialChapter.Buildings:
-                    RunBuildings(ref State, Time, Tuning, Resources, Tracked, Pending, Enemies);
+                    RunBuildings(ref State, Hero, Church, Time, Tuning, Resources, Tracked, Pending, Enemies);
                     break;
                 case TutorialChapter.Wave:
                     RunWave(ref State, Tracked, Pending, Time, Tuning, Alive, Defeated, Resources);
@@ -263,6 +271,49 @@ namespace VaticanDefendor.Tutorial
                 SystemAPI.SetSingleton(Waves);
                 UnityEngine.Debug.Log("[Tutorial] Mission completed.");
             }
+            if (State.Chapter == (byte)TutorialChapter.Special && Before.Chapter != State.Chapter)
+            {
+                Action.Combo = 0;
+                Action.ComboIdle = 0;
+                Action.ComboPendingLoss = 0;
+                Action.ChargeProgress = 0;
+                Action.SpecialRemaining = 0;
+                EntityManager.SetComponentData(Hero, Action);
+            }
+            bool bSpecialPractice = TutorialMission.IsSpecialPractice(State.Chapter, State.Step, State.Completed);
+            bool bSpecialReady = TutorialMission.IsSpecialActivation(State.Chapter, State.Step, State.Completed) && HeroHealth.Dead == 0 &&
+                Action.ComboRequired > 0 && Action.Combo >= Action.ComboRequired;
+            bool bSafeLesson = State.Completed == 0 && (State.Chapter == (byte)TutorialChapter.Buildings ||
+                State.Chapter == (byte)TutorialChapter.Training);
+            bool bProtectHero = bSpecialReady || bSafeLesson;
+            bool bInvulnerable = EntityManager.HasComponent<CombatInvulnerability>(Hero);
+            if (bProtectHero && !bInvulnerable)
+            {
+                EntityManager.AddComponent<CombatInvulnerability>(Hero);
+            }
+            else if (!bProtectHero && bInvulnerable)
+            {
+                EntityManager.RemoveComponent<CombatInvulnerability>(Hero);
+            }
+            if (bSafeLesson && !EntityManager.HasComponent<CombatInvulnerability>(Church))
+            {
+                EntityManager.AddComponent<CombatInvulnerability>(Church);
+            }
+            else if (!bSafeLesson && EntityManager.HasComponent<CombatInvulnerability>(Church))
+            {
+                EntityManager.RemoveComponent<CombatInvulnerability>(Church);
+            }
+            if (bSpecialReady && Activity.MapOpenedAt == 0)
+            {
+                Activity.MapOpenedAt = SystemAPI.GetSingleton<NetworkTime>().ServerTick.SerializedData;
+            }
+            else if (!bSpecialReady && (Activity.PreserveFullSpecial != 0 || bSpecialPractice))
+            {
+                Activity.MapOpenedAt = 0;
+            }
+            Activity.PreserveFullSpecial = System.Convert.ToByte(bSpecialPractice);
+            SystemAPI.SetSingleton(Activity);
+
             TutorialPresentation Shown = EntityManager.GetComponentData<TutorialPresentation>(Mission);
             TutorialPresentation NextView = Describe(State, Tuning);
             bool bViewChanged = !SamePresentation(Shown, NextView);
@@ -319,7 +370,7 @@ namespace VaticanDefendor.Tutorial
 
         private void UpdateProtection(Entity Mission, TutorialMissionState State, NativeHashMap<int, Entity> Enemies)
         {
-            bool bWanted = State.Chapter == (byte)TutorialChapter.Special && State.Step == 0 ||
+            bool bWanted = TutorialMission.IsSpecialPractice(State.Chapter, State.Step, State.Completed) ||
                 State.Chapter == (byte)TutorialChapter.Training && (State.Step == 3 || State.Step == 4);
             using var Targets = new NativeList<Entity>(Allocator.Temp);
             foreach (TutorialTrackedEnemy Enemy in EntityManager.GetBuffer<TutorialTrackedEnemy>(Mission))
@@ -498,6 +549,10 @@ namespace VaticanDefendor.Tutorial
         private static void NextChapter(ref TutorialMissionState State, DynamicBuffer<TutorialTrackedEnemy> Tracked,
             RunSimulationTime Time, long Resources)
         {
+            if (State.Chapter == (byte)TutorialChapter.Wave)
+            {
+                State.BattleWon = 1;
+            }
             State.Chapter++;
             State.Step = 0;
             State.Spawned = 0;
@@ -510,12 +565,8 @@ namespace VaticanDefendor.Tutorial
             State.GatherArmed = 0;
             State.NodeRemaining = -1;
             State.WatchedId = 0;
-            State.CombatFirstId = 0;
-            State.CombatCount = 0;
-            State.PracticeFirstId = 0;
-            State.PracticeCount = 0;
+            State.TowerId = 0;
             State.ForgeId = 0;
-            State.ShrineId = 0;
             Tracked.Clear();
         }
     }

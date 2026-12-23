@@ -217,6 +217,18 @@ namespace VaticanDefendor.Bootstrap
             _view.OpenShop(null);
         }
 
+        public void PresentTutorialHub(bool bVisible, bool bPractice)
+        {
+            if (bVisible)
+            {
+                _view.ShowTutorialHub(bPractice);
+            }
+            else
+            {
+                _view.HideTutorialHub();
+            }
+        }
+
         public void ReturnToLobby(bool showLocalMenu = false)
         {
             if (_connecting)

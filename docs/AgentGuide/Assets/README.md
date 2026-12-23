@@ -12,6 +12,7 @@
 - [Рендеринг и оформление](RenderingAndArt.md)
 - [Анимация и персонажи](AnimationAndCharacters.md)
 - [Интерфейс и ввод](Interface.md)
+- [Сценарий обучения](../../architecture/TUTORIAL.md)
 - [Сеть, сервер и сессии](NetworkAndSessions.md)
 - [Аккаунты и прогресс](AccountsAndProgression.md)
 - [Бой и экономика](CombatAndEconomy.md)

@@ -58,6 +58,10 @@ namespace VaticanDefendor.Client.Shell
         private RectTransform _heroMapMarker;
         private IClientWorldPresentation _worldPresentation;
         private TMP_Text _buildStatus;
+        private const float ConstructionMessageDurationSeconds = 3f;
+        private const float ConstructionMessageFadeSeconds = 0.18f;
+        private float ConstructionMessageStartedSeconds;
+        private float ConstructionMessageUntilSeconds;
         private ResourceCostView BuildCost;
         private ResourceCostView UpgradeCost;
         private ResourceCostView ForgeWeaponCost;
@@ -120,6 +124,11 @@ namespace VaticanDefendor.Client.Shell
         public event Action LeaveRequested;
         public event Action ExitRequested;
         public event Action<float> MapRatioRequested;
+
+        public bool IsTutorialSpecialReady => _model.Tutorial.Active &&
+            TutorialMission.IsSpecialActivation(_model.Tutorial.Chapter, _model.Tutorial.Step, 0) &&
+            !_model.Combat.HeroDead && _model.Gameplay.Action.ComboRequired > 0 &&
+            _model.Gameplay.Action.Combo >= _model.Gameplay.Action.ComboRequired && _model.Gameplay.Action.SpecialRemaining <= 0;
 
         public bool IsSpecialCharged => _model.Gameplay.ChargeSeconds > 0 && _model.Gameplay.Action.ComboRequired > 0 &&
             _model.Gameplay.Action.SpecialRemaining <= 0 && _model.Gameplay.Action.Combo >= _model.Gameplay.Action.ComboRequired &&
@@ -220,7 +229,7 @@ namespace VaticanDefendor.Client.Shell
             _combatHud.Render(Model);
             bool bActive = Model.HasHero && Model.Screen == ClientShellScreen.Game &&
                 Model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active && Model.Run.Paused == 0 &&
-                (!Model.Tutorial.Active || Model.Tutorial.TrainingPage == 0);
+                (!Model.Tutorial.Active || Model.Tutorial.TrainingPage == 0 && !Model.Tutorial.BlockControls);
             if (!bActive && MapExpanded)
             {
                 ToggleMap();
@@ -229,6 +238,10 @@ namespace VaticanDefendor.Client.Shell
             _joystick.enabled = bActive;
             if (!bActive)
             {
+                _movement = Vector2.zero;
+                _run = false;
+                _combatPointer.CancelInput();
+                _presenter?.SetCharging(false);
                 CancelBuildGesture();
                 CloseChoices();
                 ClearEdgeIndicators();
@@ -269,7 +282,7 @@ namespace VaticanDefendor.Client.Shell
             {
                 _lastConstructionOperation = Model.Construction.LastOperationId;
                 BuildCost.gameObject.SetActive(false);
-                _buildStatus.text = ConstructionMessage(Model.Construction.LastOutcome);
+                ShowConstructionMessage(Model.Construction.LastOutcome);
                 if (_wallOperation == _lastConstructionOperation)
                 {
                     _wallOperation = 0;
@@ -298,6 +311,7 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
             _presenter.Tick();
+            UpdateConstructionMessage();
             Keyboard Keyboard = Keyboard.current;
             if (MapExpanded || _weapons.IsOpen)
             {
@@ -418,8 +432,9 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
             Camera Battle = _battleSurface.OutputCamera;
-            Battle.transform.position = _model.HeroPosition + _presentation.BattleCameraOffset * _cameraZoom;
-            Battle.transform.LookAt(_model.HeroPosition);
+            Vector3 CameraTarget = TutorialCameraTarget();
+            Battle.transform.position = CameraTarget + _presentation.BattleCameraOffset * _cameraZoom;
+            Battle.transform.LookAt(CameraTarget);
             if (ClientCombatDisplaySettings.CameraShake && _model.Run.Paused == 0 &&
                 _model.Run.Phase == VaticanDefendor.RunRules.RunPhase.Active)
             {
@@ -434,7 +449,7 @@ namespace VaticanDefendor.Client.Shell
             }
             else
             {
-                _worldPresentation.SetOcclusionTarget(Battle, _model.HeroPosition);
+                _worldPresentation.SetOcclusionTarget(Battle, CameraTarget);
             }
             Camera Map = _mapSurface.OutputCamera;
             Map.transform.position = _model.Run.ChurchPosition + Vector3.up * _presentation.MapHeight;
@@ -898,22 +913,8 @@ namespace VaticanDefendor.Client.Shell
                 return;
             }
             if ((!UsesTacticalMap && !MapExpanded) || !_combatPointer.enabled || _model.Screen != ClientShellScreen.Game ||
-                (_model.Tutorial.Active && _model.Tutorial.PaletteKind == 0 && !_model.Tutorial.ShowArtillery))
+                _selectedKind == 0 || (_model.Tutorial.Active && _model.Tutorial.PaletteKind == 0))
             {
-                return;
-            }
-            if (_selectedKind == 0 && _mapSurface.TryGetWorldPoint(ScreenPoint, out Vector3 Pick))
-            {
-                if (_model.Tutorial.Active && _model.Tutorial.ShowArtillery)
-                {
-                    ClientConstructionOfferModel[] Offers = _model.Construction.Offers;
-                    if (Offers != null && Offers.Length > 0)
-                    {
-                        _presenter.SubmitStructureAction(ConstructionOperation.Artillery, 0,
-                            Pick.x, Pick.z);
-                    }
-                    return;
-                }
                 return;
             }
             if (!TryPosition(ScreenPoint, out Unity.Mathematics.float2 Position))
@@ -1597,7 +1598,7 @@ namespace VaticanDefendor.Client.Shell
             RiverMapConfiguration Surface = _mapSurface.Surface;
             ResourceAmounts Cost = new ResourceAmounts(Offer.WoodPrice, Offer.StonePrice, Offer.IronPrice) * Cells.Count;
             bool bAvailable = _model.Gameplay.Resources.Covers(Cost);
-            _buildStatus.text = string.Empty;
+            ClearConstructionMessage();
             ResourceCostView PreviewCost = SelectedBuildingCost;
             if (!UsesTacticalMap && !MapExpanded)
             {
@@ -1771,6 +1772,46 @@ namespace VaticanDefendor.Client.Shell
             return Button;
         }
 
+        private void ShowConstructionMessage(ConstructionOutcome Outcome)
+        {
+            string Message = ConstructionMessage(Outcome);
+            if (string.IsNullOrEmpty(Message))
+            {
+                ClearConstructionMessage();
+                return;
+            }
+            float Now = Time.unscaledTime;
+            if (_buildStatus.text != Message || Now >= ConstructionMessageUntilSeconds)
+            {
+                _buildStatus.text = Message;
+                ConstructionMessageStartedSeconds = Now;
+                _buildStatus.alpha = 0;
+            }
+            ConstructionMessageUntilSeconds = Now + ConstructionMessageDurationSeconds;
+        }
+
+        private void ClearConstructionMessage()
+        {
+            _buildStatus.text = string.Empty;
+            _buildStatus.alpha = 1;
+            ConstructionMessageUntilSeconds = 0;
+        }
+
+        private void UpdateConstructionMessage()
+        {
+            if (ConstructionMessageUntilSeconds == 0)
+            {
+                return;
+            }
+            if (Time.unscaledTime >= ConstructionMessageUntilSeconds)
+            {
+                ClearConstructionMessage();
+                return;
+            }
+            _buildStatus.alpha = Mathf.SmoothStep(0, 1,
+                (Time.unscaledTime - ConstructionMessageStartedSeconds) / ConstructionMessageFadeSeconds);
+        }
+
         private static string ConstructionMessage(ConstructionOutcome Outcome)
         {
             switch (Outcome)
@@ -1783,7 +1824,7 @@ namespace VaticanDefendor.Client.Shell
                 case ConstructionOutcome.Blocked: return "Место недоступно";
                 case ConstructionOutcome.OutOfBounds: return "Выберите место внутри карты";
                 case ConstructionOutcome.CapacityReached: return "Достигнут предел улучшений или построек";
-                case ConstructionOutcome.RateLimited: return "Повторите действие чуть позже";
+                case ConstructionOutcome.RateLimited: return string.Empty;
                 default: return "Действие недоступно";
             }
         }
@@ -1848,6 +1889,7 @@ namespace VaticanDefendor.Client.Shell
 
         private void OnDestroy()
         {
+            SetTutorialHub(false, false);
             _worldPresentation?.ClearOcclusionTarget();
             _presenter?.Dispose();
             _presenter = null;

@@ -205,9 +205,9 @@ namespace VaticanDefendor.Client.Shell
                 ClientTutorialStatus state = _tutorialQuery.GetSingleton<ClientTutorialStatus>();
                 tutorial = new ClientTutorialSnapshot(state.Chapter, state.Step, state.Progress, state.Goal,
                     state.Completed != 0, state.Failed != 0, state.ShowMarker != 0, state.ShowGather != 0,
-                    state.PaletteKind, state.ShowArtillery != 0, state.ActionMask, state.ShowWheel != 0,
+                    state.PaletteKind, state.ActionMask, state.ShowWheel != 0,
                     state.TrainingPage, state.AwaitAcknowledge != 0, state.MoveHint, state.Approach != 0, state.FocusFirstId, state.FocusCount,
-                    new Vector2(state.Marker.x, state.Marker.y));
+                    new Vector2(state.Marker.x, state.Marker.y), state.BlockControls != 0, state.FocusCamera != 0, state.InHub != 0);
             }
             ClientStructureActions Actions = default;
             if (hasHero && heroHealth.Current > 0 && runStatus.Paused == 0 && runStatus.Phase == RunPhase.Active)

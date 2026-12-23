@@ -39,6 +39,10 @@ namespace VaticanDefendor.Combat
             {
                 return false;
             }
+            if (Entities.HasComponent<CombatInvulnerability>(Victim))
+            {
+                return true;
+            }
             if (Entities.HasComponent<EnemyCombatTuning>(Victim))
             {
                 EnemyCombatTuning Enemy = Entities.GetComponentData<EnemyCombatTuning>(Victim);
@@ -298,12 +302,20 @@ namespace VaticanDefendor.Combat
                 {
                     Action.ComboRequired = Feel.SubsequentSpecialCost + (Action.SpecialUses - 1) * Feel.SpecialCostIncrease;
                 }
-                float PreviousIdle = Action.ComboIdle;
-                Action.ComboIdle += Delta;
-                float IdleDecay = math.max(0, Action.ComboIdle - Feel.ComboIdleSeconds) - math.max(0, PreviousIdle - Feel.ComboIdleSeconds);
-                float InjuryLoss = math.min(Action.ComboPendingLoss, Action.ComboRequired * Feel.ComboInjuryFraction * Delta);
-                Action.ComboPendingLoss -= InjuryLoss;
-                Action.Combo = math.max(0, Action.Combo - Action.ComboRequired * Feel.ComboDecayFraction * IdleDecay - InjuryLoss);
+                if (Activity.PreserveFullSpecial != 0 && Action.Combo >= Action.ComboRequired)
+                {
+                    Action.ComboIdle = 0;
+                    Action.ComboPendingLoss = 0;
+                }
+                else
+                {
+                    float PreviousIdle = Action.ComboIdle;
+                    Action.ComboIdle += Delta;
+                    float IdleDecay = math.max(0, Action.ComboIdle - Feel.ComboIdleSeconds) - math.max(0, PreviousIdle - Feel.ComboIdleSeconds);
+                    float InjuryLoss = math.min(Action.ComboPendingLoss, Action.ComboRequired * Feel.ComboInjuryFraction * Delta);
+                    Action.ComboPendingLoss -= InjuryLoss;
+                    Action.Combo = math.max(0, Action.Combo - Action.ComboRequired * Feel.ComboDecayFraction * IdleDecay - InjuryLoss);
+                }
                 if (Action.Combo < Action.ComboRequired)
                 {
                     Action.ChargeProgress = 0;
@@ -394,7 +406,12 @@ namespace VaticanDefendor.Combat
                         if (Action.Combo >= Action.ComboRequired && Action.SpecialRemaining <= 0 &&
                             (Weapon.SpecialAbility != SpecialAbilityKind.None || Weapon.DefenseAbility != SpecialAbilityKind.None))
                         {
-                            Action.ChargeProgress = math.min(Tuning.ChargeSeconds, Action.ChargeProgress + Delta);
+                            float ChargeDelta = Delta;
+                            if (Activity.PreserveFullSpecial != 0)
+                            {
+                                ChargeDelta = SystemAPI.Time.DeltaTime;
+                            }
+                            Action.ChargeProgress = math.min(Tuning.ChargeSeconds, Action.ChargeProgress + ChargeDelta);
                         }
                     }
                     else if (!Input.Special.IsSet && !Input.Defense.IsSet)

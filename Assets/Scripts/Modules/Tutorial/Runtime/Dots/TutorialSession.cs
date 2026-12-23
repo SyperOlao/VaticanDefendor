@@ -60,12 +60,14 @@ namespace VaticanDefendor.Tutorial
                 DashEnemyCount = Configuration.DashEnemyCount,
                 SpecialEnemyKind = Configuration.SpecialEnemyKind,
                 ChurchEnemyKind = Configuration.ChurchEnemyKind,
+                DemonstrationEnemyKind = Configuration.DemonstrationEnemyKind,
+                CannonEnemyCount = Configuration.CannonEnemyCount,
+                DemonstrationSpawnDistance = Configuration.DemonstrationSpawnDistance,
+                ShowcaseSearchRadius = Configuration.ShowcaseSearchRadius,
                 Ford = FindNearestFord(Map, Church),
                 Church = Church
             });
             TutorialMissionTuning Tuning = Entities.GetComponentData<TutorialMissionTuning>(Mission);
-            Tuning.FarBank = FindFarBank(Map, Church, Tuning.Ford);
-            Tuning.WallSite = FindWallSite(Map, Church, Tuning.Ford);
             Tuning.TowerSite = FindTowerSite(Map, Tuning.Ford);
             Entities.SetComponentData(Mission, Tuning);
             Entities.AddComponentData(Mission, new TutorialPresentation());
@@ -73,6 +75,7 @@ namespace VaticanDefendor.Tutorial
             Entity Waves = Entities.CreateEntity(typeof(WaveState));
             Entities.SetComponentData(Waves, new WaveState { WaveNumber = 1, Phase = 1 });
             Entities.AddBuffer<WaveSpawnRequest>(Waves);
+            Entities.AddBuffer<WaveSpawnPoint>(Waves);
             return Mission;
         }
 
@@ -101,81 +104,6 @@ namespace VaticanDefendor.Tutorial
                 }
             }
             throw new InvalidOperationException("The tutorial map has no wadeable ford.");
-        }
-
-        // The church-to-ford line continues into the channel, so the opposite bank is the first
-        // solid ground after that water, searched in a fan around the same heading.
-        private static float2 FindFarBank(RiverMapConfiguration Map, float2 Church, float2 Ford)
-        {
-            float2 Away = math.normalizesafe(Ford - Church, new float2(0f, -1f));
-            const int AngleSteps = 24;
-            const float FanRadians = 70f * math.PI / 180f;
-            float BestScore = float.MaxValue;
-            float2 Best = Ford;
-            bool bFound = false;
-            for (int AngleIndex = -AngleSteps; AngleIndex <= AngleSteps; AngleIndex++)
-            {
-                float Angle = AngleIndex * FanRadians / AngleSteps;
-                float2 Direction = new float2(
-                    Away.x * math.cos(Angle) - Away.y * math.sin(Angle),
-                    Away.x * math.sin(Angle) + Away.y * math.cos(Angle));
-                bool bSawDeep = false;
-                for (float Distance = 2f; Distance <= 32f; Distance += 0.5f)
-                {
-                    float2 Candidate = Ford + Direction * Distance;
-                    if (!Map.Contains(Candidate.x, Candidate.y, 2f))
-                    {
-                        break;
-                    }
-                    float Height = Map.Height(Candidate.x, Candidate.y);
-                    if (Height < Map.WaterLevel - Map.WadingDepth)
-                    {
-                        bSawDeep = true;
-                    }
-                    if (!bSawDeep || Height < Map.WaterLevel + 0.8f || Map.Slope(Candidate.x, Candidate.y) > 14f ||
-                        !DryAround(Map, Candidate))
-                    {
-                        continue;
-                    }
-                    float Score = Distance + math.abs(Angle) * 10f;
-                    if (Score < BestScore)
-                    {
-                        BestScore = Score;
-                        Best = Candidate;
-                        bFound = true;
-                    }
-                    break;
-                }
-            }
-            if (bFound)
-            {
-                Debug.Log($"[Tutorial] Far bank at ({Best.x:F1}, {Best.y:F1}).");
-                return Best;
-            }
-            Debug.LogWarning("[Tutorial] Far bank fell back to the ford.");
-            return Ford;
-        }
-
-        // The ford itself is too wet to build on. The wall lesson marks dry ground beside the church.
-        private static float2 FindWallSite(RiverMapConfiguration Map, float2 Church, float2 Ford)
-        {
-            const float HalfExtent = 0.8f;
-            for (float Radius = 4f; Radius <= 16f; Radius += 0.5f)
-            {
-                for (int Index = 0; Index < 48; Index++)
-                {
-                    float Angle = Index * math.PI * 2f / 48f;
-                    float2 Point = Church + new float2(math.cos(Angle), math.sin(Angle)) * Radius;
-                    if (math.distance(Point, Ford) < 8f || !Map.CanSupport(Point.x, Point.y, HalfExtent, 0f))
-                    {
-                        continue;
-                    }
-                    Debug.Log($"[Tutorial] Wall site at ({Point.x:F1}, {Point.y:F1}).");
-                    return Point;
-                }
-            }
-            Debug.LogWarning("[Tutorial] Wall site fell back to the church.");
-            return Church;
         }
 
         // The tower has to reach the ford and still stand on ground that accepts a foundation.
@@ -211,13 +139,6 @@ namespace VaticanDefendor.Tutorial
             }
             Debug.LogWarning("[Tutorial] Tower site fell back to the ford.");
             return Ford;
-        }
-
-        private static bool DryAround(RiverMapConfiguration Map, float2 Point)
-        {
-            float Floor = Map.WaterLevel + 0.4f;
-            return Map.Height(Point.x + 2f, Point.y) >= Floor && Map.Height(Point.x - 2f, Point.y) >= Floor &&
-                Map.Height(Point.x, Point.y + 2f) >= Floor && Map.Height(Point.x, Point.y - 2f) >= Floor;
         }
 
         private sealed class DeepWaterBodies

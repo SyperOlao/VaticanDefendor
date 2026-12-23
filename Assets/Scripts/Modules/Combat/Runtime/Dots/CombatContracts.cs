@@ -31,6 +31,10 @@ namespace VaticanDefendor.Combat
         public float Minimum;
     }
 
+    public struct CombatInvulnerability : IComponentData
+    {
+    }
+
 
     [System.Serializable]
     public struct CombatImpactState : IComponentData

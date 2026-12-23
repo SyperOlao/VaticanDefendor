@@ -1,0 +1,13 @@
+{
+  "name": "VaticanDefendor.Client.Accounts",
+  "rootNamespace": "VaticanDefendor.Client.Accounts",
+  "references": [
+    "VaticanDefendor.Backend",
+    "Unity.ugui",
+    "Unity.TextMeshPro",
+    "Unity.InputSystem",
+    "VaticanDefendor.Foundation",
+    "VaticanDefendor.Client.Presentation.Support"
+  ],
+  "autoReferenced": true
+}

@@ -39,7 +39,7 @@ public partial class CharacterAnimationSystem : SystemBase
         float ChargeDuration = SystemAPI.GetSingleton<HeroActionTuning>().ChargeSeconds;
         Dependency = new CharacterPoseJob
         {
-            Delta = Delta, SwingDuration = Feel.SwingDuration, SpecialFinishDuration = Feel.SpecialFinishDuration, CorpseDuration = Feel.CorpseDuration,
+            Delta = Delta, SwingDuration = Feel.SwingDuration, SpecialFinishDuration = Feel.SpecialFinishDuration,
             ChargeDuration = ChargeDuration, DefenseCastDuration = Feel.DefenseCastDuration,
             Positions = GetComponentLookup<LocalTransform>(true), Health = GetComponentLookup<CombatHealth>(true),
             Stamina = GetComponentLookup<HeroCombatStamina>(true),
@@ -69,7 +69,6 @@ public partial struct CharacterPoseJob : IJobEntity
     public float Delta;
     public float SwingDuration;
     public float SpecialFinishDuration;
-    public float CorpseDuration;
     public float ChargeDuration;
     public float DefenseCastDuration;
     [ReadOnly] public ComponentLookup<LocalTransform> Positions;
@@ -100,17 +99,13 @@ public partial struct CharacterPoseJob : IJobEntity
         quaternion Rotation = OwnerTransform.Rotation;
         bool bHadPose = Root.Initialized != 0;
         bool bDead = Health.TryGetComponent(Root.Owner, out CombatHealth OwnerHealth) && OwnerHealth.Dead != 0;
-        if (bDead && EnemyTuning.HasComponent(Root.Owner))
+        if (bDead)
         {
             return;
         }
         Impacts.TryGetComponent(Root.Owner, out CombatImpactState SkeletalImpact);
         bool bEnemy = EnemyAttacks.TryGetComponent(Root.Owner, out EnemyCombatAttackState Attack);
-        if (bDead)
-        {
-            Root.SkeletalBlend = 0;
-        }
-        else if (SkeletalImpact.SkeletalFlight != 0)
+        if (SkeletalImpact.SkeletalFlight != 0)
         {
             Root.SkeletalBlend = 1;
         }
@@ -222,16 +217,7 @@ public partial struct CharacterPoseJob : IJobEntity
             {
                 Position.y += math.sin((1 - math.saturate(SkeletalImpact.PushRemaining / SkeletalImpact.PushDuration)) * math.PI) * SkeletalImpact.LaunchHeight;
             }
-            if (bDead)
-            {
-                Root.DashRecovery = 0;
-                Root.Mode = 7;
-                Root.Progress = math.saturate(SkeletalImpact.DeathElapsed / CorpseDuration);
-            }
-            else
-            {
-                UpdateReaction(ref Root, OwnerHealth, SkeletalImpact, Rotation, bEnemy && Root.Weapon == 1);
-            }
+            UpdateReaction(ref Root, OwnerHealth, SkeletalImpact, Rotation, bEnemy && Root.Weapon == 1);
             Set(Parameters, Graph.SpeedParameter, Root.Speed);
             Set(Parameters, Graph.ModeParameter, Root.Mode);
             Set(Parameters, Graph.WeaponParameter, Root.Weapon);

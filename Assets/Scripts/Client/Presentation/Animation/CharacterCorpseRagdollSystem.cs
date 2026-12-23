@@ -16,10 +16,10 @@ using VaticanDefendor.Session;
 [UpdateAfter(typeof(EcsWorldPresentationSystem))]
 [UpdateAfter(typeof(RiverWorldPresentationSystem))]
 [UpdateBefore(typeof(CharacterAnimationSystem))]
-public partial class EnemyCorpseRagdollSystem : SystemBase
+public partial class CharacterCorpseRagdollSystem : SystemBase
 {
     private const float PhysicsStep = 1f / 90f;
-    private static readonly string[] TemplateNames = { "Demon", "BossDemon", "ArmoredDemon", "Demon" };
+    private static readonly string[] TemplateNames = { "Demon", "BossDemon", "ArmoredDemon", "Demon", "Player" };
     private readonly Dictionary<Entity, Corpse> _corpses = new();
     private readonly List<Entity> _removed = new();
     private readonly GameObject[] _templates = new GameObject[TemplateNames.Length];
@@ -72,6 +72,25 @@ public partial class EnemyCorpseRagdollSystem : SystemBase
                 Release(Entry.Value);
                 _removed.Add(Entry.Key);
             }
+            else if (EntityManager.HasComponent<CombatHealth>(Entry.Value.Owner) &&
+                EntityManager.GetComponentData<CombatHealth>(Entry.Value.Owner).Dead == 0)
+            {
+                Release(Entry.Value);
+                CharacterVisualRoot Root = EntityManager.GetComponentData<CharacterVisualRoot>(Entry.Key);
+                Root.Initialized = 0;
+                Root.Time = 0;
+                Root.PreviousTime = 0;
+                Root.TransitionTime = 0;
+                Root.TransitionDuration = 0;
+                Root.Speed = 0;
+                Root.SkeletalBlend = 0;
+                Root.DashRecovery = 0;
+                Root.Recoil = float3.zero;
+                Root.ReactionRemaining = 0;
+                Root.HitSequence = EntityManager.GetComponentData<CombatHealth>(Entry.Value.Owner).HitSequence;
+                EntityManager.SetComponentData(Entry.Key, Root);
+                _removed.Add(Entry.Key);
+            }
         }
         foreach (Entity Removed in _removed)
         {
@@ -83,11 +102,11 @@ public partial class EnemyCorpseRagdollSystem : SystemBase
             DynamicBuffer<CharacterPoseMatrix>>().WithEntityAccess())
         {
             Entity Owner = Root.ValueRO.Owner;
-            if (!_corpses.ContainsKey(Rig) && EntityManager.HasComponent<EnemyCombatTuning>(Owner) &&
+            if (!_corpses.ContainsKey(Rig) && EntityManager.HasComponent<CombatHealth>(Owner) &&
                 EntityManager.GetComponentData<CombatHealth>(Owner).Dead != 0)
             {
                 PrepareGround(Terrain);
-                _corpses.Add(Rig, Activate(Owner, ref Root.ValueRW, Graph.ValueRO, Poses));
+                _corpses.Add(Rig, Activate(Owner, ref Root.ValueRW, Graph.ValueRO, Poses, Delta));
                 _movingCorpses++;
             }
         }
@@ -173,10 +192,15 @@ public partial class EnemyCorpseRagdollSystem : SystemBase
     }
 
     private Corpse Activate(Entity Owner, ref CharacterVisualRoot Root, CharacterAnimationGraphData Animation,
-        DynamicBuffer<CharacterPoseMatrix> Poses)
+        DynamicBuffer<CharacterPoseMatrix> Poses, float Delta)
     {
         ref CharacterAnimationGraph Graph = ref Animation.Value.Value;
         LocalTransform Location = EntityManager.GetComponentData<LocalTransform>(Owner);
+        float3 Travel = Root.Enemy.Velocity;
+        if (EntityManager.HasComponent<HeroActionState>(Owner) && Root.Initialized != 0)
+        {
+            Travel = (Location.Position - Root.PreviousPosition) / math.max(0.001f, Delta);
+        }
         if (Root.Initialized == 0)
         {
             Root.WorldMatrix = float4x4.TRS(Location.Position, Location.Rotation, new float3(Location.Scale * Root.Scale));
@@ -200,8 +224,16 @@ public partial class EnemyCorpseRagdollSystem : SystemBase
             Root.WorldMatrix.c3.xyz += Location.Position - Root.PreviousPosition;
         }
         Root.PreviousPosition = Location.Position;
+        Root.Mode = 0;
+        Root.Progress = 0;
+        Root.Attack = 0;
+        Root.DashRecovery = 0;
 
-        int Kind = EntityManager.GetComponentData<EnemyCombatTuning>(Owner).Kind;
+        int Kind = TemplateNames.Length - 1;
+        if (EntityManager.HasComponent<EnemyCombatTuning>(Owner))
+        {
+            Kind = EntityManager.GetComponentData<EnemyCombatTuning>(Owner).Kind;
+        }
         if (Kind == VaticanDefendor.EnemyCombatConfiguration.ShieldBearer)
         {
             Kind = 0;
@@ -253,7 +285,6 @@ public partial class EnemyCorpseRagdollSystem : SystemBase
         float2 Heading = math.normalizesafe(Impact.Direction, -math.normalizesafe(Root.WorldMatrix.c2.xz, new float2(0, 1)));
         float Severity = math.sqrt(math.saturate(Impact.LastDamage / math.max(1, Health.Maximum)));
         float Response = math.select(1f, 0.69f, Kind == 1);
-        float3 Travel = Root.Enemy.Velocity;
         if (Root.SkeletalBlend == 0)
         {
             Travel.y = 0;

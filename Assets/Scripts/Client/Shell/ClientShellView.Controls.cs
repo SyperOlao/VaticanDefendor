@@ -39,7 +39,7 @@ namespace VaticanDefendor.Client.Shell
         public void ToggleMap()
         {
             if (!MapExpanded && (!_combatPointer.enabled || _model.Screen != ClientShellScreen.Game ||
-                (UsesTacticalMap && (_selectedKind != 0 || _model.Tutorial.ShowArtillery))))
+                (UsesTacticalMap && _selectedKind != 0)))
             {
                 return;
             }
@@ -60,7 +60,7 @@ namespace VaticanDefendor.Client.Shell
                 _mapArea.SetParent(transform, false);
                 _closeMap.transform.SetAsLastSibling();
                 _switchProgress = 0;
-                _buildStatus.text = string.Empty;
+                ClearConstructionMessage();
             }
             else
             {
@@ -173,15 +173,6 @@ namespace VaticanDefendor.Client.Shell
             {
                 return;
             }
-            if (_model.Tutorial.Active && _model.Tutorial.ShowArtillery)
-            {
-                if (_battleSurface.TryGetWorldPoint(ScreenPoint, out Vector3 Point))
-                {
-                    CloseChoices();
-                    _presenter.SubmitStructureAction(ConstructionOperation.Artillery, 0, Point.x, Point.z);
-                }
-                return;
-            }
             if (_placingWall)
             {
                 UpdateWallEnd();
@@ -213,7 +204,7 @@ namespace VaticanDefendor.Client.Shell
             CloseStructureActions();
             CancelBuildGesture();
             _hasConstructionPoint = hasPoint;
-            _buildStatus.text = string.Empty;
+            ClearConstructionMessage();
             ShowSlider(_palette);
             RefreshCosts();
         }
