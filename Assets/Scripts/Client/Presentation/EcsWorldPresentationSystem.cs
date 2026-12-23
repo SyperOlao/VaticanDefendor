@@ -64,6 +64,12 @@ public struct WorldCombatEffect : IComponentData
     public float3 Velocity;
 }
 
+[MaterialProperty("_WeaponSkin")]
+public struct WeaponSkin : IComponentData
+{
+    public float4 Value;
+}
+
 public struct WorldVisualAttached : IComponentData { }
 
 public struct WorldVisualPart : IComponentData
@@ -229,6 +235,8 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             }
         }
     }
+
+    internal ClientPresentationDefinition Presentation => _presentation;
 
     public RiverMapConfiguration Surface
     {
@@ -813,6 +821,7 @@ public partial class EcsWorldPresentationSystem : SystemBase, IClientWorldPresen
             EntityManager.AddComponentData(Child, new URPMaterialPropertyBaseColor { Value = Tint });
             if (Part.WeaponIndex >= 0)
             {
+                EntityManager.AddComponent<WeaponSkin>(Child);
                 EntityManager.AddComponent<URPMaterialPropertyEmissionColor>(Child);
             }
             EntityManager.SetComponentData(Child, new LocalToWorld { Value = math.mul((float4x4)Matrix, (float4x4)Part.Matrix) });
@@ -839,6 +848,12 @@ public partial class WorldVisualPartSystem : SystemBase
     protected override void OnUpdate()
     {
         CombatFeelConfiguration Feel = SystemAPI.ManagedAPI.GetSingleton<CombatFeelSettings>().Configuration;
+        var worldPresentation = World.GetExistingSystemManaged<EcsWorldPresentationSystem>();
+        ClientPresentationDefinition settings = worldPresentation.Presentation;
+        if (settings == null)
+        {
+            return;
+        }
         Dependency = new WorldVisualAnimationJob
         {
             Instances = GetComponentLookup<CharacterVisualInstance>(true),
@@ -861,13 +876,17 @@ public partial class WorldVisualPartSystem : SystemBase
             EnemyTuning = GetComponentLookup<EnemyCombatTuning>(true),
             bLinear = QualitySettings.activeColorSpace == ColorSpace.Linear
         }.ScheduleParallel(Dependency);
-        Dependency = new WeaponUpgradeColorJob
+        Dependency = new WeaponSkinJob
         {
+            Actions = GetComponentLookup<HeroActionState>(true),
+            Rare = settings.WeaponColor(WeaponRarity.Rare),
+            Epic = settings.WeaponColor(WeaponRarity.Epic),
+            Legendary = settings.WeaponColor(WeaponRarity.Legendary),
             Weapons = GetBufferLookup<EquippedWeapon>(true),
             Pulse = 0.7f + 0.3f * math.sin((float)SystemAPI.Time.ElapsedTime * 2.7f),
             bLinear = QualitySettings.activeColorSpace == ColorSpace.Linear
         }.ScheduleParallel(Dependency);
-        World.GetExistingSystemManaged<EcsWorldPresentationSystem>().DrawBattleEffects(Dependency);
+        worldPresentation.DrawBattleEffects(Dependency);
     }
 
 }
@@ -1149,33 +1168,44 @@ public partial struct WorldVisualAnimationJob : IJobEntity
     }
 }
 [BurstCompile]
-public partial struct WeaponUpgradeColorJob : IJobEntity
+public partial struct WeaponSkinJob : IJobEntity
 {
+    [ReadOnly] public ComponentLookup<HeroActionState> Actions;
     [ReadOnly] public BufferLookup<EquippedWeapon> Weapons;
+    public float4 Rare;
+    public float4 Epic;
+    public float4 Legendary;
     public float Pulse;
     public bool bLinear;
 
-    private void Execute(ref URPMaterialPropertyEmissionColor Emission, in WorldVisualPart Part)
+    private void Execute(ref WeaponSkin skin, ref URPMaterialPropertyEmissionColor emission, in WorldVisualPart part)
     {
-        Emission.Value = float4.zero;
-        if (!Weapons.HasBuffer(Part.Owner))
+        skin.Value = float4.zero;
+        emission.Value = float4.zero;
+        if (!Actions.TryGetComponent(part.Owner, out HeroActionState action) ||
+            !Weapons.TryGetBuffer(part.Owner, out DynamicBuffer<EquippedWeapon> weapons) ||
+            action.ActiveSlot >= weapons.Length)
         {
             return;
         }
-        foreach (EquippedWeapon Weapon in Weapons[Part.Owner])
+
+        // Two instances of the same model can have different rarity and forge levels.
+        EquippedWeapon weapon = weapons[action.ActiveSlot];
+        if (weapon.ModelIndex != part.WeaponIndex)
         {
-            if (Weapon.ModelIndex != Part.WeaponIndex)
-            {
-                continue;
-            }
-            float4 Tint = CombatRenderColor.UpgradeColor(Weapon.MatchUpgrades);
-            if (bLinear)
-            {
-                Tint = CombatRenderColor.ToLinear(Tint);
-            }
-            Emission.Value = Tint * Pulse;
-            break;
+            return;
         }
+        float4 tint = weapon.Rarity switch
+        {
+            WeaponRarity.Rare => Rare,
+            WeaponRarity.Epic => Epic,
+            WeaponRarity.Legendary => Legendary,
+            _ => float4.zero
+        };
+        float4 forge = CombatRenderColor.UpgradeColor(weapon.MatchUpgrades);
+        skin.Value = bLinear ? CombatRenderColor.ToLinear(tint) : tint;
+        skin.Value.w = (int)weapon.Rarity;
+        emission.Value = (bLinear ? CombatRenderColor.ToLinear(forge) : forge) * Pulse;
     }
 }
 #endif

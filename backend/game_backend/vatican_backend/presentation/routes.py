@@ -256,8 +256,8 @@ def weapon_definitions(use_case: FromDishka[WeaponDefinitionsUseCases]):
 @router.get("/v1/weapons/media/{configuration_id}.png", include_in_schema=False)
 @inject_sync
 def weapon_image(configuration_id: str, use_case: FromDishka[WeaponDefinitionsUseCases]):
-    model = use_case.media_model(configuration_id)
-    image = FilePath(__file__).resolve().parents[2] / "media" / f"{model}.png"
+    stem = use_case.media_stem(configuration_id)
+    image = FilePath(__file__).resolve().parents[2] / "media" / f"{stem}.png"
     return FileResponse(image, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
 
 

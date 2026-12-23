@@ -127,6 +127,7 @@ namespace VaticanDefendor.Client.Accounts
         {
             if (!paused)
             {
+                _nextShopRefresh = 0;
                 _nextEnergyRefreshAt = 0;
             }
         }

@@ -21,6 +21,7 @@ python -m vatican_backend.worker
 Профиль пользователя (Bearer-токен auth):
 
 - `GET /v1/profile` — accountId, version, displayName, avatarAssetKey, displayTimezoneIana, locale.
+- `GET /v1/profile/display-names?accountId=UUID&accountId=UUID` — ники участников рейтинга и `avatarAssetKey`, если выбран аватар. Требуется токен игрока. Передайте от 1 до 100 UUID. Ответ содержит массив `players` без дубликатов и неизвестных аккаунтов.
 - `GET /v1/profile/avatars` — готовые аватары с полями `assetKey`, `title`, `symbol`, `backgroundColor` и опциональным `imageUrl`.
 - `PUT /v1/profile` — совместимое переименование и необязательные настройки.
 - `PATCH /v1/profile` — частичное обновление; хотя бы одно редактируемое поле обязательно.

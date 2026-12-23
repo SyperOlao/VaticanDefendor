@@ -27,6 +27,7 @@ namespace VaticanDefendor.Editor
             }
             var failures = new List<string>();
             Check("expired approval", VerifyExpiredApproval, failures);
+            Check("reconnect cancels expiry", VerifyReconnect, failures);
             Check("pending construction disconnect", VerifyPendingConstruction, failures);
             Check("world-local grace pause", VerifyPauseIsolation, failures);
             Check("connection takeover fence", VerifyTakeover, failures);
@@ -82,6 +83,25 @@ namespace VaticanDefendor.Editor
             Require(world.EntityManager.GetComponentData<RunSession>(session).Occupied == 0, "Join bypassed elapsed retention before policy tick");
             using var rejected = world.EntityManager.CreateEntityQuery(typeof(JoinRejected));
             Require(rejected.GetSingleton<JoinRejected>().Code == (byte)JoinRejectionCode.SessionExpired, "Missing SessionExpired");
+        }
+
+        private static void VerifyReconnect()
+        {
+            using var world = new World("Reconnect before expiry", WorldFlags.GameServer);
+            Entity session = Setup(world);
+            EntityManager entities = world.EntityManager;
+            entities.SetComponentData(session, new RunConnectionState { HasDisconnected = 1 });
+            var policy = world.GetOrCreateSystemManaged<ServerRunDisconnectPolicySystem>();
+            world.SetTime(new TimeData(9, 0.1f));
+            policy.Update();
+            Approval(world);
+            world.GetOrCreateSystemManaged<ServerApprovalSystem>().Update();
+            world.SetTime(new TimeData(11, 0.1f));
+            policy.Update();
+            RunConnectionState state = entities.GetComponentData<RunConnectionState>(session);
+            Require(entities.GetComponentData<RunSession>(session).Occupied == 1 &&
+                state.HasDisconnected == 0 && state.AutomaticPaused == 0 && state.Expired == 0,
+                "Reconnected run retained the old deadline");
         }
 
         private static void VerifyPendingConstruction()

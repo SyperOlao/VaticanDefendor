@@ -25,10 +25,15 @@ def docs_client(monkeypatch):
 
 def test_weapon_media_serves_catalog_png(docs_client, monkeypatch):
     monkeypatch.setattr(WeaponDefinitionsUseCases, "get", lambda self: self.catalog)
-    response = docs_client.get("/v1/weapons/media/sword.common.png")
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "image/png"
-    assert response.content.startswith(b"\x89PNG\r\n\x1a\n")
+    images = set()
+    for weapon in docs_client.get("/v1/weapon-configurations").json():
+        assert weapon["IconUrl"] == weapon["ImageUrl"] == f'/v1/weapons/media/{weapon["Id"]}.png'
+        response = docs_client.get(weapon["IconUrl"])
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/png"
+        assert response.content.startswith(b"\x89PNG\r\n\x1a\n")
+        images.add(response.content)
+    assert len(images) == 12
     assert docs_client.get("/v1/weapons/media/unknown.png").status_code == 404
 
 

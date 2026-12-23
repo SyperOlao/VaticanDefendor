@@ -31,6 +31,9 @@ namespace VaticanDefendor.Content
         [SerializeField, Min(0.1f)] private float _forgeHeightMeters = 4.4f;
         [SerializeField, Min(0.1f)] private float _healingShrineHeightMeters = 2f;
         [SerializeField, Min(0.1f)] private float _churchHeightMeters = 6.3f;
+        [SerializeField] private Color _rareWeapon = new Color(0.12f, 0.65f, 1f);
+        [SerializeField] private Color _epicWeapon = new Color(0.76f, 0.26f, 1f);
+        [SerializeField] private Color _legendaryWeapon = new Color(1f, 0.64f, 0.09f);
         [SerializeField] private Light _heroLantern;
         [SerializeField] private Light _churchLantern;
         [SerializeField] private Light _buildingLantern;
@@ -102,6 +105,14 @@ namespace VaticanDefendor.Content
         public float FireHealthFraction => _fireHealthFraction;
         public float BuildingFadeInSeconds => _buildingFadeInSeconds;
         public float BuildingFadeOutSeconds => _buildingFadeOutSeconds;
+
+        public Vector4 WeaponColor(WeaponRarity rarity) => rarity switch
+        {
+            WeaponRarity.Rare => _rareWeapon,
+            WeaponRarity.Epic => _epicWeapon,
+            WeaponRarity.Legendary => _legendaryWeapon,
+            _ => Color.clear
+        };
 
         public Texture2D BattleBackdropForSeed(int Seed)
         {

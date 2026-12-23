@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -130,6 +131,20 @@ def test_mime_does_not_override_actual_image_format(media_world):
     with pytest.raises(ApplicationError) as error:
         media_world.media.upload("admin", IMAGE.read_bytes(), "image/jpeg")
     assert error.value.status_code == 422
+
+
+def test_stock_art_follows_weapon_skin_and_custom_upload_wins(media_world):
+    w = media_world
+    stock = json.loads((IMAGE.parent / "manifest.json").read_text())["images"][0]
+    asset = w.media.upload("admin", (IMAGE.parent / stock["file"]).read_bytes(), "image/png")
+    offer = content(id=stock["offerId"], weaponConfigurationId=stock["item"])
+    created = w.admin.create("admin", {**offer, "imageKey": asset["imageKey"]})
+    assert created["imageUrl"] is None
+    assert w.reader.get()["offers"][0]["imageUrl"] is None
+    assert w.admin.import_catalog("admin", {"version": "weapon-shop-v5", "offers": [offer]})["unchanged"] == 1
+    custom = w.media.upload("admin", IMAGE.read_bytes(), "image/png")
+    updated = w.admin.update("admin", offer["id"], 1, {**offer, "imageKey": custom["imageKey"]})
+    assert updated["imageUrl"] == w.reader.get()["offers"][0]["imageUrl"] == custom["imageUrl"]
 
 
 def test_attaching_images_checks_s3_changes_catalog_and_preserves_old_put(media_world):

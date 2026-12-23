@@ -101,7 +101,8 @@ namespace VaticanDefendor.Bootstrap
                 return;
             }
 #if !UNITY_SERVER || UNITY_EDITOR
-            _account = new BackendAccountClient(launch.BackendUrl, launch.GuestToken);
+            _account = new BackendAccountClient(launch.BackendUrl, launch.GuestToken,
+                rememberSession: !Application.isBatchMode);
             if (Application.isBatchMode)
                 Connect();
 #else
@@ -111,6 +112,13 @@ namespace VaticanDefendor.Bootstrap
 
         private void Update()
         {
+#if !UNITY_SERVER || UNITY_EDITOR
+            // A background request (e.g. energy) can also discover a revoked session.
+            if (!_connecting && _view != null && _account != null && _account.SessionExpired)
+            {
+                RequestLogout();
+            }
+#endif
             // Content download is asynchronous, while assignment is cancelled by
             // ServerRunLifetime even when startup blocks the Unity main thread.
             if (_connecting && _launch != null && _launch.Role == "server" &&
@@ -277,10 +285,10 @@ namespace VaticanDefendor.Bootstrap
             if (_connecting) return;
             _connecting = true;
             _view.SetBusy("Выход из аккаунта…");
-            StartCoroutine(Logout());
+            StartCoroutine(Logout(_account.LogoutAsync(_stop.Token)));
         }
 
-        private IEnumerator Logout()
+        private IEnumerator Logout(Task logout)
         {
             // Destroy the shell first: its presenters cancel pending reconnects
             // and release EntityQueries before their World is disposed.
@@ -308,7 +316,6 @@ namespace VaticanDefendor.Bootstrap
                     yield return null;
             }
             _resetWorld();
-            Task logout = _account.LogoutAsync(_stop.Token);
             while (!logout.IsCompleted) yield return null;
             if (_stop.IsCancellationRequested) yield break;
             _connecting = false;

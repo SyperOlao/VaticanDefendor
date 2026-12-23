@@ -1,7 +1,10 @@
 #if !UNITY_SERVER || UNITY_EDITOR
 using System;
+using System.Collections;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.UI;
 using VaticanDefendor.Backend;
@@ -24,18 +27,30 @@ namespace VaticanDefendor.Client.Accounts
         private const float WeaponSummaryHeight = 212f;
         private const float ShopCardHeight = WeaponSummaryHeight + 88f;
         private const float ShopCardGap = 14f;
+        private const double ShopRetrySeconds = 5;
         private const float AccountListScrollbarSpace = 22f;
 
+        private readonly WeaponArtwork _weaponArtwork = new();
         private RectTransform _shopFrame;
         private GridLayoutGroup _shopGrid;
+        private Button _purchaseButton;
+        [SerializeField, Min(5)] private float _shopRefreshSeconds = 30;
+        [SerializeField, Min(1)] private float _shopEdgeHeight = 42;
+        private ShopScrollRect _shopList;
+        private bool _currencyTab;
+        private double _nextShopRefresh;
+        private CancellationTokenSource _shopRefresh;
         private Rect _shopRegion;
         private Vector2Int _shopScreen;
         private float _shopScale;
 
         private void ResetShopLayout()
         {
+            _shopRefresh?.Cancel();
+            _shopList = null;
             _shopFrame = null;
             _shopGrid = null;
+            _purchaseButton = null;
             _shopScreen = Vector2Int.zero;
             _scaler.referenceResolution = AccountReferenceResolution;
             _body.anchorMin = _body.anchorMax = new Vector2(0.5f, 0.5f);
@@ -57,6 +72,38 @@ namespace VaticanDefendor.Client.Accounts
             if (_body.gameObject.activeInHierarchy && (_hubPage != HubPage.None || _shopFrame != null || _loginPage != null))
             {
                 FitAccountToScreen();
+                if (_shopList != null && _shopList.isActiveAndEnabled && !_operationInProgress &&
+                    _shopRefresh == null && !_shopList.Moving && Time.realtimeSinceStartupAsDouble >= _nextShopRefresh)
+                {
+                    _ = RefreshVisibleShop();
+                }
+            }
+        }
+
+        private async Task RefreshVisibleShop()
+        {
+            using var refresh = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            _shopRefresh = refresh;
+            try
+            {
+                await _presenter.LoadCatalog(_currencyTab, refresh.Token, background: true);
+                if (!refresh.IsCancellationRequested)
+                {
+                    _nextShopRefresh = Time.realtimeSinceStartupAsDouble + _shopRefreshSeconds;
+                }
+            }
+            catch (Exception error)
+            {
+                if (!refresh.IsCancellationRequested)
+                {
+                    var delay = (error as BackendApiException)?.RetryAfter;
+                    _nextShopRefresh = Time.realtimeSinceStartupAsDouble + Math.Max(ShopRetrySeconds, delay?.TotalSeconds ?? 0);
+                    Debug.LogWarning("Shop refresh failed: " + error.Message);
+                }
+            }
+            finally
+            {
+                _shopRefresh = null;
             }
         }
 
@@ -133,6 +180,12 @@ namespace VaticanDefendor.Client.Accounts
                 inHub ? 32 : 0, inHub ? HubContentBottom + 1 : 2, inHub ? -32 : 0, inHub ? HubContentBottom + 65 : 65);
             _status.color = ShopAccentColor;
 
+            AddShopHeader(title, balance, back, crystals);
+        }
+
+        private void AddShopHeader(string title, long? balance, Action back, bool crystals)
+        {
+            bool inHub = _hubPage == HubPage.Shop;
             RectTransform header = ShopPanel(_shopFrame, "ShopHeader", ShopBackgroundColor);
             Place(header, TopLeft, TopRight, 0, -94, 0, 0);
             bool showBack = !inHub || back != null;
@@ -188,25 +241,99 @@ namespace VaticanDefendor.Client.Accounts
             Text loading = ShopLabel(content, "Loading", "Загрузка каталога…", 26, SiegeUiTheme.Muted,
                 FontStyle.Normal, TextAnchor.MiddleCenter);
             loading.gameObject.AddComponent<LayoutElement>().preferredHeight = 94;
-            AddShopRefresh(currency);
+            _nextShopRefresh = Time.realtimeSinceStartupAsDouble + ShopRetrySeconds;
         }
 
-        public void ShowPurchasePending(bool checking = false)
+        public void ShowPurchasePending()
         {
             ClearShop("Проверка покупки");
-            if (checking)
-            {
-                ShopState("Покупка ещё проверяется", "Сервер принял покупку. Ждём подтверждения.");
-                SetBusy("");
-                return;
-            }
             ShopState("Покупка ещё проверяется", "Уточните результат предыдущей покупки.",
                 "Уточнить покупку", () => Run(_presenter.RetryPurchase));
         }
 
+        private Button PurchaseButton(RectTransform card, string name, string caption, Action select, bool available)
+        {
+            Button button = null;
+            button = ShopAction(card, name, caption, () =>
+            {
+                _purchaseButton = button;
+                select();
+            }, available, relief: true);
+            button.interactable = available;
+            return button;
+        }
+
+        private Action BeginPurchaseConfirmation(string title, long balance, bool crystals)
+        {
+            // Keep the original cards, artwork and scroll position while the player confirms.
+            _shopRefresh?.Cancel();
+            RectTransform catalog = _shopFrame;
+            catalog.gameObject.SetActive(false);
+            RectTransform confirmation = ShopPanel(catalog.parent, "Purchase confirmation", ShopBackgroundColor);
+            _shopFrame = confirmation;
+            if (_hubPage != HubPage.Shop)
+            {
+                _controls.Add(confirmation.gameObject);
+            }
+            Place(confirmation, Vector2.zero, Vector2.one, 0, 0, 0, 0);
+            SetStatus("");
+            AddShopHeader(title, balance, Close, crystals);
+            return Close;
+
+            void Close()
+            {
+                confirmation.gameObject.SetActive(false);
+                _controls.Remove(confirmation.gameObject);
+                Destroy(confirmation.gameObject);
+                _shopFrame = catalog;
+                catalog.gameObject.SetActive(true);
+            }
+        }
+
+        private Vector2 ShopPosition(bool currency) => _shopList != null && _currencyTab == currency
+            ? _shopList.content.anchoredPosition
+            : Vector2.zero;
+
+        private void RunPurchase(Func<Task> purchase)
+        {
+            Run(() =>
+            {
+                Task task = purchase();
+                if (!task.IsCompleted && _purchaseButton != null)
+                {
+                    StartCoroutine(AnimatePurchase(_purchaseButton, task));
+                }
+                return task;
+            }, "");
+        }
+
+        private static IEnumerator AnimatePurchase(Button button, Task task)
+        {
+            Text caption = button.GetComponentInChildren<Text>();
+            caption.enabled = false;
+            var center = new Vector2(0.5f, 0.5f);
+            RectTransform hourglass = AddReliefIcon(button.transform, ShopIcon.Hourglass).rectTransform;
+            Place(hourglass, center, center, -23, -22, 23, 24);
+            float elapsed = 0;
+            while (!task.IsCompleted && button != null && button.gameObject.activeInHierarchy)
+            {
+                float phase = elapsed / 1.2f;
+                float turn = Mathf.Floor(phase) + Mathf.SmoothStep(0, 1, Mathf.Repeat(phase, 1) * 2);
+                hourglass.localRotation = Quaternion.Euler(0, 0, -180 * turn);
+                hourglass.localScale = Vector3.one * (1 - 0.1f * Mathf.Abs(Mathf.Sin(Mathf.PI * turn)));
+                yield return null;
+                elapsed += Time.unscaledDeltaTime;
+            }
+            if (caption != null)
+            {
+                caption.enabled = true;
+                Destroy(hourglass.gameObject);
+            }
+        }
+
         public void ShowPurchaseConfirmation(ShopOffer offer, string version, long balance)
         {
-            ClearShop("Подтверждение", balance, () => Run(_presenter.LoadShop));
+            Action close = BeginPurchaseConfirmation("Подтверждение", balance, crystals: false);
             RectTransform content = CreateShopList();
             RectTransform summary = ReliefPanel(content, "PurchaseSummary");
             summary.gameObject.AddComponent<LayoutElement>().preferredHeight = 298;
@@ -217,7 +344,11 @@ namespace VaticanDefendor.Client.Accounts
             Text remaining = ShopLabel(summary, "Remaining", "После покупки: " + FormatPrestige(balance - offer.price), 23, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
             Place(remaining.rectTransform, TopLeft, TopRight, 24, -199, -24, -154);
             var confirm = ShopAction(summary, "ConfirmPurchase", "Подтвердить покупку",
-                () => Run(() => _presenter.Buy(offer.id, version)), primary: true, relief: true);
+                () =>
+                {
+                    close();
+                    RunPurchase(() => _presenter.Buy(offer.id, version));
+                }, primary: true, relief: true);
             Place(confirm.GetComponent<RectTransform>(), Vector2.zero, BottomRight, 24, 18, -24, 88);
         }
 
@@ -229,8 +360,10 @@ namespace VaticanDefendor.Client.Accounts
                 return;
             }
 
+            Vector2 scrollPosition = ShopPosition(false);
             ClearShop("Магазин", balance);
             RectTransform content = ShopTabs(currency: false);
+            content.anchoredPosition = scrollPosition;
             if (catalog.offers.Length == 0)
             {
                 ShopLabel(content, "Empty", "Оружия в продаже пока нет", 25, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleCenter);
@@ -244,7 +377,6 @@ namespace VaticanDefendor.Client.Accounts
                 }
                 LayoutRebuilder.ForceRebuildLayoutImmediate(content);
             }
-            AddShopRefresh();
         }
 
         private RectTransform ShopTabs(bool currency)
@@ -254,9 +386,12 @@ namespace VaticanDefendor.Client.Accounts
                 primary: !currency, relief: true);
             Button exchange = ShopAction(_shopFrame, "CurrencyTab", "Валюта", () => Run(_presenter.LoadCurrencyShop),
                 primary: currency, relief: true);
+            (currency ? exchange : weapons).targetGraphic.raycastTarget = false;
             Place((RectTransform)weapons.transform, TopLeft, middle, 0, -160, -6, -101);
             Place((RectTransform)exchange.transform, middle, TopRight, 6, -160, 0, -101);
-            return CreateAccountList(_shopFrame, currency ? "CurrencyShopList" : "WeaponShopList", 174, 78, !currency);
+            _currencyTab = currency;
+            _nextShopRefresh = Time.realtimeSinceStartupAsDouble + _shopRefreshSeconds;
+            return CreateAccountList(_shopFrame, currency ? "CurrencyShopList" : "WeaponShopList", 174, 8, !currency, catalog: true);
         }
 
         internal void ShowCurrencyUnavailable()
@@ -266,13 +401,14 @@ namespace VaticanDefendor.Client.Accounts
             Text message = ShopLabel(content, "Unavailable", "На этом сервере раздел валюты пока недоступен.",
                 24, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleCenter);
             message.gameObject.AddComponent<LayoutElement>().preferredHeight = 120;
-            AddShopRefresh(currency: true);
         }
 
         internal void ShowCurrencyShop(CurrencyShop catalog, long balance)
         {
+            Vector2 scrollPosition = ShopPosition(true);
             ClearShop("Магазин", balance, crystals: true);
             RectTransform content = ShopTabs(currency: true);
+            content.anchoredPosition = scrollPosition;
             foreach (CurrencyOffer offer in catalog.offers)
             {
                 bool topUp = offer.kind == "gems";
@@ -308,14 +444,12 @@ namespace VaticanDefendor.Client.Accounts
                 string action = topUp
                     ? offer.testPriceUsd > 0 ? $"Купить за {offer.testPriceUsd} $" : "Получить"
                     : offer.kind == "weapon" ? "Открыть" : "Купить";
-                Button buy = ShopAction(card, "Buy " + offer.kind, available ? action : "Мало кристаллов",
-                    topUp ? () => Run(() => _presenter.BuyCurrency(offer), "Пополняем баланс…")
-                          : () => _presenter.ConfirmCurrency(offer), available, relief: true);
-                buy.interactable = available;
+                Button buy = PurchaseButton(card, "Buy " + offer.kind, available ? action : "Мало кристаллов",
+                    topUp ? () => RunPurchase(() => _presenter.BuyCurrency(offer))
+                          : () => _presenter.ConfirmCurrency(offer), available);
                 Place((RectTransform)buy.transform, BottomRight, TopRight, -182, 38, -16, -38);
             }
             LayoutRebuilder.ForceRebuildLayoutImmediate(content);
-            AddShopRefresh(currency: true);
         }
 
         private static string CurrencyTitle(CurrencyOffer offer) => offer.kind switch
@@ -328,7 +462,7 @@ namespace VaticanDefendor.Client.Accounts
 
         internal void ShowCurrencyConfirmation(CurrencyOffer offer, long balance)
         {
-            ClearShop("Покупка", balance, () => Run(_presenter.LoadCurrencyShop), crystals: true);
+            Action close = BeginPurchaseConfirmation("Покупка", balance, crystals: true);
             string note = offer.kind switch
             {
                 "weapon" when offer.rarityWeights is { Length: > 0 } => FormatCaseOdds(offer),
@@ -337,7 +471,11 @@ namespace VaticanDefendor.Client.Accounts
                 _ => $"Цена в кристаллах — {FormatPrestige(offer.price)}. Останется {FormatPrestige(balance - offer.price)}."
             };
             ShopState(CurrencyTitle(offer), note, offer.kind == "weapon" ? "Купить и открыть" : "Подтвердить",
-                () => Run(() => _presenter.BuyCurrency(offer)), offer.kind == "weapon" ? ShopIcon.WeaponCase : ShopIcon.Crystal);
+                () =>
+                {
+                    close();
+                    RunPurchase(() => _presenter.BuyCurrency(offer));
+                }, offer.kind == "weapon" ? ShopIcon.WeaponCase : ShopIcon.Crystal);
         }
 
         internal void UpdateShopEnergy(PlayerEnergy energy, double receivedAt)
@@ -374,11 +512,23 @@ namespace VaticanDefendor.Client.Accounts
             Place((RectTransform)done.transform, Vector2.zero, BottomRight, 18, 16, -18, 83);
         }
 
+        private static string ArtworkUrl(ShopOffer offer, WeaponConfiguration definition) =>
+            string.IsNullOrWhiteSpace(offer.imageUrl) ? definition.ImageUrl : offer.imageUrl;
+
+        internal void PreloadShopImages(ShopCatalog catalog)
+        {
+            // Start the first screen while the wallet and inventory are still in flight.
+            foreach (ShopOffer offer in catalog.offers.OrderBy(item => item.price).Take(4))
+            {
+                WeaponConfiguration definition = Array.Find(catalog.configurations, item => item.Id == offer.weaponConfigurationId);
+                StartCoroutine(LoadMediaImage(ArtworkUrl(offer, definition), FilterMode.Bilinear, null));
+            }
+        }
+
         private void AddShopOffer(RectTransform content, ShopOffer offer, WeaponConfiguration definition, long balance)
         {
             RectTransform card = ReliefPanel(content, "WeaponShopCard");
-            string imageUrl = string.IsNullOrEmpty(offer.imageUrl) ? definition.ImageUrl : offer.imageUrl;
-            AddWeaponSummary(card, definition, offer.title, imageUrl);
+            AddWeaponSummary(card, definition, offer.title, ArtworkUrl(offer, definition));
             RectTransform rule = ShopPanel(card, "PurchaseRule", SiegeUiTheme.Line);
             Place(rule, TopLeft, TopRight, 14, -WeaponSummaryHeight, -14, 1 - WeaponSummaryHeight);
             RectTransform price = ShopPrice(card, "Price", FormatPrestige(offer.price), 38);
@@ -399,8 +549,7 @@ namespace VaticanDefendor.Client.Accounts
             {
                 action = "Не хватает престижа";
             }
-            Button buy = ShopAction(card, "BuyWeapon", action, () => _presenter.ConfirmPurchase(offer), canBuy, relief: true);
-            buy.interactable = canBuy;
+            Button buy = PurchaseButton(card, "BuyWeapon", action, () => _presenter.ConfirmPurchase(offer), canBuy);
             Place(buy.GetComponent<RectTransform>(), new Vector2(0.52f, 0), BottomRight, 0, 13, -14, 77);
         }
 
@@ -413,10 +562,63 @@ namespace VaticanDefendor.Client.Accounts
             imageObject.transform.SetParent(frame.transform, false);
             var fit = imageObject.GetComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            fit.aspectRatio = 1;
             var image = imageObject.GetComponent<RawImage>();
-            AddWeaponFallback(image, definition);
-            StartCoroutine(LoadWeaponImage(imageUrl, image));
+            image.raycastTarget = false;
+            image.enabled = false;
+            WeaponPreviewGraphic preview = null;
+            StartCoroutine(LoadMediaImage(imageUrl, FilterMode.Bilinear, Show, image));
+            if (image.enabled)
+            {
+                // A cache hit completes synchronously. Never flash the placeholder.
+                return;
+            }
+
+            // Keep the correct skin visible while the server illustration downloads.
+            image.texture = _weaponArtwork.Get(definition.ModelIndex, definition.Rarity);
+            if (image.texture != null)
+            {
+                image.enabled = true;
+                return;
+            }
+
+            var fallback = new GameObject("WeaponFallback", typeof(RectTransform), typeof(WeaponPreviewGraphic));
+            fallback.transform.SetParent(frame.transform, false);
+            preview = fallback.GetComponent<WeaponPreviewGraphic>();
+            Place(preview.rectTransform, Vector2.zero, Vector2.one, 0, 0, 0, 0);
+            preview.rectTransform.localRotation = Quaternion.Euler(0, 0, -40);
+            preview.Configure(definition.ModelIndex, AccountReliefGraphic.RarityColor(definition.Rarity));
+
+            void Show(Texture2D texture)
+            {
+                if (image == null)
+                {
+                    return;
+                }
+                fit.aspectRatio = (float)texture.width / texture.height;
+                image.texture = texture;
+                image.enabled = true;
+                if (preview != null)
+                {
+                    StartCoroutine(RevealWeapon(image, preview));
+                }
+            }
+        }
+
+        private static IEnumerator RevealWeapon(RawImage image, WeaponPreviewGraphic preview)
+        {
+            const float duration = 0.16f;
+            for (float elapsed = 0; elapsed < duration && image != null; elapsed += Time.unscaledDeltaTime)
+            {
+                float alpha = Mathf.SmoothStep(0, 1, elapsed / duration);
+                image.canvasRenderer.SetAlpha(alpha);
+                preview.canvasRenderer.SetAlpha(1 - alpha);
+                yield return null;
+            }
+            if (image != null)
+            {
+                image.canvasRenderer.SetAlpha(1);
+                Destroy(preview.gameObject);
+            }
         }
 
         private void AddWeaponSummary(RectTransform card, WeaponConfiguration definition, string title,
@@ -481,11 +683,11 @@ namespace VaticanDefendor.Client.Accounts
 
         private RectTransform CreateShopList(bool grid = false) => CreateAccountList(_shopFrame, "WeaponShopList", 108, 78, grid);
 
-        private RectTransform CreateAccountList(RectTransform parent, string name, float top, float bottom, bool grid = false)
+        private RectTransform CreateAccountList(RectTransform parent, string name, float top, float bottom, bool grid = false, bool catalog = false)
         {
             RectTransform area = ShopPanel(parent, name, Color.clear);
             Place(area, Vector2.zero, Vector2.one, 0, bottom, 0, -top);
-            var scroll = area.gameObject.AddComponent<ScrollRect>();
+            ScrollRect scroll = catalog ? area.gameObject.AddComponent<ShopScrollRect>() : area.gameObject.AddComponent<ScrollRect>();
             RectTransform viewport = ShopPanel(area, "Viewport", ShopBackgroundColor);
             viewport.GetComponent<Image>().raycastTarget = true;
             Place(viewport, Vector2.zero, Vector2.one, 0, 0, -AccountListScrollbarSpace, 0);
@@ -532,6 +734,14 @@ namespace VaticanDefendor.Client.Accounts
             scroll.scrollSensitivity = 50;
             scroll.verticalScrollbar = bar;
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+            if (catalog)
+            {
+                _shopList = (ShopScrollRect)scroll;
+                scroll.movementType = ScrollRect.MovementType.Elastic;
+                scroll.elasticity = 0.11f;
+                scroll.decelerationRate = 0.055f;
+                StyleShopScroll(scroll, track, thumb);
+            }
             scroll.verticalNormalizedPosition = 1;
             return content;
         }
@@ -560,13 +770,48 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        private void AddShopRefresh(bool currency = false)
+        private void StyleShopScroll(ScrollRect scroll, RectTransform track, RectTransform thumb)
         {
-            bool inHub = _hubPage == HubPage.Shop;
-            Place(_status.rectTransform, Vector2.zero, BottomRight,
-                inHub ? 32 : 0, inHub ? HubContentBottom + 1 : 2, inHub ? -203 : -180, inHub ? HubContentBottom + 65 : 65);
-            Button refresh = ShopAction(_shopFrame, "RefreshShop", "Обновить", () => Run(() => _presenter.RefreshShop(currency)), relief: true);
-            Place(refresh.GetComponent<RectTransform>(), BottomRight, BottomRight, -164, 4, 0, 66);
+            // Keep the entire gutter draggable, with a slim brass inlay over a recessed rail.
+            Place(track, BottomRight, TopRight, -AccountListScrollbarSpace, 5, 0, -5);
+            track.GetComponent<Image>().color = Color.clear;
+            RectTransform rail = ShopPanel(track, "Rail", SiegeUiTheme.Line);
+            rail.SetAsFirstSibling();
+            Place(rail, Vector2.zero, Vector2.one, 10, 0, -10, 0);
+            Place(thumb, Vector2.zero, Vector2.one, 7, 0, -7, 0);
+            Place(ShopPanel(thumb, "Inlay", SiegeUiTheme.Ink), Vector2.zero, Vector2.one, 3, 5, -3, -5);
+
+            ShopEdgeFade top = Edge(true);
+            ShopEdgeFade bottom = Edge(false);
+            scroll.onValueChanged.AddListener(UpdateEdges);
+            UpdateEdges(Vector2.zero);
+
+            ShopEdgeFade Edge(bool upper)
+            {
+                var edge = new GameObject(upper ? "Top fade" : "Bottom fade", typeof(RectTransform), typeof(ShopEdgeFade));
+                edge.transform.SetParent(scroll.viewport, false);
+                var fade = edge.GetComponent<ShopEdgeFade>();
+                fade.raycastTarget = false;
+                fade.color = ShopBackgroundColor;
+                if (upper)
+                {
+                    Place(fade.rectTransform, TopLeft, TopRight, 0, -_shopEdgeHeight, 0, 0);
+                }
+                else
+                {
+                    Place(fade.rectTransform, Vector2.zero, BottomRight, 0, 0, 0, _shopEdgeHeight);
+                    fade.rectTransform.localRotation = Quaternion.Euler(0, 0, 180);
+                }
+                return fade;
+            }
+
+            void UpdateEdges(Vector2 position)
+            {
+                float range = Mathf.Max(0, scroll.content.rect.height - scroll.viewport.rect.height);
+                float y = Mathf.Clamp(scroll.content.anchoredPosition.y, 0, range);
+                top.canvasRenderer.SetAlpha(Mathf.Clamp01(y / _shopEdgeHeight));
+                bottom.canvasRenderer.SetAlpha(Mathf.Clamp01((range - y) / _shopEdgeHeight));
+            }
         }
 
         private static RectTransform ShopPanel(Transform parent, string name, Color color)

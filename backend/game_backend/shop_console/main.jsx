@@ -6,7 +6,7 @@ import {Experiments,TestActions,newTest,playersForTests} from './experiments'
 import {ServerDashboard} from './serverDashboard'
 import logo from './logo.svg'
 
-import {api,signIn,logout,listOffers,saveOffer,deleteOffer} from './api'
+import {api,signIn,restore,logout,listOffers,saveOffer,deleteOffer} from './api'
 import {Offers,newOffer} from './offers'
 import {Prestige} from './prestige'
 import {WeaponStats,weaponChanges} from './weaponStats'
@@ -62,6 +62,7 @@ function Field({label,value,onChange,max=2147483647,icon,context}) {
 }
 
 function App() {
+  const [checking,check]=useState(true)
   const [players,setPlayers]=useState([])
   const [catalog,setCatalog]=useState([])
   const [monitoring,showMonitor]=useState(false)
@@ -99,8 +100,8 @@ function App() {
     lock(true);fail('');tell('')
     try {await action()} catch (e) {
       if(e.status===401 || e.status===403) {
-        await logout()
         accept(null)
+        if(e.status===403) await logout().catch(()=>{})
       }
       const specific={
         'Player already assigned':'Игрок уже участвует в другом тесте. Обновите список.',
@@ -119,17 +120,31 @@ function App() {
         || 'Нет подтверждения от сервера. Обновите данные.')
     } finally {lock(false)}
   }
+  async function loadConsole() {
+    try {
+      await open(location.hash==='#experiments'?'experiments':'config')
+      setCatalog(await api('/v1/weapon-configurations'))
+    } catch(e) {
+      accept(null)
+      throw e
+    }
+  }
+  React.useEffect(()=>{
+    run(async()=>{
+      try {
+        if(await restore()) await loadConsole()
+      } finally {check(false)}
+    })
+  },[])
   function login(e) {
     e.preventDefault()
     const form=new FormData(e.target)
     run(async()=>{
       await signIn(form)
-      try {
-        await open(location.hash==='#experiments'?'experiments':'config')
-        setCatalog(await api('/v1/weapon-configurations'))
-      } catch(e) { await logout(); accept(null); throw e }
+      await loadConsole()
     })
   }
+  if (checking) return <div className="login"><p role="status">Проверяем вход…</p></div>
   if (!draft) return <div className="login">
     <ThemeToggle/>
     <form onSubmit={login}>
@@ -197,7 +212,7 @@ function App() {
         <Icon name="server"/><span>Sacura</span>
       </button>
       <ThemeToggle/>
-      <button className="quiet exit" disabled={busy} onClick={()=>discard()&&run(async()=>{await logout();accept(null)})}>
+      <button className="quiet exit" disabled={busy} onClick={()=>discard()&&run(async()=>{accept(null);await logout()})}>
         <Icon name="exit"/>Выйти
       </button>
     </div></header>

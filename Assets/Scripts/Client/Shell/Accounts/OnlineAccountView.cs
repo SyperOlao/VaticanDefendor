@@ -99,6 +99,10 @@ namespace VaticanDefendor.Client.Accounts
             else
             {
                 ShowLogin();
+                if (account != null && account.CanRestore)
+                {
+                    Run(_presenter.LoadLobby, "Восстанавливаем вход…", fullscreen: true);
+                }
             }
         }
 
@@ -169,37 +173,7 @@ namespace VaticanDefendor.Client.Accounts
             ShowHubHome();
         }
 
-        private static void AddWeaponFallback(RawImage target, WeaponConfiguration definition)
-        {
-            target.raycastTarget = false;
-            target.enabled = false;
-            var fallback = new GameObject("WeaponFallback", typeof(RectTransform), typeof(WeaponPreviewGraphic));
-            fallback.transform.SetParent(target.transform, false);
-            var preview = fallback.GetComponent<WeaponPreviewGraphic>();
-            Place(preview.rectTransform, Vector2.zero, Vector2.one, 0, 0, 0, 0);
-            preview.rectTransform.localRotation = Quaternion.Euler(0, 0, -40);
-            preview.Configure(definition.ModelIndex, AccountReliefGraphic.RarityColor(definition.Rarity));
-        }
-
-        private IEnumerator LoadWeaponImage(string url, RawImage target)
-        {
-            return LoadMediaImage(url, FilterMode.Bilinear, image =>
-            {
-                if (target == null)
-                {
-                    return;
-                }
-                target.texture = image;
-                if (target.TryGetComponent(out AspectRatioFitter fit))
-                {
-                    fit.aspectRatio = (float)image.width / image.height;
-                }
-                target.enabled = true;
-                target.transform.Find("WeaponFallback").gameObject.SetActive(false);
-            });
-        }
-
-        private IEnumerator LoadMediaImage(string url, FilterMode filter, Action<Texture2D> show)
+        private IEnumerator LoadMediaImage(string url, FilterMode filter, Action<Texture2D> show, RawImage weapon = null)
         {
             if (string.IsNullOrWhiteSpace(url) ||
                 !Uri.TryCreate(_presenter.MediaBaseUrl, UriKind.Absolute, out Uri backend) ||
@@ -212,8 +186,21 @@ namespace VaticanDefendor.Client.Accounts
             }
 
             var key = (address.AbsoluteUri, filter);
-            if (!_mediaImages.TryGetValue(key, out Texture2D image))
+            bool canRetry = weapon != null;
+            Texture2D image;
+            while (!_mediaImages.TryGetValue(key, out image))
             {
+                // Limit competing requests, especially when scrolling through a large catalog.
+                if (filter == FilterMode.Bilinear && _loadingImages.Count >= 4 && !_loadingImages.Contains(key))
+                {
+                    yield return null;
+                    if (show != null && weapon == null)
+                    {
+                        yield break;
+                    }
+                    continue;
+                }
+
                 if (_loadingImages.Add(key))
                 {
                     try
@@ -232,13 +219,22 @@ namespace VaticanDefendor.Client.Accounts
                         yield return null;
                     }
                 }
-                if (!_mediaImages.TryGetValue(key, out image))
+                if (!_mediaImages.ContainsKey(key))
                 {
-                    yield break;
+                    if (!canRetry)
+                    {
+                        yield break;
+                    }
+                    canRetry = false;
+                    yield return new WaitForSecondsRealtime((float)ShopRetrySeconds);
+                    if (weapon == null)
+                    {
+                        yield break;
+                    }
                 }
             }
 
-            show(image);
+            show?.Invoke(image);
         }
 
         private IEnumerator DownloadMediaImage(Uri address, FilterMode filter)
@@ -271,7 +267,7 @@ namespace VaticanDefendor.Client.Accounts
             }
             else
             {
-                using var request = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(address.AbsoluteUri);
+                using var request = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(address.AbsoluteUri, nonReadable: true);
                 request.timeout = 15;
                 yield return request.SendWebRequest();
                 if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
@@ -360,6 +356,10 @@ namespace VaticanDefendor.Client.Accounts
             _status.text = text;
             bool visible = !string.IsNullOrEmpty(text);
             _status.gameObject.SetActive(visible);
+            if (_shopList != null)
+            {
+                ((RectTransform)_shopList.transform).offsetMin = new Vector2(0, visible ? 78 : 8);
+            }
             if (_hubContent != null && _hubPage != HubPage.Shop && _hubScreen != HubScreen.ProfileEditor)
             {
                 _hubContent.offsetMin = new Vector2(_hubContent.offsetMin.x, HubContentBottom + (visible ? HubStatusHeight : 0));
@@ -403,6 +403,7 @@ namespace VaticanDefendor.Client.Accounts
 
         public void Hide()
         {
+            _shopRefresh?.Cancel();
             FinishHubSlide();
             // The next lobby is a fresh display, even if the previous page is still in _controls.
             _hubContent = null;
@@ -456,6 +457,7 @@ namespace VaticanDefendor.Client.Accounts
                 return;
             }
 
+            _shopRefresh?.Cancel();
             _operationInProgress = true;
             SetBusy(fullscreen ? "" : busyMessage);
             if (fullscreen)
@@ -491,12 +493,12 @@ namespace VaticanDefendor.Client.Accounts
             }
             if (task.IsFaulted || task.IsCanceled)
             {
+                Exception error = task.Exception?.GetBaseException();
                 if (fullscreen && _loginPage != null && _presenter.HasSession)
                 {
                     // The session may have been issued even if the lobby could not be loaded.
                     ShowLogin();
                 }
-                Exception error = task.Exception?.GetBaseException();
                 ShowError(task.IsCanceled ? "Запрос прерван. Повторите попытку." : error.Message);
             }
             else if (!fullscreen && _status.text == busyMessage)

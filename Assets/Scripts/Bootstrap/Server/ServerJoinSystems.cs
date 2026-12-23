@@ -235,7 +235,7 @@ namespace VaticanDefendor.Server
                 state.AutomaticPaused = (byte)(policy.ContinueAfterExpiry == 0 ? 1 : 0);
                 if (policy.ContinueAfterExpiry != 0) state.ManualPaused = 0;
                 Debug.LogWarning($"[Session] Reconnect retention expired for run {session.RunId}; " +
-                    $"action={(policy.ContinueAfterExpiry == 0 ? "abandon" : "continue")}.");
+                    $"continue={policy.ContinueAfterExpiry}.");
             }
             else if (disconnectedSeconds >= policy.GraceSeconds && policy.PauseAfterGrace != 0 &&
                 state.AutomaticPaused == 0)

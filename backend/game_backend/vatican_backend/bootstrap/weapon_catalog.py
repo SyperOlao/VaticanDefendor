@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..domain.weapon_media import media_name
+
 
 def LoadCatalog():
     Catalog = json.loads((Path(__file__).resolve().parents[2] / "weapon-catalog.json").read_text(encoding="utf-8"))
@@ -23,9 +25,8 @@ def LoadCatalog():
             raise ValueError("Unsupported weapon behavior")
         if Configuration["MaximumLevel"] < 1 or Configuration["ExperiencePerLevel"] < 1:
             raise ValueError("Invalid weapon progression")
-        Model = ["sword", "spear", "axe"][Configuration["ModelIndex"]]
-        if not (Path(__file__).resolve().parents[2] / "media" / (Model + ".png")).is_file():
-            raise ValueError("Weapon media is missing")
+        if not (Path(__file__).resolve().parents[2] / "media" / (media_name(Configuration) + ".png")).is_file():
+            raise ValueError(f"Weapon media is missing for {Identifier}")
         Identifiers.add(Identifier)
     if "sword.common" not in Identifiers:
         raise ValueError("Starter sword is missing")
