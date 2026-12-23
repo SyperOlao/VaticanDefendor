@@ -388,6 +388,14 @@ namespace VaticanDefendor.Tutorial
                     View.ShowMarker = (byte)(State.WatchedId != 0 ? 1 : 0);
                     View.Approach = View.ShowMarker;
                     break;
+                case TutorialChapter.ChurchFirst:
+                    if (State.Step == 1)
+                    {
+                        View.FocusCamera = 1;
+                        View.BlockControls = 1;
+                        View.Marker = Tuning.Church;
+                    }
+                    break;
                 case TutorialChapter.Buildings:
                     View.PaletteKind = BuildingPalette(State.Step);
                     View.ActionMask = BuildingActions(State.Step);

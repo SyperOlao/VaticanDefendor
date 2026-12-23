@@ -21,6 +21,7 @@ namespace VaticanDefendor
         public int DashEnemyCount;
         public int SpecialEnemyKind;
         public int ChurchEnemyKind;
+        public float ChurchEnemyHealthMultiplier;
         public int DemonstrationEnemyKind;
         public int CannonEnemyCount;
         public float DemonstrationSpawnDistance;
@@ -66,6 +67,10 @@ namespace VaticanDefendor
                 !float.IsFinite(ChurchFailFraction) || ChurchFailFraction <= 0 || ChurchFailFraction >= 1)
             {
                 throw new InvalidOperationException("Tutorial delays or church failure fraction are invalid.");
+            }
+            if (!float.IsFinite(ChurchEnemyHealthMultiplier) || ChurchEnemyHealthMultiplier < 1)
+            {
+                throw new InvalidOperationException("Tutorial church enemy health multiplier must be at least one.");
             }
             foreach (int Kind in new[] { AutoAttackEnemyKind, DashEnemyKind, SpecialEnemyKind, ChurchEnemyKind, DemonstrationEnemyKind })
             {

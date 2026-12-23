@@ -443,7 +443,7 @@ namespace VaticanDefendor.Client.Shell
                 Battle.transform.position += Battle.transform.right * Mathf.Sin(Phase) * Impact * _presentation.CameraImpactScale +
                     Battle.transform.up * Mathf.Cos(Phase * 1.37f) * Impact * _presentation.CameraImpactScale * 0.5f;
             }
-            if (_model.Combat.HeroDead)
+            if (_model.Combat.HeroDead && !(_model.Tutorial.Active && _model.Tutorial.FocusCamera))
             {
                 _worldPresentation.ClearOcclusionTarget();
             }

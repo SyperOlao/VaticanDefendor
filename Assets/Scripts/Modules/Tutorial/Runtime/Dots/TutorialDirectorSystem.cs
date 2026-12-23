@@ -103,6 +103,7 @@ namespace VaticanDefendor.Tutorial
                     if (bRestartChurch)
                     {
                         State.Step = 0;
+                        State.WatchedId = 0;
                     }
                     State.Spawned = 0;
                     State.Failed = 1;
@@ -218,10 +219,20 @@ namespace VaticanDefendor.Tutorial
                     {
                         Spawn(ref State, Tracked, Pending, Tuning.ChurchEnemyKind, 1, Tuning.Ford, false);
                     }
+                    if (State.WatchedId == 0 && Tracked.Length != 0 &&
+                        Enemies.TryGetValue(Tracked[0].StableId, out Entity Spearman))
+                    {
+                        CombatHealth SpearmanHealth = EntityManager.GetComponentData<CombatHealth>(Spearman);
+                        SpearmanHealth.Maximum *= Tuning.ChurchEnemyHealthMultiplier;
+                        SpearmanHealth.Current *= Tuning.ChurchEnemyHealthMultiplier;
+                        EntityManager.SetComponentData(Spearman, SpearmanHealth);
+                        State.WatchedId = Tracked[0].StableId;
+                    }
                     if (State.Step == 0 && State.Spawned != 0)
                     {
                         if (HeroHealth.Dead != 0)
                         {
+                            State.ChurchHitSequenceBefore = ChurchHealth.HitSequence;
                             AdvanceStep(ref State, Time);
                         }
                         else if (IsNear(Tracked, Enemies, HeroPosition, Tuning.ScriptedKillDistance))
@@ -229,6 +240,7 @@ namespace VaticanDefendor.Tutorial
                             // The lesson is that a fallen hero respawns while the church keeps the run alive.
                             HeroActionState Current = EntityManager.GetComponentData<HeroActionState>(Hero);
                             CombatDamage.Apply(EntityManager, Hero, (HeroHealth.Maximum + Current.Shield) * 10);
+                            State.ChurchHitSequenceBefore = ChurchHealth.HitSequence;
                             AdvanceStep(ref State, Time);
                         }
                     }
@@ -237,6 +249,19 @@ namespace VaticanDefendor.Tutorial
                         if (HeroHealth.Dead == 0)
                         {
                             AdvanceStep(ref State, Time);
+                        }
+                        else
+                        {
+                            HeroActionState Current = EntityManager.GetComponentData<HeroActionState>(Hero);
+                            if (ChurchHealth.HitSequence - State.ChurchHitSequenceBefore < 2 && Alive != 0)
+                            {
+                                Current.RespawnRemaining = SystemAPI.GetSingleton<HeroActionTuning>().RespawnSeconds;
+                            }
+                            else
+                            {
+                                Current.RespawnRemaining = 0.001f;
+                            }
+                            EntityManager.SetComponentData(Hero, Current);
                         }
                     }
                     else if (State.Step == 2)

@@ -80,6 +80,7 @@ namespace VaticanDefendor.Tutorial
         public int DashEnemyCount;
         public int SpecialEnemyKind;
         public int ChurchEnemyKind;
+        public float ChurchEnemyHealthMultiplier;
         public int DemonstrationEnemyKind;
         public int CannonEnemyCount;
         public float DemonstrationSpawnDistance;
@@ -134,6 +135,7 @@ namespace VaticanDefendor.Tutorial
         public int QuarryId;
         public int IronMineId;
         public int ChurchLevelBefore;
+        public uint ChurchHitSequenceBefore;
         public int WeaponUpgradesBefore;
         public byte BattleWon;
         public int ForgeId;

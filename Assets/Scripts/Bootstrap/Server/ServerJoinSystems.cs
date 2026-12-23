@@ -362,7 +362,7 @@ namespace VaticanDefendor.Server
                 float3 ChurchPosition = EntityManager.GetComponentData<LocalTransform>(SystemAPI.GetSingletonEntity<ChurchTag>()).Position;
                 hero = HeroMovementSession.Instantiate(EntityManager, prefab,
                     session.ContentReleaseId, session.WalkSpeedMetersPerSecond,
-                    session.RunSpeedMetersPerSecond, ChurchPosition + new float3(0, 0, 3), networkId);
+                    session.RunSpeedMetersPerSecond, ChurchPosition + new float3(0, 0, -3), networkId);
                 CombatSession.InitializeHero(EntityManager, hero,
                     SystemAPI.GetSingleton<CombatRunTuning>());
                 Debug.Log($"[Server] Spawned hero for run {session.RunId}, owner NetworkId {networkId}.");

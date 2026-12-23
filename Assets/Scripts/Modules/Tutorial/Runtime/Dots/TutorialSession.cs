@@ -60,6 +60,7 @@ namespace VaticanDefendor.Tutorial
                 DashEnemyCount = Configuration.DashEnemyCount,
                 SpecialEnemyKind = Configuration.SpecialEnemyKind,
                 ChurchEnemyKind = Configuration.ChurchEnemyKind,
+                ChurchEnemyHealthMultiplier = Configuration.ChurchEnemyHealthMultiplier,
                 DemonstrationEnemyKind = Configuration.DemonstrationEnemyKind,
                 CannonEnemyCount = Configuration.CannonEnemyCount,
                 DemonstrationSpawnDistance = Configuration.DemonstrationSpawnDistance,

@@ -51,7 +51,7 @@ namespace VaticanDefendor.Combat
                     if (Action.ValueRO.RespawnRemaining <= 0 && bChurchAlive)
                     {
                         NavigationFlowSystem Navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
-                        float2 Spawn = Navigation.NearestWalkable(ChurchPosition.xz + new float2(0, 3));
+                        float2 Spawn = Navigation.NearestWalkable(ChurchPosition.xz + new float2(0, -3));
                         float Height = 0;
                         if (Navigation.Map != null)
                         {

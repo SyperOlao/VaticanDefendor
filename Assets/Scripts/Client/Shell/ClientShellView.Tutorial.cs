@@ -49,6 +49,17 @@ namespace VaticanDefendor.Client.Shell
             {
                 Vector2 Marker = _model.Tutorial.Marker;
                 Target = new Vector3(Marker.x, _worldPresentation.Surface.Height(Marker.x, Marker.y), Marker.y);
+                if (_model.Tutorial.Chapter == (int)TutorialChapter.ChurchFirst && _model.Tutorial.Step == 1 &&
+                    _model.Gameplay.EnemyPositions.Count == 1)
+                {
+                    Target = _model.Gameplay.EnemyPositions[0];
+                }
+            }
+            else if (!bTutorialCameraInitialized || !_model.Tutorial.BlockControls ||
+                (TutorialCameraPosition - Target).sqrMagnitude <= 0.01f)
+            {
+                bTutorialCameraInitialized = false;
+                return Target;
             }
             if (!bTutorialCameraInitialized)
             {
