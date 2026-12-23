@@ -22,7 +22,7 @@ from ..bootstrap.currency_shop import CurrencyShop, build_offers
 console = APIRouter(prefix='/v1/shop-console')
 dist = Path(__file__).resolve().parents[2] / 'shop_console' / 'dist'
 headers = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-           'Content-Security-Policy': "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
+           'Content-Security-Policy': "default-src 'self'; img-src 'self' blob: https: http:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}
 
 
 @console.get('/')

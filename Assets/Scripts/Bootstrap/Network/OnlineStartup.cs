@@ -397,7 +397,8 @@ namespace VaticanDefendor.Bootstrap
             }
             else
             {
-                assignment = await BackendClientGateway.AssignAsync(_launch.BackendUrl, token, _stop.Token, _startRequestKey);
+                assignment = await BackendClientGateway.AssignAsync(_launch.BackendUrl, token,
+                    JoinProtocol.Version, _stop.Token, _startRequestKey);
             }
             _stop.Token.ThrowIfCancellationRequested();
             if (assignment.protocolVersion != JoinProtocol.Version)

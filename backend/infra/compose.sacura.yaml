@@ -1,4 +1,13 @@
 services:
+  clickhouse:
+    cpus: 0.65
+    cpu_shares: 256
+    volumes:
+      - ./superset/clickhouse-sacura.xml:/etc/clickhouse-server/config.d/vatican-sacura.xml:ro
+    healthcheck:
+      interval: 30s
+      start_interval: 5s
+
   gateway:
     networks:
       data_net:

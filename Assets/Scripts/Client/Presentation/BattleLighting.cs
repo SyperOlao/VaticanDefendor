@@ -66,25 +66,46 @@ public partial class EcsWorldPresentationSystem
                 }
                 BuildingVisualState State = EntityManager.GetComponentData<BuildingVisualState>(Building);
                 BuildingOcclusion Shape = EntityManager.GetComponentData<BuildingOcclusion>(Building);
-                if (State.Kind != StructureKind.Wall)
+                Light Template = _presentation.BuildingLantern;
+                if (State.Kind == StructureKind.Church)
                 {
-                    Light Template = _presentation.BuildingLantern;
-                    if (State.Kind == StructureKind.Church)
-                    {
-                        Template = _presentation.ChurchLantern;
-                    }
-                    if (!_lanterns.TryGetValue(Building, out Light Lamp))
-                    {
-                        Lamp = Object.Instantiate(Template);
-                        Lamp.transform.position = State.Position + math.rotate(quaternion.RotateY(Shape.Rotation),
-                            (float3)Template.transform.localPosition - new float3(0, 0, Shape.Extents.z));
-                        _lanterns.Add(Building, Lamp);
-                    }
-                    float Integrity = math.saturate(Health.Current / math.max(1, Health.Maximum));
-                    float Pulse = math.sin((float)SystemAPI.Time.ElapsedTime * 9 + State.Position.x);
-                    Lamp.intensity = Template.intensity * math.lerp(0.13f + Pulse * 0.08f, 1, Integrity);
-                    Lamp.range = Template.range * (1 + 0.1f * (State.Level - 1));
+                    Template = _presentation.ChurchLantern;
                 }
+                else if (State.Kind == StructureKind.Wall)
+                {
+                    Template = _presentation.WallTorch;
+                }
+                if (!_lanterns.TryGetValue(Building, out Light Lamp))
+                {
+                    quaternion Rotation = quaternion.RotateY(Shape.Rotation);
+                    float3 Offset = Template.transform.localPosition;
+                    if (State.Kind == StructureKind.Wall)
+                    {
+                        float3 Normal = math.rotate(Rotation, math.right());
+                        if (math.dot(Normal, (float3)_presentation.BattleCameraOffset) < 0)
+                        {
+                            Rotation = quaternion.RotateY(Shape.Rotation + math.PI);
+                        }
+                        Offset.x += Shape.Extents.x;
+                    }
+                    else
+                    {
+                        Offset.z -= Shape.Extents.z;
+                    }
+                    Lamp = Object.Instantiate(Template, State.Position + math.rotate(Rotation, Offset), Rotation);
+                    _lanterns.Add(Building, Lamp);
+                }
+                float Integrity = math.saturate(Health.Current / math.max(1, Health.Maximum));
+                float Pulse = math.sin((float)SystemAPI.Time.ElapsedTime * 9 + State.Position.x);
+                float Brightness = math.lerp(0.13f + Pulse * 0.08f, 1, Integrity);
+                if (State.Kind == StructureKind.Wall)
+                {
+                    Brightness *= Shape.Opacity * (1 + 0.07f * math.sin((float)SystemAPI.Time.ElapsedTime * 7 +
+                        State.Position.x * 2 + State.Position.z));
+                    Lamp.gameObject.SetActive(Shape.Opacity > _presentation.ObstructingBuildingOpacity);
+                }
+                Lamp.intensity = Template.intensity * Brightness;
+                Lamp.range = Template.range * (1 + 0.1f * (State.Level - 1));
                 Sources.Add(new GroundFootprint
                 {
                     Kind = InfluenceKind.Building, Position = State.Position.xz, Radius = math.length(Shape.Extents.xz) + 1.4f,

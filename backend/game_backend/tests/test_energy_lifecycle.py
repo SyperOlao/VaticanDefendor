@@ -54,6 +54,24 @@ def reserve(world,key=None):
     return services(world).runs.assign(world[3],respond_async=True,request_key=key or uuid4())
 
 
+def test_incompatible_client_protocol_does_not_reserve_or_charge_energy(energy_game):
+    Client, _, Slot, Account, _ = energy_game
+    BalanceBefore = balance(energy_game)
+    Rejected = Client.post('/v1/runs', headers={'Authorization': 'Bearer test-token'},
+        json={'requestKey': str(uuid4()), 'protocolVersion': 21})
+    assert Rejected.status_code == 409, Rejected.text
+    assert balance(energy_game) == BalanceBefore
+    with Client.app.state.database.transaction() as Session:
+        assert Session.scalar(select(func.count()).select_from(Run)) == 0
+        assert Session.scalar(select(func.count()).select_from(RunEnergyCharge)) == 0
+        Server = Session.get(GameServer, Slot.server_id)
+        assert Server.status == 'ready' and Server.current_run_id is None
+    Accepted = Client.post('/v1/runs', headers={'Authorization': 'Bearer test-token'},
+        json={'requestKey': str(uuid4()), 'protocolVersion': 3})
+    assert Accepted.status_code == 202, Accepted.text
+    assert balance(energy_game) == BalanceBefore - 5
+
+
 def ack(world,pending):
     client,_,slot,_,_=world
     assignment=services(world).runs.server_assignment(slot.server_id,slot.secret)

@@ -146,10 +146,11 @@ class RunUseCases:
             snapshot = json.loads(checkpoint.snapshot_json)
         except (ValueError, TypeError):
             raise ApplicationError(422, "Checkpoint JSON is invalid") from None
-        if (not isinstance(snapshot, dict) or snapshot.get("schemaVersion") != checkpoint.schema_version
+        if (checkpoint.schema_version not in (4, 5, 6, 7, 8)
+                or not isinstance(snapshot, dict) or snapshot.get("schemaVersion") != checkpoint.schema_version
                 or snapshot.get("runId") != str(checkpoint.run_id)
                 or snapshot.get("simulationTick") != checkpoint.simulation_tick
-                or checkpoint.schema_version == 6 and (type(snapshot.get("checkpointSequence")) is not int or snapshot["checkpointSequence"] < 1)):
+                or checkpoint.schema_version >= 6 and (type(snapshot.get("checkpointSequence")) is not int or snapshot["checkpointSequence"] < 1)):
             raise ApplicationError(422, "Checkpoint identity mismatch")
         with self.uow() as work:
             server = work.runs.server(server_id, lock=True)
@@ -167,7 +168,7 @@ class RunUseCases:
                 return {"accepted": True, "simulationTick": checkpoint.simulation_tick, "replayed": True}
             if prior is not None and checkpoint.simulation_tick == prior.simulation_tick:
                 previous = json.loads(prior.snapshot_json)
-                if (checkpoint.schema_version != 6 or snapshot["checkpointSequence"] <= previous.get("checkpointSequence",0)):
+                if (checkpoint.schema_version < 6 or snapshot["checkpointSequence"] <= previous.get("checkpointSequence",0)):
                     raise ApplicationError(409, "Conflicting checkpoint at this tick")
             work.runs.save_checkpoint(run_id=run.id, generation=checkpoint.generation,
                 schema_version=checkpoint.schema_version, simulation_tick=checkpoint.simulation_tick,
@@ -197,7 +198,7 @@ class RunUseCases:
                 raise ApplicationError(409, "Recovery content or server slot changed")
             if run.prestige_snapshot and run.prestige_snapshot['modifiers'] and registration.prestige_schema_version!=1:
                 raise ApplicationError(409,"Recovery server cannot apply prestige bonuses")
-            if (checkpoint.schema_version not in (4, 5, 6)
+            if (checkpoint.schema_version not in (4, 5, 6, 7, 8)
                     or hashlib.sha256(checkpoint.snapshot_json.encode("utf-8")).digest() != checkpoint.sha256):
                 raise ApplicationError(409, "Stored checkpoint is corrupt or unsupported")
             checkpoint_age = max(0,(self.clock.now()-checkpoint.created_at).total_seconds())
@@ -371,7 +372,7 @@ class RunUseCases:
                 return {"runId": str(run.id), "status": RuntimeStatus.FAILED}
             return self._ready(work, run_id, account_id)
 
-    def _reserve_once(self, account_id, weapon_snapshot, request_key=None):
+    def _reserve_once(self, account_id, weapon_snapshot, request_key=None, ProtocolVersion=None):
         run_id = None
         busy = False
         with self.uow() as work:
@@ -412,6 +413,8 @@ class RunUseCases:
                 if server is None:
                     busy = work.runs.has_available_server(require_prestige=True) if prestige['modifiers'] else work.runs.has_available_server()
                 if server is not None:
+                    if ProtocolVersion is not None and server.protocol_version != ProtocolVersion:
+                        raise ApplicationError(409, "Game server uses an incompatible protocol")
                     # The reservation, energy charge and request record commit together.
                     profile = work.profiles.get(account_id)
                     policy = self.settings.reward_policies.get(server.content_release_id)
@@ -443,7 +446,7 @@ class RunUseCases:
         # Stale cleanup commits even when there is no spare server.
         return run_id, busy
 
-    def _reserve(self, account_id, request_key=None):
+    def _reserve(self, account_id, request_key=None, ProtocolVersion=None):
         if request_key is not None:
             with self.uow() as work:
                 prior = work.runs.start_operation(account_id, request_key)
@@ -452,7 +455,7 @@ class RunUseCases:
         # The remote call finishes before acquiring a database connection or a lock.
         weapon_snapshot = self.inventory.snapshot(account_id)
         for attempt in range(5):
-            run_id, busy = self._reserve_once(account_id, weapon_snapshot, request_key)
+            run_id, busy = self._reserve_once(account_id, weapon_snapshot, request_key, ProtocolVersion)
             if run_id is not None:
                 return run_id
             if not busy:
@@ -498,8 +501,8 @@ class RunUseCases:
             self._expire_assignment(run_id, account_id, only_if_due=True)
         return len(expired)
 
-    def assign(self, account_id, respond_async=False, request_key=None):
-        run_id = self._reserve(account_id, request_key)
+    def assign(self, account_id, respond_async=False, request_key=None, ProtocolVersion=None):
+        run_id = self._reserve(account_id, request_key, ProtocolVersion)
         if respond_async:
             return self.assignment_status(run_id, account_id)
         deadline = time.monotonic() + self.assignment_timeout
