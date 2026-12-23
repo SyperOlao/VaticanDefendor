@@ -7,13 +7,11 @@ namespace VaticanDefendor.Client.Accounts
     public sealed class AbbeyDusk : MonoBehaviour
     {
         private static readonly int Clock = Shader.PropertyToID("_Clock");
-        private static readonly int Breeze = Shader.PropertyToID("_Breeze");
         private static readonly int Touch = Shader.PropertyToID("_Touch");
 
         [SerializeField] private Transform _scenery;
         [SerializeField] private Vector3 _focus = new Vector3(-0.72f, -1.69f, 0);
         [SerializeField] private float _dragDegrees = 5;
-        [SerializeField, Min(0.1f)] private float _windDuration = 1.8f;
 
         private Renderer[] _surfaces;
         private MaterialPropertyBlock _properties;
@@ -62,10 +60,7 @@ namespace VaticanDefendor.Client.Accounts
             transform.localPosition = _focus + rotation * (_initialPosition - _focus);
             transform.localRotation = rotation * _initialRotation;
 
-            float age = Mathf.Clamp01((_time - _touch.w) / _windDuration);
-            float gust = Mathf.Sin(age * Mathf.PI) * (1 - age);
             _properties.SetFloat(Clock, _time);
-            _properties.SetFloat(Breeze, gust);
             _properties.SetVector(Touch, _touch);
             foreach (Renderer surface in _surfaces)
             {
