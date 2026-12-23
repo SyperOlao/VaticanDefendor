@@ -53,6 +53,12 @@ class RunUseCases:
         self.energy = EnergyService(settings.energy_ruleset_id)
         self.progression = ProgressionService()
 
+    def pool_status(self):
+        slots = list(self.settings.servers)
+        with self.uow() as work:
+            ready, busy = work.runs.pool_counts(slots)
+        return {'total': len(slots), 'ready': ready, 'busy': busy, 'unavailable': len(slots) - ready - busy}
+
     def _slot(self, server_id, credential):
         slot = self.settings.servers.get(server_id)
         if slot is None or credential is None or not hmac.compare_digest(slot.secret, credential):

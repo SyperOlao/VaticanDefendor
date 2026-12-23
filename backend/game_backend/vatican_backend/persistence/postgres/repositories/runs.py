@@ -31,6 +31,14 @@ class RunsRepository:
             content_release_id=release_id if release is not None else None,
         ).on_conflict_do_nothing(index_elements=[Ruleset.id]))
 
+    def pool_counts(self, server_ids):
+        # Same freshness window as assignment. Do not lock slots for monitoring.
+        ready, busy = self.session.execute(select(
+            func.count().filter(GameServer.status == RuntimeStatus.READY, GameServer.current_run_id.is_(None)),
+            func.count().filter(GameServer.current_run_id.is_not(None)),
+        ).where(GameServer.id.in_(server_ids), GameServer.last_seen > func.now() - timedelta(seconds=15))).one()
+        return ready, busy
+
     def available_server(self,require_prestige=False):
         return self.session.scalar(select(GameServer).where(
             (GameServer.prestige_schema_version==1) if require_prestige else True,

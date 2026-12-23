@@ -2,6 +2,7 @@ import React, {useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import './style.css'
 import {Icon} from './icons'
+import {ServerDashboard} from './serverDashboard'
 import logo from './logo.svg'
 
 import {api,signIn,logout,listOffers,saveOffer,deleteOffer} from './api'
@@ -61,6 +62,7 @@ function Field({label,value,onChange,max=2147483647,icon,context}) {
 
 function App() {
   const [catalog,setCatalog]=useState([])
+  const [monitoring,showMonitor]=useState(false)
   const [saved,save]=useState(null), [draft,set]=useState(null)
   const [busy,lock]=useState(false), [error,fail]=useState(''), [notice,tell]=useState('')
   const [tab,setTab]=useState('config'), [rows,setRows]=useState([]), [file,attach]=useState(null)
@@ -160,12 +162,16 @@ function App() {
           onClick={()=>key!==tab&&discard()&&run(()=>open(key))}>
           <Icon name={key==='config'?'gem':key}/>{title}
         </button>)}</nav>
-      <span className="server"><Icon name="server"/>Sacura</span>
+      <button type="button" className="quiet server" aria-haspopup="dialog" aria-label="Нагрузка сервера Sacura"
+        title="Нагрузка сервера Sacura" disabled={busy} onClick={()=>showMonitor(true)}>
+        <Icon name="server"/><span>Sacura</span>
+      </button>
       <ThemeToggle/>
       <button className="quiet exit" disabled={busy} onClick={()=>discard()&&run(async()=>{await logout();accept(null)})}>
         <Icon name="exit"/>Выйти
       </button>
     </div></header>
+    {monitoring&&<ServerDashboard close={()=>showMonitor(false)}/>}
     <form className="wrap editor" onSubmit={publish}>
       <div className="toolbar">
         <div className="title"><h1>{titles[tab]}</h1>

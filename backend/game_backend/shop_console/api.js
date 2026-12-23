@@ -1,11 +1,11 @@
 let session
 
-async function request(path, method, data, token) {
+async function request(path, method, data, token, signal) {
   const headers = {}
   if (token) headers.Authorization = 'Bearer ' + token
   const upload = data instanceof File
   if (data) headers['Content-Type'] = upload ? data.type : 'application/json'
-  const res = await fetch(path, {headers, method, body:upload ? data : JSON.stringify(data),
+  const res = await fetch(path, {headers, method, signal, body:upload ? data : JSON.stringify(data),
     cache:'no-store', redirect:'error'})
   if (!res.ok) {
     const {detail} = await res.json().catch(()=>({}))
@@ -14,13 +14,16 @@ async function request(path, method, data, token) {
   if (res.status !== 204) return res.json()
 }
 
-export async function api(path, method='GET', data) {
+export async function api(path, method='GET', data, signal) {
   try {
-    return await request(path,method,data,session.accessToken)
+    return await request(path,method,data,session.accessToken,signal)
   } catch(e) {
-    if (e.status !== 401) throw e
-    session = await request('/v1/auth/refresh','POST',{refreshToken:session.refreshToken})
-    return request(path,method,data,session.accessToken)
+    if (e.status !== 401 || signal?.aborted) throw e
+    const previous=session
+    const renewed=await request('/v1/auth/refresh','POST',{refreshToken:previous.refreshToken})
+    if (session!==previous) throw e
+    session=renewed
+    return request(path,method,data,session.accessToken,signal)
   }
 }
 

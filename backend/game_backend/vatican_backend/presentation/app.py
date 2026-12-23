@@ -14,6 +14,7 @@ from ..application.cases import CaseUseCases
 from ..application.prestige import PrestigeUseCases
 from ..application.local_runs import LocalRunUseCases
 from ..persistence.postgres.database import Database
+from ..server_load import monitor_server
 from .routes import router
 from .shop_console import console
 from .errors import install_error_handling
@@ -29,7 +30,8 @@ def create_app(settings=None, *, auth_gateway=None, inventory_gateway=None, deli
         try:
             container.get(WeaponDefinitionsUseCases).register_catalog()
             container.get(CaseUseCases).register_shop()
-            yield
+            async with monitor_server(app):
+                yield
         finally:
             container.close()
             client.close()

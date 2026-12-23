@@ -17,6 +17,7 @@ const paths={
   publish:'M12 16V3m-5 5 5-5 5 5 M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
   trash:'M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7',
   plus:'M12 5v14M5 12h14',
+  close:'M6 6l12 12M6 18 18 6',
   server:'M3 4h18v6H3z M3 14h18v6H3z M7 7h1m-1 10h1'
 }
 export function Icon({name}) {

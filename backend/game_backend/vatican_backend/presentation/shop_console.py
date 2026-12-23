@@ -4,9 +4,10 @@ from pathlib import Path
 
 from dishka.integrations.fastapi import FromDishka, inject_sync
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..application.runs import RunUseCases
 from ..application.prestige import PrestigeUseCases
 from ..application.weapons import WeaponDefinitionsUseCases
 from ..application.access import AuthenticatePlayer
@@ -36,6 +37,16 @@ def admin(request, access):
     if user.is_guest or 'ADMIN' not in user.roles:
         raise ApplicationError(403, 'Administrator role required')
     return user.account_id
+
+
+@console.get('/server-load')
+@inject_sync
+def server_load(request: Request, runs: FromDishka[RunUseCases], access: FromDishka[AuthenticatePlayer]):
+    admin(request, access)
+    snapshot = request.app.state.server_load
+    if not snapshot:
+        raise ApplicationError(503, 'Waiting for server metrics')
+    return JSONResponse({**snapshot, 'slots': runs.pool_status()}, headers={'Cache-Control': 'no-store'})
 
 
 def config(offers):
