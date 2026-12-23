@@ -14,6 +14,7 @@ public partial class EcsWorldPresentationSystem
         public Entity Actor;
         public uint Sequence;
         public int Weapon;
+        public WeaponRarity Rarity;
         public float3x2 Edge;
         public float3x2 Tangent;
         public float Age;
@@ -55,6 +56,12 @@ public partial class EcsWorldPresentationSystem
         {
             return;
         }
+        HeroActionState action = EntityManager.GetComponentData<HeroActionState>(Actor);
+        DynamicBuffer<EquippedWeapon> weapons = EntityManager.GetBuffer<EquippedWeapon>(Actor, true);
+        if (action.ActiveSlot >= weapons.Length || weapons[action.ActiveSlot].ModelIndex != Pose.Weapon)
+        {
+            return;
+        }
         DynamicBuffer<WorldVisualChild> Parts = EntityManager.GetBuffer<WorldVisualChild>(Actor, true);
         foreach (WorldVisualChild Child in Parts)
         {
@@ -78,7 +85,8 @@ public partial class EcsWorldPresentationSystem
             }
             _weaponTrails.Add(new BladeSample
             {
-                Actor = Actor, Sequence = Pose.AttackSequence, Weapon = Pose.Weapon, Edge = new float3x2(Start, End)
+                Actor = Actor, Sequence = Pose.AttackSequence, Weapon = Pose.Weapon,
+                Rarity = weapons[action.ActiveSlot].Rarity, Edge = new float3x2(Start, End)
             });
             break;
         }
@@ -99,7 +107,9 @@ public partial class EcsWorldPresentationSystem
                 _weaponTrails.RemoveRange(0, Index + 1);
                 break;
             }
-            float4 Tint = WeaponColor(Current.Weapon);
+            float4 Tint = Current.Rarity == WeaponRarity.Common
+                ? WeaponColor(Current.Weapon)
+                : (float4)_presentation.WeaponColor(Current.Rarity);
             for (int Earlier = Index - 1; Earlier >= 0; Earlier--)
             {
                 BladeSample Previous = _weaponTrails[Earlier];
@@ -108,6 +118,7 @@ public partial class EcsWorldPresentationSystem
                     continue;
                 }
                 if (Previous.Sequence == Current.Sequence && Previous.Weapon == Current.Weapon &&
+                    Previous.Rarity == Current.Rarity &&
                     math.distancesq(Previous.Edge.c1, Current.Edge.c1) < 9)
                 {
                     if (Current.Age == 0)

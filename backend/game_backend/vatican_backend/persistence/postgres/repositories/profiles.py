@@ -23,10 +23,12 @@ class ProfilesRepository:
     def get(self, account_id, lock=False):
         return self.session.get(Profile, account_id, with_for_update=lock, populate_existing=lock)
 
-    def display_names(self, account_ids):
-        rows = self.session.execute(select(Profile.account_id, Profile.display_name)
-                                    .where(Profile.account_id.in_(account_ids)))
-        return {account_id: name for account_id, name in rows}
+    def rating_profiles(self, account_ids):
+        rows = self.session.execute(
+            select(Profile.account_id, Profile.display_name, AccountPreference.avatar_asset_key)
+            .outerjoin(AccountPreference, AccountPreference.account_id == Profile.account_id)
+            .where(Profile.account_id.in_(account_ids)))
+        return {account_id: (name, avatar) for account_id, name, avatar in rows}
 
     def details(self, account_id):
         row=self.session.execute(select(Profile,AccountPreference).outerjoin(AccountPreference,

@@ -1,5 +1,6 @@
 from .errors import ApplicationError
 from .ports import UnitOfWorkFactory
+from ..domain.weapon_media import media_name
 from ..domain.weapon_stats import validate_changes
 
 
@@ -49,8 +50,8 @@ class WeaponDefinitionsUseCases:
             work.weapons.publish_tuning(version + 1, overrides)
             return {'version': version + 1, 'weapons': list(current.values())}
 
-    def media_model(self, configuration_id: str) -> str:
+    def media_stem(self, configuration_id: str) -> str:
         for definition in self.get():
             if definition["Id"] == configuration_id:
-                return ("sword", "spear", "axe")[definition["ModelIndex"]]
+                return media_name(definition)
         raise ApplicationError(404, "Weapon configuration not found")

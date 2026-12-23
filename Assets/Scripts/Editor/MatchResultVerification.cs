@@ -72,9 +72,12 @@ namespace VaticanDefendor.Editor
             terminal.Update();
             Require(entities.GetComponentData<RunLifecycle>(clock).Outcome == RunOutcome.Defeat, "Server defeat did not take precedence");
             Entity connection = entities.CreateEntity(typeof(RunConnectionState), typeof(RunDisconnectPolicy));
-            entities.SetComponentData(connection, new RunConnectionState { Expired = 1 });
+            entities.SetComponentData(connection, new RunConnectionState { ManualPaused = 1 });
             Entity session = entities.CreateEntity(typeof(RunSession));
-            entities.SetComponentData(session, new RunSession { RunId = new FixedString64Bytes(run) });
+            entities.SetComponentData(session, new RunSession
+            {
+                RunId = new FixedString64Bytes(run), Connection = entities.CreateEntity(), Occupied = 1
+            });
             var retentionObject = new GameObject("Match retention verification");
             using (var unavailable = new BackendServerGateway("http://127.0.0.1:1", Guid.NewGuid().ToString(), "verification-only"))
             {
@@ -84,6 +87,34 @@ namespace VaticanDefendor.Editor
                     retention.Initialize(server, session, connection, unavailable, 1);
                     var update = typeof(BackendRunRetention).GetMethod("Update", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                     var request = typeof(BackendRunRetention).GetField("_request", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    // A manual pause freezes simulation time, but the reconnect deadline still advances.
+                    entities.SetComponentData(church, new CombatHealth { Current = 100, Maximum = 100 });
+                    entities.SetComponentData(clock, new RunLifecycle());
+                    entities.SetComponentData(clock, new RunActivityState { Started = 1, Paused = 1 });
+                    entities.SetComponentData(connection, new RunDisconnectPolicy
+                    {
+                        GraceSeconds = 2, RetentionSeconds = 10, PauseAfterGrace = 1
+                    });
+                    server.SetTime(new Unity.Core.TimeData(5, 0.1f));
+                    server.GetOrCreateSystemManaged<ServerRunConnectionCleanupSystem>().Update();
+                    var policy = server.GetOrCreateSystemManaged<ServerRunDisconnectPolicySystem>();
+                    server.SetTime(new Unity.Core.TimeData(14, 0.1f));
+                    policy.Update();
+                    update.Invoke(retention, null);
+                    Require(entities.GetComponentData<RunLifecycle>(clock).Phase == RunPhase.Active &&
+                        entities.GetComponentData<RunActivityState>(clock).Paused == 1, "Early timeout");
+                    server.SetTime(new Unity.Core.TimeData(15, 0.1f));
+                    policy.Update();
+                    update.Invoke(retention, null);
+                    update.Invoke(retention, null);
+                    RunLifecycle lost = entities.GetComponentData<RunLifecycle>(clock);
+                    Require(lost.Phase == RunPhase.BattleFinished && lost.Outcome == RunOutcome.Defeat &&
+                        lost.TerminalTick == 600 && lost.Revision == 1 &&
+                        entities.GetComponentData<RunActivityState>(clock).Terminal == 1 &&
+                        request.GetValue(retention) == null, "Timeout did not produce exactly one defeat");
+                    Require(JsonUtility.ToJson(ledger.Capture(entities.GetComponentData<RunSimulationTime>(clock))) == checkpointJson,
+                        "Timeout changed earned statistics");
+
                     foreach (RunPhase phase in new[] { RunPhase.BattleFinished, RunPhase.ResultPending, RunPhase.Completed })
                     {
                         entities.SetComponentData(clock, new RunLifecycle { Phase = phase });
@@ -120,7 +151,7 @@ namespace VaticanDefendor.Editor
                 File.WriteAllText(Path.Combine(directory, "server-match-result.json"), JsonUtility.ToJson(pending));
             }
             finally { Environment.SetEnvironmentVariable("VD_RUN_RESULT_DIR", oldJournal); }
-            Debug.Log("[MatchResultVerification] PASS: Server-only actual HP damage, source attribution, overkill/death dedup, bank spend, wave aggregates, ledger checkpoint continuation, server victory/defeat without client, terminal disconnect retention and durable journal restart/conflict; C# payload exported.");
+            Debug.Log("[MatchResultVerification] PASS: Server-only actual HP damage, source attribution, overkill/death dedup, bank spend, wave aggregates, ledger checkpoint continuation, server victory/defeat without client, timeout defeat with preserved statistics, terminal disconnect retention and durable journal restart/conflict; C# payload exported.");
         }
 
         // Explicit fixture entry point: the production journal/gateway are exercised over HTTP.

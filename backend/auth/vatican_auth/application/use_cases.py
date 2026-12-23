@@ -142,6 +142,15 @@ class LogoutUseCase:
     def __init__(self, uow: UnitOfWorkFactory, tokens: TokenService, clock: Clock):
         self.uow, self.tokens, self.clock = uow, tokens, clock
 
+    async def logout_browser(self, refresh_token: str) -> None:
+        # The access token may already be expired. Revoke only the cookie's session.
+        token_hash = self.tokens.digest(refresh_token)
+        async with self.uow() as work:
+            session = await work.sessions.by_refresh(token_hash)
+            if session is not None:
+                await work.accounts.get(session.account_id, lock=True)
+                await work.sessions.revoke(session.account_id, self.clock.now(), session.id)
+
     async def execute(self, access_token: str, *, all_sessions: bool = False) -> None:
         token_hash = self.tokens.digest(access_token)
         async with self.uow() as work:

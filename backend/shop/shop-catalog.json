@@ -1,5 +1,5 @@
 {
-  "version": "weapon-shop-v4",
+  "version": "weapon-shop-v5",
   "offers": [
     {
       "id": "offer_sword_rare",
@@ -9,8 +9,7 @@
       "currencyId": "prestige",
       "available": true,
       "unavailableReason": "",
-      "purchaseLimit": 0,
-      "imageKey": "shop/items/45b09a40afd36ce2195c5ddb141d28ead227ecf015f068250e33ea878f79b1ee.png"
+      "purchaseLimit": 0
     },
     {
       "id": "offer_spear_rare",
@@ -20,8 +19,7 @@
       "currencyId": "prestige",
       "available": true,
       "unavailableReason": "",
-      "purchaseLimit": 0,
-      "imageKey": "shop/items/ca43ac161cf42c6f0e7fb72a6f38c22467cde792fc16bc466b50e9d857256afb.png"
+      "purchaseLimit": 0
     },
     {
       "id": "offer_axe_rare",
@@ -31,8 +29,7 @@
       "currencyId": "prestige",
       "available": true,
       "unavailableReason": "",
-      "purchaseLimit": 0,
-      "imageKey": "shop/items/6eb3b7a7525c14b1508115a1fba09037a60d7c45684bbab48198537c9f075e51.png"
+      "purchaseLimit": 0
     },
     {
       "id": "offer_sword_epic",
@@ -42,8 +39,7 @@
       "currencyId": "prestige",
       "available": true,
       "unavailableReason": "",
-      "purchaseLimit": 0,
-      "imageKey": "shop/items/ec809b92adf22f1ef71a4e423de80e6a211dc7c48e4207aea06f639f1a5e51da.png"
+      "purchaseLimit": 0
     },
     {
       "id": "offer_spear_epic",
@@ -53,8 +49,7 @@
       "currencyId": "prestige",
       "available": true,
       "unavailableReason": "",
-      "purchaseLimit": 0,
-      "imageKey": "shop/items/d2b0d2afcad8d07f11b6afdac1131659056efe6f16abe6a5ea1bace956623226.png"
+      "purchaseLimit": 0
     },
     {
       "id": "offer_axe_epic",
@@ -64,8 +59,7 @@
       "currencyId": "prestige",
       "available": true,
       "unavailableReason": "",
-      "purchaseLimit": 0,
-      "imageKey": "shop/items/7a1c9af3ffc43de855cfc2677dd3fd472fc1a7f5d39caa73b9892b5139110387.png"
+      "purchaseLimit": 0
     }
   ]
 }

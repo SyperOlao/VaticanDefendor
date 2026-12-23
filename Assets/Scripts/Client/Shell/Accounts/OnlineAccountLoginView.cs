@@ -55,7 +55,7 @@ namespace VaticanDefendor.Client.Accounts
             Place(caption.rectTransform, Vector2.zero, Vector2.one, 62, 6, -62, -4);
             Place(AddReliefIcon(submit.transform, LoginIcon.Play).rectTransform, Vector2.right, Vector2.one, -68, 14, -24, -14);
 
-            Button register = ShopAction(panel, "Register", hasSession ? "Создать аккаунт\nили сохранить гостя" : "Создать аккаунт",
+            Button register = ShopAction(panel, "Register", _presenter.IsGuest ? "Создать аккаунт\nили сохранить гостя" : "Создать аккаунт",
                 () => Run(() => _presenter.Authenticate("register", login.text, password.text), "Создаём аккаунт…", fullscreen: true), relief: true);
             Place((RectTransform)register.transform, TopLeft, TopRight, 32, -445, -32, -382);
             if (hasSession)

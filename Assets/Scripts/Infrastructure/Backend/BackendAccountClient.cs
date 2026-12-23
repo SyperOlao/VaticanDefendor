@@ -48,6 +48,7 @@ namespace VaticanDefendor.Backend
     {
         public string accountId;
         public long totalXp;
+        public string rulesetId;
         public int currentLevel;
         public long nextLevelTotalXp;
     }
@@ -183,18 +184,33 @@ namespace VaticanDefendor.Backend
     
     public sealed class BackendAccountClient : IDisposable
     {
-        private readonly HttpClient _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        private readonly HttpClient _http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
         private readonly SemaphoreSlim _refreshGate = new SemaphoreSlim(1, 1);
         private readonly string _baseUrl;
+        private readonly RefreshTokenStore _store;
         private string _refreshToken;
+        private int _sessionVersion;
         private DateTime _expiresAt = DateTime.MaxValue;
+
+        public bool CanRestore => string.IsNullOrEmpty(AccessToken) && !string.IsNullOrEmpty(_refreshToken);
+        public bool IsGuest => !string.IsNullOrEmpty(AccessToken) && string.IsNullOrEmpty(_refreshToken);
+        public bool SessionExpired { get; private set; }
         public string AccessToken { get; private set; }
         public string BaseUrl => _baseUrl;
 
-        public BackendAccountClient(string baseUrl, string existingToken = null)
+        public BackendAccountClient(string baseUrl, string existingToken = null, bool rememberSession = false)
         {
             _baseUrl = baseUrl;
             AccessToken = existingToken;
+            if (rememberSession)
+            {
+                _store = new RefreshTokenStore(baseUrl);
+                if (string.IsNullOrEmpty(existingToken))
+                {
+                    _refreshToken = _store.Read();
+                    _expiresAt = DateTime.MinValue;
+                }
+            }
         }
 
         public async Task<AccountSession> AuthenticateAsync(string action, string body, CancellationToken cancel)
@@ -219,7 +235,13 @@ namespace VaticanDefendor.Backend
                     });
                 }
             }
+            int version = _sessionVersion;
             string json = await SendAsync(HttpMethod.Post, "/v1/auth/" + action, body, null, cancel);
+            if (version != _sessionVersion)
+            {
+                throw new OperationCanceledException();
+            }
+            _sessionVersion++;
             AccountSession result = JsonUtility.FromJson<AccountSession>(json);
             Adopt(result);
             return result;
@@ -257,8 +279,23 @@ namespace VaticanDefendor.Backend
         public async Task<string> RequestAsync(HttpMethod method, string path, string body,
             CancellationToken cancel)
         {
-            await RefreshIfNeededAsync(cancel);
-            return await SendAsync(method, path, body, AccessToken, cancel);
+            int version = _sessionVersion;
+            string token = await TokenAsync(cancel);
+            try
+            {
+                return await SendAsync(method, path, body, token, cancel);
+            }
+            catch (BackendApiException error) when (error.StatusCode == 401 &&
+                version == _sessionVersion && !string.IsNullOrEmpty(_refreshToken))
+            {
+                // A concurrent request may already have rotated the rejected token.
+                await RefreshIfNeededAsync(cancel, token);
+                if (version != _sessionVersion)
+                {
+                    throw;
+                }
+                return await SendAsync(method, path, body, AccessToken, cancel);
+            }
         }
 
         public async Task<AccountProfile> UpdateProfileAsync(int expectedVersion, string displayName,
@@ -286,38 +323,80 @@ namespace VaticanDefendor.Backend
         public async Task<string> TokenAsync(CancellationToken cancel)
         {
             await RefreshIfNeededAsync(cancel);
+            if (SessionExpired)
+            {
+                throw new BackendApiException(401, "Сеанс истёк. Войдите снова.");
+            }
             return AccessToken;
         }
 
         public async Task LogoutAsync(CancellationToken cancel)
         {
-            try
+            // Forget locally before the network round trip, even if the app closes during logout.
+            string access = AccessToken;
+            string refresh = _refreshToken;
+            bool expired = DateTime.UtcNow >= _expiresAt;
+            ForgetSession();
+            if (expired && !string.IsNullOrEmpty(refresh))
             {
-                if (!string.IsNullOrEmpty(AccessToken))
-                    await RequestAsync(HttpMethod.Post, "/v1/auth/logout", null, cancel);
+                access = (await RefreshAsync(refresh, cancel)).accessToken;
             }
-            finally
+            if (!string.IsNullOrEmpty(access))
             {
-                // A local sign-out must also work when the backend is unavailable.
-                AccessToken = null;
-                _refreshToken = null;
-                _expiresAt = DateTime.MaxValue;
+                await SendAsync(HttpMethod.Post, "/v1/auth/logout", null, access, cancel);
             }
         }
 
-        private async Task RefreshIfNeededAsync(CancellationToken cancel)
+        private void ForgetSession()
         {
+            _sessionVersion++;
+            AccessToken = null;
+            _refreshToken = null;
+            _expiresAt = DateTime.MaxValue;
+            SessionExpired = false;
+            _store?.Write(null);
+        }
+
+        private async Task<AccountSession> RefreshAsync(string token, CancellationToken cancel)
+        {
+            string json = await SendAsync(HttpMethod.Post, "/v1/auth/refresh",
+                JsonUtility.ToJson(new RefreshCredential { refreshToken = token }), null, cancel);
+            return JsonUtility.FromJson<AccountSession>(json);
+        }
+
+        private async Task RefreshIfNeededAsync(CancellationToken cancel, string rejectedToken = null)
+        {
+            int version = _sessionVersion;
             await _refreshGate.WaitAsync(cancel);
             try
             {
-                if (!string.IsNullOrEmpty(_refreshToken) && DateTime.UtcNow >= _expiresAt)
+                if (version != _sessionVersion)
                 {
-                    string json = await SendAsync(HttpMethod.Post, "/v1/auth/refresh",
-                        JsonUtility.ToJson(new RefreshCredential { refreshToken = _refreshToken }), null, cancel);
-                    Adopt(JsonUtility.FromJson<AccountSession>(json));
+                    throw new OperationCanceledException();
                 }
+                if (string.IsNullOrEmpty(_refreshToken) ||
+                    (DateTime.UtcNow < _expiresAt && (rejectedToken == null || rejectedToken != AccessToken)))
+                {
+                    return;
+                }
+                AccountSession next = await RefreshAsync(_refreshToken, cancel);
+                if (version != _sessionVersion)
+                {
+                    throw new OperationCanceledException();
+                }
+                Adopt(next);
             }
-            finally { _refreshGate.Release(); }
+            catch (BackendApiException error) when (version == _sessionVersion &&
+                (error.StatusCode == 401 || error.StatusCode == 422))
+            {
+                ForgetSession();
+                SessionExpired = true;
+                throw new BackendApiException(401, "Сеанс истёк. Войдите снова.");
+            }
+            finally
+            {
+                _refreshGate.Release();
+            }
         }
 
         private void Adopt(AccountSession session)
@@ -328,9 +407,11 @@ namespace VaticanDefendor.Backend
                     DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTime expiresAt) ||
                 expiresAt <= DateTime.UtcNow)
                 throw new InvalidOperationException("Backend returned an invalid account session.");
+            SessionExpired = false;
             AccessToken = session.accessToken;
             _refreshToken = session.refreshToken;
             _expiresAt = expiresAt.AddSeconds(-30);
+            _store?.Write(_refreshToken);
         }
 
         private async Task<HttpResponseMessage> SendOnceAsync(HttpMethod method, string path, string body,
@@ -386,6 +467,7 @@ namespace VaticanDefendor.Backend
 
         public void Dispose()
         {
+            _sessionVersion++;
             _http.Dispose();
             AccessToken = null;
             _refreshToken = null;

@@ -47,9 +47,19 @@ namespace VaticanDefendor.RunRules
         public static bool TryFinish(ref RunLifecycle lifecycle, ref RunActivityState activity,
             bool churchDestroyed, bool victoryConditionMet, ulong tick)
         {
-            if (lifecycle.Phase != RunPhase.Active || !churchDestroyed && !victoryConditionMet)
+            RunOutcome outcome = churchDestroyed ? RunOutcome.Defeat :
+                victoryConditionMet ? RunOutcome.Victory : RunOutcome.None;
+            return TryFinish(ref lifecycle, ref activity, outcome, tick);
+        }
+
+        public static bool TryFinish(ref RunLifecycle lifecycle, ref RunActivityState activity,
+            RunOutcome outcome, ulong tick)
+        {
+            if (lifecycle.Phase != RunPhase.Active || outcome == RunOutcome.None)
+            {
                 return false;
-            lifecycle.Outcome = churchDestroyed ? RunOutcome.Defeat : RunOutcome.Victory;
+            }
+            lifecycle.Outcome = outcome;
             lifecycle.Phase = RunPhase.BattleFinished;
             lifecycle.TerminalTick = tick;
             lifecycle.Revision++;

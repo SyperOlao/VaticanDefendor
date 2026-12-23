@@ -256,7 +256,7 @@ namespace VaticanDefendor.Client.Shell
             if (bHasWeapon)
             {
                 ClientWeaponSnapshot equipped = Weapons[Model.Gameplay.Action.ActiveSlot];
-                SetWeaponIcon(_weaponIcon, equipped.ModelIndex);
+                SetWeaponIcon(_weaponIcon, equipped);
             }
             BuildPalette();
             RenderTutorial(Model, bFinished, bGame);
@@ -829,23 +829,14 @@ namespace VaticanDefendor.Client.Shell
             _presenter?.SubmitDash();
         }
 
-        private readonly Texture2D[] _weaponTextures = new Texture2D[3];
+        private readonly WeaponArtwork _weaponArtwork = new();
 
-        private void SetWeaponIcon(UnityEngine.UI.RawImage icon, int model)
+        private void SetWeaponIcon(UnityEngine.UI.RawImage icon, ClientWeaponSnapshot weapon)
         {
-            int index = model is 1 or 2 ? model : 0;
-            if (_weaponTextures[index] == null)
+            Texture2D texture = _weaponArtwork.Get(weapon.ModelIndex, weapon.Rarity);
+            if (icon.texture != texture)
             {
-                _weaponTextures[index] = CombatHudRelief.Texture(index switch
-                {
-                    1 => "barbed-spear",
-                    2 => "war-axe",
-                    _ => "broadsword"
-                });
-            }
-            if (icon.texture != _weaponTextures[index])
-            {
-                icon.texture = _weaponTextures[index];
+                icon.texture = texture;
             }
         }
 
@@ -884,7 +875,7 @@ namespace VaticanDefendor.Client.Shell
                 var card = _weaponCards[index];
                 var weapon = weapons[index];
                 card.Button.gameObject.SetActive(true);
-                SetWeaponIcon(card.Icon, weapon.ModelIndex);
+                SetWeaponIcon(card.Icon, weapon);
                 card.Label.color = RarityColor(weapon.Rarity);
                 card.Label.text = $"{WeaponName(weapon.ModelIndex)}  ур. {weapon.Level}";
                 CombatHudRelief.SetSelected(card.Button, index == _model.Gameplay.Action.ActiveSlot);

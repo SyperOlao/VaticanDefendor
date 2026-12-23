@@ -18,6 +18,7 @@ namespace VaticanDefendor.Client.Accounts
         public string displayName;
         public long score;
         public long position;
+        [NonSerialized] public AvatarOption Avatar;
 
         public bool IsRanked => position > 0 && score >= 0 && Guid.TryParse(accountId, out _);
     }
@@ -41,6 +42,7 @@ namespace VaticanDefendor.Client.Accounts
     {
         public string accountId;
         public string displayName;
+        public string avatarAssetKey;
     }
 
     [Serializable]
@@ -171,22 +173,23 @@ namespace VaticanDefendor.Client.Accounts
             try
             {
                 string path = "/v1/leaderboards/" + RatingBoard;
-                Task<string> list = _account.RequestAsync(HttpMethod.Get, path + "?limit=25", null, _cancel);
-                Task<string> own = _account.RequestAsync(HttpMethod.Get, path + "/me", null, _cancel);
-                await Task.WhenAll(list, own);
+                Guid accountId = Guid.Parse(_profile.accountId);
+                string json = await _account.RequestAsync(HttpMethod.Get, path + "?limit=25", null, _cancel);
                 _cancel.ThrowIfCancellationRequested();
-                RankingResponse ranking = JsonUtility.FromJson<RankingResponse>(await list);
-                OwnStandingResponse standing = JsonUtility.FromJson<OwnStandingResponse>(await own);
+                RankingResponse ranking = JsonUtility.FromJson<RankingResponse>(json);
                 if (ranking?.board != RatingBoard || ranking.entries == null ||
-                    Array.Exists(ranking.entries, entry => entry == null || !entry.IsRanked) || standing?.board != RatingBoard)
+                    Array.Exists(ranking.entries, entry => entry == null || !entry.IsRanked))
                 {
                     throw new InvalidDataException("Сервер вернул некорректный рейтинг.");
                 }
-                await LoadRatingNames(ranking.entries);
+                // Use the same snapshot for the highlighted row and the personal score.
+                RankedPlayer own = Array.Find(ranking.entries, entry => Guid.Parse(entry.accountId) == accountId);
+                Task<RankedPlayer> standing = own != null ? Task.FromResult(own) : LoadOwnStanding(path, accountId);
+                await Task.WhenAll(standing, LoadRatingProfiles(ranking.entries));
                 _cancel.ThrowIfCancellationRequested();
                 if (requestVersion == _ratingRequestVersion && _view.IsShowingRating)
                 {
-                    _view.ShowHubRating(ranking.entries, standing.entry);
+                    _view.ShowHubRating(ranking.entries, await standing);
                 }
             }
             catch (Exception error) when (HubRequestFailed(error))
@@ -198,7 +201,28 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        private async Task LoadRatingNames(RankedPlayer[] players)
+        private async Task<RankedPlayer> LoadOwnStanding(string path, Guid accountId)
+        {
+            string json = await _account.RequestAsync(HttpMethod.Get, path + "/me", null, _cancel);
+            var standing = JsonUtility.FromJson<OwnStandingResponse>(json);
+            if (standing?.board != RatingBoard)
+            {
+                throw new InvalidDataException("Сервер вернул некорректный рейтинг.");
+            }
+            RankedPlayer entry = standing.entry;
+            // JsonUtility can turn entry:null into an empty object.
+            if (entry == null || string.IsNullOrEmpty(entry.accountId) && entry.position == 0 && entry.score == 0)
+            {
+                return null;
+            }
+            if (!entry.IsRanked || Guid.Parse(entry.accountId) != accountId)
+            {
+                throw new InvalidDataException("Сервер вернул некорректное место игрока.");
+            }
+            return entry;
+        }
+
+        private async Task LoadRatingProfiles(RankedPlayer[] players)
         {
             if (players.Length == 0)
             {
@@ -215,22 +239,33 @@ namespace VaticanDefendor.Client.Accounts
                     throw new InvalidDataException("Сервер вернул некорректный список ников.");
                 }
 
-                var names = new Dictionary<Guid, string>(response.players.Length);
+                var profiles = new Dictionary<Guid, PlayerDisplayName>(response.players.Length);
                 foreach (PlayerDisplayName player in response.players)
                 {
-                    if (Guid.TryParse(player?.accountId, out Guid accountId) && !string.IsNullOrWhiteSpace(player.displayName))
+                    if (Guid.TryParse(player?.accountId, out Guid accountId))
                     {
-                        names[accountId] = player.displayName;
+                        profiles[accountId] = player;
                     }
                 }
                 foreach (RankedPlayer player in players)
                 {
-                    names.TryGetValue(Guid.Parse(player.accountId), out player.displayName);
+                    if (!profiles.TryGetValue(Guid.Parse(player.accountId), out PlayerDisplayName profile))
+                    {
+                        continue;
+                    }
+                    if (!string.IsNullOrWhiteSpace(profile.displayName))
+                    {
+                        player.displayName = profile.displayName;
+                    }
+                    if (!string.IsNullOrEmpty(profile.avatarAssetKey))
+                    {
+                        player.Avatar = Array.Find(_avatars.avatars, avatar => avatar.assetKey == profile.avatarAssetKey);
+                    }
                 }
             }
             catch (Exception error) when (HubRequestFailed(error))
             {
-                Debug.LogWarning("Не удалось загрузить ники для рейтинга. Показываем доступные данные.");
+                Debug.LogWarning("Leaderboard profiles unavailable. Using local profile and default portraits.");
             }
         }
 

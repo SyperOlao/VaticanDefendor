@@ -36,27 +36,42 @@ namespace VaticanDefendor.Client.Accounts
                 return;
             }
 
+            Button refresh = ShopAction(page, "Refresh rating", "Обновить", () => Run(_presenter.LoadRating, ""), relief: true);
+            Place((RectTransform)refresh.transform, TopRight, TopRight, -181, -91, -AccountListScrollbarSpace, -22);
+
             AccountReliefGraphic standing = AddReliefGraphic(page, "Моё место");
             RectTransform personal = standing.rectTransform;
             Place(personal, TopLeft, TopRight, 0, -217, -AccountListScrollbarSpace, -133);
-            bool isRanked = own?.IsRanked == true;
+            bool isRanked = own != null;
             standing.ConfigureRatingRow(isRanked);
-            Place(AddReliefIcon(personal, HubSymbol.Level).rectTransform, Vector2.zero, Vector2.up, 22, 15, 76, -13);
+            AvatarBadge portrait = AddAvatarBadge(personal);
+            Place(portrait.Art.rectTransform, Vector2.zero, Vector2.up, 15, 8, 83, -8);
+            SetAvatarBadge(portrait, own?.Avatar ?? _hubAccount.Avatar);
+            string nickname = IsDefaultRatingName(own?.displayName) ? _hubAccount.Profile.displayName : own.displayName;
+            Text caption = ShopLabel(personal, "Standing caption", IsDefaultRatingName(nickname) ? "Вы" : nickname,
+                22, SiegeUiTheme.Brass, FontStyle.Bold, TextAnchor.MiddleLeft);
+            caption.resizeTextForBestFit = true;
+            caption.resizeTextMinSize = 10;
+            caption.resizeTextMaxSize = 22;
+            Place(caption.rectTransform, TopLeft, TopRight, 93, -38, -RatingScoreWidth, -8);
             if (isRanked)
             {
-                Text caption = ShopLabel(personal, "Standing caption", "Ваше место", 19, SiegeUiTheme.Brass,
-                    FontStyle.Normal, TextAnchor.MiddleLeft);
-                Place(caption.rectTransform, TopLeft, TopRight, 93, -37, -RatingScoreWidth, -11);
-                Text rank = ShopLabel(personal, "Player standing", $"#{FormatPrestige(own.position)}", 33,
+                Text rank = ShopLabel(personal, "Player standing", $"Место #{FormatPrestige(own.position)}", 29,
                     SiegeUiTheme.Ink, FontStyle.Bold, TextAnchor.MiddleLeft);
                 Place(rank.rectTransform, Vector2.zero, Vector2.one, 92, 9, -RatingScoreWidth, -34);
                 AddRatingScore(personal, own.score);
             }
             else
             {
-                Text notice = ShopLabel(personal, "Player standing", "Ваше место появится после первого зачтённого забега.",
-                    23, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
-                Place(notice.rectTransform, Vector2.zero, Vector2.one, 93, 9, -20, -8);
+                Text status = ShopLabel(personal, "Player standing", "Без места", 20, SiegeUiTheme.Muted,
+                    FontStyle.Normal, TextAnchor.MiddleRight);
+                Place(status.rectTransform, TopRight, TopRight, -RatingScoreWidth, -38, -20, -8);
+                string hint = !string.IsNullOrEmpty(_hubAccount.Progression?.rulesetId)
+                    ? "Забег зачтён. Обновите рейтинг чуть позже."
+                    : "Завершите забег победой или поражением.";
+                Text notice = ShopLabel(personal, "Standing hint", hint, 22, SiegeUiTheme.Muted,
+                    FontStyle.Normal, TextAnchor.MiddleLeft);
+                Place(notice.rectTransform, Vector2.zero, Vector2.one, 93, 8, -20, -37);
             }
 
             RectTransform content = CreateAccountList(page, "Leaderboard", RatingListTop, 10);
@@ -68,7 +83,7 @@ namespace VaticanDefendor.Client.Accounts
             }
             foreach (RankedPlayer player in players)
             {
-                AddRatingEntry(content, player);
+                AddRatingEntry(content, player, player == own);
             }
         }
 
@@ -79,10 +94,10 @@ namespace VaticanDefendor.Client.Accounts
             Place(AddReliefIcon(crest, HubSymbol.Rating).rectTransform, Vector2.zero, Vector2.one, 5, 6, -5, -4);
 
             Text heading = ShopHeading(page, "Rating title", "Рейтинг", 60, relief: true);
-            Place(heading.rectTransform, TopLeft, TopRight, 96, -78, -10, -5);
-            Text subtitle = ShopLabel(page, "Page subtitle", "Опыт за забеги", 22, SiegeUiTheme.Muted,
+            Place(heading.rectTransform, TopLeft, TopRight, 96, -78, -190, -5);
+            Text subtitle = ShopLabel(page, "Page subtitle", "Опыт за завершённые забеги", 22, SiegeUiTheme.Muted,
                 FontStyle.Normal, TextAnchor.MiddleLeft);
-            Place(subtitle.rectTransform, TopLeft, TopRight, 97, -110, -12, -78);
+            Place(subtitle.rectTransform, TopLeft, TopRight, 97, -110, -190, -78);
             RectTransform rule = ShopPanel(page, "Rating trim", SiegeUiTheme.Line);
             Place(rule, TopLeft, TopRight, 0, -118, 0, -116);
         }
@@ -110,9 +125,8 @@ namespace VaticanDefendor.Client.Accounts
             return panel;
         }
 
-        private void AddRatingEntry(RectTransform content, RankedPlayer player)
+        private void AddRatingEntry(RectTransform content, RankedPlayer player, bool isOwn)
         {
-            bool isOwn = string.Equals(player.accountId, _hubAccount.Profile.accountId, StringComparison.OrdinalIgnoreCase);
             int medal = player.position <= 3 ? (int)player.position : 0;
             bool medalist = medal != 0;
             AccountReliefGraphic plate = AddReliefGraphic(content, "Leaderboard entry");
@@ -130,14 +144,18 @@ namespace VaticanDefendor.Client.Accounts
                 medalist ? new Color32(61, 36, 33, 255) : SiegeUiTheme.Muted);
             Place(rank.rectTransform, Vector2.zero, Vector2.up, 19, 4, 76, medalist ? -20 : -1);
 
+            AvatarBadge portrait = AddAvatarBadge(row);
+            Place(portrait.Art.rectTransform, Vector2.zero, Vector2.up, 84, 6, 142, -6);
+            SetAvatarBadge(portrait, player.Avatar ?? (isOwn ? _hubAccount.Avatar : null));
+
             string name = player.displayName;
-            if (string.IsNullOrWhiteSpace(name) && isOwn)
+            if (isOwn && IsDefaultRatingName(name))
             {
                 name = _hubAccount.Profile.displayName;
             }
-            if (string.IsNullOrWhiteSpace(name))
+            if (IsDefaultRatingName(name))
             {
-                name = "Игрок";
+                name = isOwn ? "Вы" : "Игрок #" + Guid.Parse(player.accountId).ToString("N")[^8..].ToUpperInvariant();
             }
 
             if (_ratingPlayerFont == null)
@@ -154,9 +172,12 @@ namespace VaticanDefendor.Client.Accounts
             title.enableAutoSizing = true;
             title.fontSizeMin = 16;
             title.fontSizeMax = 24;
-            Place(title.rectTransform, Vector2.zero, Vector2.one, 92, 5, -RatingScoreWidth - 14, -2);
+            Place(title.rectTransform, Vector2.zero, Vector2.one, 154, 5, -RatingScoreWidth - 14, -2);
             AddRatingScore(row, player.score);
         }
+
+        private static bool IsDefaultRatingName(string name) =>
+            string.IsNullOrWhiteSpace(name) || string.Equals(name, "Player", StringComparison.OrdinalIgnoreCase);
 
         private void AddRatingScore(RectTransform panel, long score)
         {

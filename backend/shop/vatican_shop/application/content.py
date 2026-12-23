@@ -5,6 +5,25 @@ from .ports import AuthGateway, ImageStorage, UnitOfWorkFactory, WeaponDefinitio
 from ..domain.catalogs import build_catalog, validate_catalog, valid_offer_id
 
 
+# Previously imported stock art must follow the weapon skin too. Keep admin uploads
+# and persisted keys intact, including reuse of these assets on custom offers.
+_V4_STOCK_ART = {
+    "offer_sword_rare": "shop/items/45b09a40afd36ce2195c5ddb141d28ead227ecf015f068250e33ea878f79b1ee.png",
+    "offer_spear_rare": "shop/items/ca43ac161cf42c6f0e7fb72a6f38c22467cde792fc16bc466b50e9d857256afb.png",
+    "offer_axe_rare": "shop/items/6eb3b7a7525c14b1508115a1fba09037a60d7c45684bbab48198537c9f075e51.png",
+    "offer_sword_epic": "shop/items/ec809b92adf22f1ef71a4e423de80e6a211dc7c48e4207aea06f639f1a5e51da.png",
+    "offer_spear_epic": "shop/items/d2b0d2afcad8d07f11b6afdac1131659056efe6f16abe6a5ea1bace956623226.png",
+    "offer_axe_epic": "shop/items/7a1c9af3ffc43de855cfc2677dd3fd472fc1a7f5d39caa73b9892b5139110387.png"
+}
+
+
+def _offer_image(offer, images):
+    key = offer.get("imageKey")
+    if not key or images is None or key == _V4_STOCK_ART.get(offer["id"]):
+        return None
+    return images.url(key)
+
+
 class ReadCatalog:
     def __init__(self, uow: UnitOfWorkFactory, definitions: WeaponDefinitionsGateway, images: ImageStorage | None = None):
         self.uow, self.definitions = uow, definitions
@@ -19,8 +38,7 @@ class ReadCatalog:
         except (ValueError, TypeError, KeyError):
             raise ApplicationError(503, "Shop catalog definitions are unavailable") from None
         for offer in result["offers"]:
-            key = offer.get("imageKey")
-            offer["imageUrl"] = self.images.url(key) if key and self.images else None
+            offer["imageUrl"] = _offer_image(offer, self.images)
         return {**result, "revision": revision}
 
 
@@ -35,8 +53,7 @@ class AdminCatalog:
 
     def _response(self, row):
         result = row.response()
-        key = result.get("imageKey")
-        return {**result, "imageUrl": self.images.url(key) if key and self.images else None}
+        return {**result, "imageUrl": _offer_image(result, self.images)}
 
     def _image(self, content):
         key = content.get("imageKey")
@@ -161,7 +178,11 @@ class AdminCatalog:
             for content in contents:
                 prior = repo.get(content["id"])
                 if prior is not None:
-                    if prior.deleted_at is not None or prior.content != content:
+                    existing = prior.content
+                    # A v5 import over unchanged v4 offers should remain idempotent.
+                    if content["imageKey"] is None and existing.get("imageKey") == _V4_STOCK_ART.get(content["id"]):
+                        existing = {**existing, "imageKey": None}
+                    if prior.deleted_at is not None or existing != content:
                         raise ApplicationError(409, "Imported offer conflicts with existing catalog")
                 else:
                     new.append(content)

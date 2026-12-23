@@ -34,7 +34,7 @@ def test_profile_reads_and_updates_name_avatar_and_preferences_then_reloads(back
     assert cleared.json()['displayName']=='Новое имя'
 
 
-def test_rating_names_batch_returns_only_current_display_names(backend):
+def test_rating_batch_returns_only_current_names_and_selected_avatars(backend):
     client, _, _ = backend
     own = client.get('/v1/profile', headers=HEADERS).json()
     other, missing = uuid4(), uuid4()
@@ -55,6 +55,19 @@ def test_rating_names_batch_returns_only_current_display_names(backend):
     }
 
     client.app.state.use_cases.profiles.rename(other, 1, 'Страж ворот')
+    assert client.get(path, headers=HEADERS, params={'accountId': str(other)}).json() == {
+        'players': [{'accountId': str(other), 'displayName': 'Страж ворот'}],
+    }
+
+    profiles = client.app.state.use_cases.profiles
+    selected = profiles.update(other, 2, {'avatarAssetKey': 'avatars/knight', 'locale': 'en-US'})
+    players = client.get(path, headers=HEADERS, params=params).json()['players']
+    assert len(players) == 2
+    assert {row['accountId']: row for row in players} == {
+        own['accountId']: {'accountId': own['accountId'], 'displayName': own['displayName']},
+        str(other): {'accountId': str(other), 'displayName': 'Страж ворот', 'avatarAssetKey': 'avatars/knight'},
+    }
+    profiles.update(other, selected['version'], {'avatarAssetKey': None})
     assert client.get(path, headers=HEADERS, params={'accountId': str(other)}).json() == {
         'players': [{'accountId': str(other), 'displayName': 'Страж ворот'}],
     }

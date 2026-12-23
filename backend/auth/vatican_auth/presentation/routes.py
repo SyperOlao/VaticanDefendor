@@ -7,6 +7,8 @@ from fastapi.security import HTTPBearer
 from sqlalchemy import text
 
 from ..application.catalog import PERMISSION_MAP
+from ..application.errors import InvalidCredentials, PermissionDenied
+from ..application.models import SessionTokens
 from ..application.access import (
     AuthorizeUseCase, CreatePermissionUseCase, CreateRoleUseCase, GrantRoleUseCase,
     ListAuditUseCase, ListPermissionsUseCase, ListRolesUseCase, RevokeRoleUseCase, UpdateRoleUseCase,
@@ -54,6 +56,66 @@ async def ready(database: FromDishka[Database]):
 @router.post("/v1/guests", response_model=GuestResponse, status_code=201, **endpoint_docs("create_guest"))
 async def create_guest(request: Request, use_case: FromDishka[CreateGuestUseCase]):
     return await use_case.execute(client_ip(request))
+
+
+# Private same-origin interface for the console. No cross-origin preflight is allowed.
+BROWSER_PATH = "/v1/auth/browser"
+REFRESH_COOKIE = "__Secure-vd-refresh"
+
+
+def require_console_request(request: Request):
+    if (request.headers.get("x-vd-console") != "1" or
+            request.headers.get("sec-fetch-site", "same-origin") != "same-origin"):
+        raise PermissionDenied()
+
+
+browser = APIRouter(prefix=BROWSER_PATH, route_class=AuthorizedRoute, include_in_schema=False,
+                    dependencies=[Depends(require_console_request)])
+
+
+def browser_session(session: SessionTokens, response: Response):
+    response.set_cookie(REFRESH_COOKIE, session.refresh_token, expires=session.refresh_expires_at,
+                        path=BROWSER_PATH, secure=True, httponly=True, samesite="strict")
+    return {"accountId": session.account_id, "accessToken": session.access_token}
+
+
+def clear_browser_session():
+    response = Response(status_code=204)
+    response.delete_cookie(REFRESH_COOKIE, path=BROWSER_PATH, secure=True, httponly=True, samesite="strict")
+    return response
+
+
+@browser.post("/login")
+async def browser_login(body: CredentialsRequest, request: Request, response: Response,
+                        use_case: FromDishka[LoginUseCase]):
+    session = await use_case.execute(body.login, body.password.get_secret_value(), client_ip(request))
+    return browser_session(session, response)
+
+
+@browser.post("/refresh")
+async def browser_refresh(request: Request, response: Response, use_case: FromDishka[RefreshUseCase]):
+    token = request.cookies.get(REFRESH_COOKIE)
+    if not token:
+        return Response(status_code=204)
+    try:
+        session = await use_case.execute(token)
+    except InvalidCredentials:
+        return clear_browser_session()
+    return browser_session(session, response)
+
+
+@browser.post("/logout", status_code=204)
+async def browser_logout(request: Request, use_case: FromDishka[LogoutUseCase]):
+    token = request.cookies.get(REFRESH_COOKIE)
+    if token:
+        try:
+            await use_case.logout_browser(token)
+        except InvalidCredentials:
+            pass  # A malformed cookie must still be removed.
+    return clear_browser_session()
+
+
+router.include_router(browser)
 
 
 @router.post("/v1/auth/register", response_model=CredentialResponse, status_code=201, **endpoint_docs("register"))

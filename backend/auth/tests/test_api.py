@@ -343,3 +343,34 @@ def test_additional_builtin_roles_follow_catalog_policy_without_repository_speci
     assert client.put(f"/v1/admin/accounts/{reader['accountId']}/roles/{roles['CATALOG_READER']['id']}", headers=headers(admin)).status_code == 200
     assert client.get("/v1/admin/roles", headers=headers(reader)).status_code == 200
     assert client.get("/v1/admin/permissions", headers=headers(reader)).status_code == 403
+
+
+def test_console_cookie_survives_restart_rotates_and_logs_out_independently(client):
+    native = register(client)
+    base = "https://testserver/v1/auth/browser/"
+    console = {"X-VD-Console": "1"}
+    login = {"login": "player", "password": PASSWORD}
+    assert client.post(base + "login", json=login).status_code == 403
+    assert client.post(base + "refresh", headers=console).status_code == 204
+    signed_in = client.post(base + "login", json=login, headers=console)
+    assert signed_in.status_code == 200
+    assert set(signed_in.json()) == {"accountId", "accessToken"}
+    cookie = signed_in.headers["set-cookie"].lower()
+    for flag in ("httponly", "secure", "samesite=strict", "path=/v1/auth/browser", "expires="):
+        assert flag in cookie
+    assert client.post(base + "refresh", headers={**console, "Sec-Fetch-Site": "cross-site"}).status_code == 403
+    original = signed_in.cookies["__Secure-vd-refresh"]
+    renewed = client.post(base + "refresh", headers=console)
+    assert renewed.status_code == 200 and renewed.json()["accountId"] == native["accountId"]
+    assert "refreshToken" not in renewed.json()
+    rotated = renewed.cookies["__Secure-vd-refresh"]
+    assert original != rotated
+    assert client.post("/v1/auth/refresh", json={"refreshToken": original}).status_code == 401
+    assert client.get("/v1/auth/me", headers=headers(renewed.json())).status_code == 200
+    assert client.post(base + "logout", headers=console).status_code == 204
+    assert "__Secure-vd-refresh" not in client.cookies
+    assert client.post("/v1/auth/refresh", json={"refreshToken": rotated}).status_code == 401
+    assert client.get("/v1/auth/me", headers=headers(native)).status_code == 200
+    client.cookies.set("__Secure-vd-refresh", original, domain="testserver.local", path="/v1/auth/browser")
+    assert client.post(base + "refresh", headers=console).status_code == 204
+    assert "__Secure-vd-refresh" not in client.cookies

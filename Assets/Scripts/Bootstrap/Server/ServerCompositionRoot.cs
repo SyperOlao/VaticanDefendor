@@ -158,7 +158,20 @@ namespace VaticanDefendor.Server
                     TargetMaximumHealth = target.MaximumHealth,
                     TargetSpawnForwardMeters = target.SpawnForwardMeters
                 });
-                RunEconomySession.Create(entities, economy.InitialWood, economy.WoodPerKill,
+                int initialWood = economy.InitialWood;
+#if UNITY_SERVER || UNITY_EDITOR
+                WeaponInventory assignedWeapons = null;
+                if (assignment != null)
+                {
+                    assignedWeapons = JsonUtility.FromJson<WeaponInventory>(assignment.weaponsJson);
+                    if (checkpoint == null)
+                    {
+                        initialWood = StarterExperiment.InitialWood(assignment, assignedWeapons, initialWood,
+                            world.GetExistingSystemManaged<ServerApprovalSystem>());
+                    }
+                }
+#endif
+                RunEconomySession.Create(entities, initialWood, economy.WoodPerKill,
                     economy.ExperiencePerKill);
                 ChurchSnapshot church = release.Church;
                 if (string.IsNullOrEmpty(church.StableId) || church.MaximumHealth <= 0f ||
@@ -274,7 +287,7 @@ namespace VaticanDefendor.Server
 #if UNITY_SERVER || UNITY_EDITOR
                 else
                 {
-                    SharedGameplayInitialization.SetWeapons(entities, JsonUtility.FromJson<WeaponInventory>(assignment.weaponsJson));
+                    SharedGameplayInitialization.SetWeapons(entities, assignedWeapons);
                     movement = PrestigeRunBonuses.Read(assignment.prestigeJson).Apply(entities, movement);
                     Entity session = entities.CreateEntity(typeof(RunSession), typeof(BackendIdentityGrant));
                     entities.SetComponentData(session, CreateSession(assignment.runId, assignment.accountId,

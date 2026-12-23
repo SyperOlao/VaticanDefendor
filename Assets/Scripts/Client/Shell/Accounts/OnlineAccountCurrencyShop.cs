@@ -15,31 +15,9 @@ namespace VaticanDefendor.Client.Accounts
         private long _gemBalance;
         private long _gemRevision;
 
-        public async Task LoadCurrencyShop()
+        private static CurrencyShop ReadCurrencyCatalog(string json)
         {
-            if (!HasSession || _profile == null)
-            {
-                _view.ShowShopUnavailable();
-                return;
-            }
-            if (_pending != null)
-            {
-                _view.ShowPurchasePending();
-                return;
-            }
-            _view.ShowShopLoading(currency: true);
-            _currencyShop = null;
-            CurrencyShop catalog;
-            try
-            {
-                catalog = JsonUtility.FromJson<CurrencyShop>(
-                    await _account.RequestAsync(HttpMethod.Get, "/v1/currency-shop", null, _cancel));
-            }
-            catch (BackendApiException error) when (error.StatusCode == 404)
-            {
-                _view.ShowCurrencyUnavailable();
-                return;
-            }
+            var catalog = JsonUtility.FromJson<CurrencyShop>(json);
             if (catalog?.offers == null || catalog.offers.Any(offer => offer == null ||
                 !Guid.TryParse(offer.caseId, out _) || offer.quantity <= 0 ||
                 offer.kind is not ("gems" or "energy" or "prestige" or "weapon") ||
@@ -47,13 +25,7 @@ namespace VaticanDefendor.Client.Accounts
             {
                 throw new InvalidDataException("Сервер вернул некорректный каталог валюты.");
             }
-            if (GrantedWeaponInstanceId != null && NeedsWeaponRefresh)
-            {
-                await LoadWeapons();
-            }
-            await EnsureShopWallet();
-            _currencyShop = catalog;
-            _view.ShowCurrencyShop(catalog, _gemBalance);
+            return catalog;
         }
 
         public void ConfirmCurrency(CurrencyOffer offer)
@@ -68,7 +40,7 @@ namespace VaticanDefendor.Client.Accounts
         {
             if (bPurchasing || _pending != null || _currencyShop?.offers.Contains(offer) != true || _gemBalance < offer.price)
             {
-                throw new InvalidOperationException("Обновите магазин перед покупкой.");
+                throw new InvalidOperationException("Данные магазина изменились. Проверьте предложение.");
             }
             return StartPurchase(new PendingOrder { caseId = offer.caseId });
         }
@@ -118,7 +90,16 @@ namespace VaticanDefendor.Client.Accounts
             _walletAvailable = false;
             if (result.status == "REJECTED")
             {
-                await LoadCurrencyShop();
+                try
+                {
+                    await LoadCurrencyShop();
+                }
+                catch (Exception) when (!_cancel.IsCancellationRequested)
+                {
+                    _view.ShowShopLoading(currency: true);
+                    _view.ShowError("Покупка отклонена. Повторим загрузку магазина автоматически.");
+                    return;
+                }
                 _view.ShowError(result.paymentReceipt?.code switch
                 {
                     "InsufficientFunds" => "Недостаточно кристаллов.",
@@ -136,8 +117,8 @@ namespace VaticanDefendor.Client.Accounts
                 {
                     RequiredInventoryRevision = Math.Max(RequiredInventoryRevision, reward.receipt.inventoryRevision);
                     GrantedWeaponInstanceId = reward.receipt.weaponInstanceIds.Single();
-                    await LoadWeapons();
-                    await EnsureShopWallet();
+                    await LoadWeapons(_cancel);
+                    await LoadShopWallet(_cancel);
                     OwnedWeapon weapon = _weapons.Weapons.Single(item => item.InstanceId == GrantedWeaponInstanceId);
                     WeaponConfiguration granted = _weapons.Configurations.Single(w => w.Id == weapon.ConfigurationId);
                     string[] ids = result.result?.weaponPool ?? Array.Empty<string>();
@@ -158,7 +139,7 @@ namespace VaticanDefendor.Client.Accounts
             catch (Exception) when (!_cancel.IsCancellationRequested)
             {
                 _view.ShowShopLoading(currency: true);
-                _view.ShowError("Покупка подтверждена. Нажмите «Обновить», чтобы загрузить данные.");
+                _view.ShowError("Покупка подтверждена. Повторим загрузку данных автоматически.");
             }
         }
 

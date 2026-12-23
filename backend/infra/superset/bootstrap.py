@@ -37,7 +37,7 @@ def provision_warehouse():
 def metric_format(name):
     if name.endswith(('_rate', '_coverage')):
         return '.1%'
-    return ',.1f' if name.startswith(('avg_', 'average_')) or name in ('paid_average', 'per_player') else ',.0f'
+    return ',.1f' if name.startswith(('avg_', 'average_', 'per_run_')) or name in ('paid_average', 'per_player') else ',.0f'
 
 
 def attribute_owner(model, owner):
@@ -59,6 +59,9 @@ def provision_superset(target, reader, *, boards=None, namespace='', period=None
     if boards is None:
         from production_presentation import boards as production_boards, METRIC_LABELS, DESCRIPTION_CSS
         boards = production_boards()
+        from dataclasses import replace
+        dataset_specs = [replace(s, metrics={**s.metrics, 'per_run_xp': ('avgOrNull(xp_granted)', 'XP за забег')})
+                         if s.name == 'runs' else s for s in dataset_specs]
         if metric_labels is None:
             metric_labels = METRIC_LABELS
         if dashboard_css is None:
@@ -107,6 +110,8 @@ def provision_superset(target, reader, *, boards=None, namespace='', period=None
                 db.session.add(dataset)
             dataset.table_name = spec.serving_table
             dataset.description = title_prefix + spec.label + '. Снимок после FINAL; обновление каждые 5 минут; время UTC.'
+            if spec.name.startswith('starter_'):
+                dataset.description = spec.label + '. Первый вход по назначению, время UTC.'
             if spec.name == 'player_activity':
                 dataset.description = title_prefix + 'История игрока из шести готовых витрин. Без соединения фактов и повторного суммирования опыта; время UTC.'
             dataset.main_dttm_col = spec.time_column
@@ -169,6 +174,16 @@ def provision_superset(target, reader, *, boards=None, namespace='', period=None
                             context['queries'][0]['filters'].append({'col':'player_id','op':'IN','val':values})
                         else:
                             context['queries'][0]['extras']['where'] = '1 = 0'
+                    if spec.dataset.startswith('starter_'):
+                        if spec.kind == 'echarts_timeseries_bar':
+                            form.update(show_value=True, x_axis_sort='name_asc')
+                        if spec.kind == 'table':
+                            form.update(include_search=spec.key == 'starter-players',
+                                        page_length=10 if spec.key == 'starter-players' else 0,
+                                        show_cell_bars=spec.key in ('starter-play', 'starter-pilot'))
+                        if spec.dataset == 'starter_factors':
+                            form['column_config'] = {key: {'d3NumberFormat': '+.1f'} for key in
+                                                     ('avg_diff','avg_lower','avg_upper')}
                     if spec.kind == 'table' and not spec.metrics:
                         # Raw-table JS treats strings as physical SQL identifiers.
                         # Keep calculated expressions explicit when the browser rebuilds queries.
@@ -238,6 +253,8 @@ def main():
     admin = client()
     try:
         provision_player_dashboard(admin, target, user, superset_app=app)
+        from starter import provision_starter
+        provision_starter(admin, target, user, app)
     finally:
         admin.close()
 

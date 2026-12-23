@@ -35,6 +35,7 @@ class ProfileResponse(BaseModel):
 class PlayerDisplayName(BaseModel):
     accountId: UUID
     displayName: str
+    avatarAssetKey: str | None = Field(default=None, description='Ключ из каталога, если игрок выбрал аватар.')
 
 
 class PlayerDisplayNames(BaseModel):
