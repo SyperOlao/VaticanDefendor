@@ -85,12 +85,12 @@ export function WeaponStats({draft,saved,change}) {
   }
   return <div className="weaponStats">
     <div className="pick">
-      <div role="group" aria-label="Тип оружия">{models.map(m=>{
+      <div className="segments" role="group" aria-label="Тип оружия">{models.map(m=>{
         const items=rows.filter(w=>w.ModelIndex===m)
         const item=items.find(w=>w.Rarity===weapon.Rarity)||items[0]
         return option(item,item.Name,m===weapon.ModelIndex,items.some(w=>changes[w.Id]))
       })}</div>
-      <div role="group" aria-label="Редкость">{variants.map(w=>option(w,rarity[w.Rarity],w===weapon,changes[w.Id]))}</div>
+      <div className="segments" role="group" aria-label="Редкость">{variants.map(w=>option(w,rarity[w.Rarity],w===weapon,changes[w.Id]))}</div>
     </div>
     <Preview key={weapon.Id} weapon={weapon}/>
     <div className="settings">

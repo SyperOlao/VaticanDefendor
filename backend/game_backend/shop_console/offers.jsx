@@ -1,4 +1,5 @@
 import React, {useEffect,useState} from 'react'
+import {Icon} from './icons'
 
 const rarity=['Обычное','Редкое','Эпическое','Легендарное']
 export const newOffer=()=>({id:'',title:'',weaponConfigurationId:'',available:true,unavailableReason:'',
@@ -26,7 +27,7 @@ export function Offers({rows,catalog,draft,select,change,file,attach,remove}) {
   return <div className="offerGrid">
     <section className="list">
       <div className="lootTitle"><h2>Товары ({rows.length})</h2>
-        <button type="button" onClick={()=>select(newOffer())}>+ Добавить</button></div>
+        <button type="button" onClick={()=>select(newOffer())}><Icon name="plus"/>Добавить</button></div>
       <input type="search" aria-label="Поиск товаров" placeholder="Название или ID" value={query} onChange={e=>search(e.target.value)}/>
       <div className="choices">{visible.map(row=>
         <button type="button" key={row.id} aria-pressed={row.id===draft.id&&!!draft.revision}
@@ -36,7 +37,7 @@ export function Offers({rows,catalog,draft,select,change,file,attach,remove}) {
     </section>
     <section className="offer" key={draft.revision?draft.id:'create'}>
       <div className="lootTitle"><h2>{draft.revision?'Карточка товара':'Новый товар'}</h2>
-        {draft.revision&&<button type="button" className="quiet danger" onClick={remove}>Удалить</button>}</div>
+        {draft.revision&&<button type="button" className="quiet danger" onClick={remove}><Icon name="trash"/>Удалить</button>}</div>
       <div className="pair"><label>Название<input required maxLength={80} pattern=".*\S.*" value={draft.title}
         onChange={e=>change({title:e.target.value})}/></label>
         <label>ID товара<input required maxLength={64} readOnly={!!draft.revision} value={draft.id}
@@ -54,7 +55,8 @@ export function Offers({rows,catalog,draft,select,change,file,attach,remove}) {
       {!draft.available&&<label>Код причины отключения<input placeholder="TemporarilyUnavailable" pattern="[A-Za-z][A-Za-z0-9]*"
         maxLength={64} value={draft.unavailableReason} onChange={e=>change({unavailableReason:e.target.value})}/></label>}
       <div className="art"><Art item={draft} file={file}/><div>
-        <label>Иллюстрация товара<input key={file?'selected':'none'} type="file" accept="image/png,image/jpeg"
+        <label className="upload"><Icon name="publish"/>{draft.imageKey||file?'Заменить изображение':'Выбрать изображение'}
+          <input key={file?'selected':'none'} type="file" accept="image/png,image/jpeg"
           onChange={e=>{const f=e.target.files[0];if(!f)return
             if(!['image/png','image/jpeg'].includes(f.type)||f.size>8388608){
               alert('Выберите PNG или JPEG размером до 8 МБ.');e.target.value='';return
