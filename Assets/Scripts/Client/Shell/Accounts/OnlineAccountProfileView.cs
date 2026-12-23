@@ -14,9 +14,17 @@ namespace VaticanDefendor.Client.Accounts
         private readonly List<(string WeaponId, AccountReliefGraphic Plate, Text Slot)> _loadoutRows = new();
         private Text _loadoutCount;
         private Button _saveLoadout;
+        private RectTransform _profileList;
 
-        private void ShowHubProfile()
+        internal void ShowHubProfile(WeaponInventory inventory, PlayerProgression progression, long? prestige)
         {
+            if (_hubAccount != null)
+            {
+                _hubAccount.Progression = progression;
+                _hubAccount.Prestige = prestige;
+                _hubAccount.HasWeapons = inventory?.Loadout.Length > 0;
+            }
+
             RectTransform page = BeginHub(HubPage.Profile);
             AddProfileHeading(page, "Профиль");
             if (_hubAccount == null)
@@ -27,99 +35,58 @@ namespace VaticanDefendor.Client.Accounts
                 return;
             }
 
-            RectTransform content = CreateAccountList(page, "Profile content", 115, 70);
+            RectTransform content = CreateAccountList(page, "Profile content", 115, 8);
+            _profileList = (RectTransform)content.GetComponentInParent<ScrollRect>().transform;
             AddProfileIdentity(content);
             AddProfileStats(content);
-            Button equipment = ShopAction(content, "Profile loadout", "Снаряжение",
-                () => Run(_presenter.EditLoadout, "Загружаем оружие…"), primary: true, relief: true);
-            equipment.gameObject.AddComponent<LayoutElement>().preferredHeight = 77;
-            var edit = ShopAction(content, "Изменить ник и аватар", "Изменить ник и аватар",
-                _presenter.EditProfile, relief: true);
-            edit.gameObject.AddComponent<LayoutElement>().preferredHeight = 77;
 
-            RectTransform actions = ShopPanel(content, "Profile actions", Color.clear);
-            actions.gameObject.AddComponent<LayoutElement>().preferredHeight = 70;
-            Button refresh = ShopAction(actions, "Обновить профиль", "Обновить профиль",
-                () => Run(() => _presenter.LoadLobby(openProfile: true)), relief: true);
-            Place((RectTransform)refresh.transform, Vector2.zero, new Vector2(0.5f, 1), 0, 0, -4, 0);
-            Button logout = ShopAction(actions, "Выйти из аккаунта", "Выйти из аккаунта", _logout, relief: true);
-            Place((RectTransform)logout.transform, new Vector2(0.5f, 0), Vector2.one, 4, 0, 0, 0);
-        }
+            RectTransform header = ShopPanel(content, "Loadout header", Color.clear);
+            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 76;
+            Text heading = ShopHeading(header, "Loadout title", "Снаряжение", 46, relief: true);
+            Place(heading.rectTransform, Vector2.zero, Vector2.one, 4, 5, -185, -4);
+            RectTransform rule = ShopPanel(header, "Loadout trim", SiegeUiTheme.Line);
+            Place(rule, Vector2.zero, BottomRight, 0, 0, 0, 2);
 
-        internal void ShowProfileLoadout(WeaponInventory inventory)
-        {
-            _hubAccount.HasWeapons = inventory.Loadout.Length > 0;
-            RectTransform page = BeginHub(HubPage.Profile, HubScreen.Detail);
-            AddProfileHeading(page, "Снаряжение");
-            _loadoutCount = ShopLabel(page, "Loadout slots", "", 25,
-                SiegeUiTheme.Ink, FontStyle.Bold, TextAnchor.MiddleLeft);
-            Place(_loadoutCount.rectTransform, TopLeft, TopRight, 12, -154, -12, -112);
-
-            RectTransform content = CreateAccountList(page, "Owned weapons", 160, 85);
-            if (inventory.Weapons.Length == 0)
+            if (inventory == null || inventory.Weapons.Length == 0)
             {
-                Text empty = ShopLabel(content, "Empty inventory", "В инвентаре пока нет оружия.", 24,
+                string message = inventory == null ? "Инвентарь временно недоступен." : "В инвентаре пока нет оружия.";
+                Text empty = ShopLabel(content, "Empty inventory", message, 24,
                     SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleCenter);
                 empty.gameObject.AddComponent<LayoutElement>().preferredHeight = 92;
+                return;
             }
+
+            _loadoutCount = ShopLabel(header, "Loadout slots", "", 23,
+                SiegeUiTheme.Muted, FontStyle.Bold, TextAnchor.MiddleRight);
+            Place(_loadoutCount.rectTransform, BottomRight, TopRight, -185, 0, -6, -4);
             foreach (OwnedWeapon weapon in inventory.Weapons)
             {
                 WeaponConfiguration definition = Array.Find(inventory.Configurations, item => item?.Id == weapon.ConfigurationId);
                 AddLoadoutRow(content, weapon, definition);
             }
 
-            var middle = new Vector2(0.5f, 0);
-            Button back = ShopAction(page, "Back to profile", "В профиль", ShowHubProfile, relief: true);
-            Place((RectTransform)back.transform, Vector2.zero, middle, 0, 4, -4, 73);
-            _saveLoadout = ShopAction(page, "Save loadout", "Сохранить",
+            _saveLoadout = ShopAction(page, "Save loadout", "Сохранить снаряжение",
                 () => Run(_presenter.SaveLoadout, "Сохраняем снаряжение…"), primary: true, relief: true);
-            Place((RectTransform)_saveLoadout.transform, middle, BottomRight, 4, 4, 0, 73);
+            Place((RectTransform)_saveLoadout.transform, Vector2.zero, BottomRight, 0, 4, 0, 73);
         }
 
         private void AddLoadoutRow(RectTransform parent, OwnedWeapon weapon, WeaponConfiguration definition)
         {
             Button button = ReliefButton(parent, definition.Name, () => _presenter.ToggleWeapon(weapon.InstanceId));
-            button.gameObject.AddComponent<LayoutElement>().preferredHeight = 154;
+            button.gameObject.AddComponent<LayoutElement>().preferredHeight = WeaponSummaryHeight + 10;
             var plate = (AccountReliefGraphic)button.targetGraphic;
-            RectTransform row = plate.rectTransform;
-
-            RectTransform artwork = ShopPanel(row, "Weapon artwork", SiegeUiTheme.Inset);
-            Place(artwork, TopLeft, TopLeft, 12, -133, 129, -16);
-            Color rarity = GetRarityColor(definition.Rarity);
-            SiegeUiTheme.Rule(artwork, rarity, thickness: 2);
-            var imageObject = new GameObject("Weapon image", typeof(RectTransform), typeof(RawImage), typeof(AspectRatioFitter));
-            imageObject.transform.SetParent(artwork, false);
-            var fit = imageObject.GetComponent<AspectRatioFitter>();
-            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            fit.aspectRatio = 1;
-            var image = imageObject.GetComponent<RawImage>();
-            RectTransform fallback = AddWeaponFallback(image, definition, rarity, new Vector2(95, 95), 0);
-            Place(fallback, Vector2.zero, Vector2.one, 8, 8, -8, -8);
-            StartCoroutine(LoadWeaponImage(definition.ImageUrl, image));
-
-            Text title = ShopHeading(row, "Weapon title", definition.Name, 33, relief: true);
-            Place(title.rectTransform, TopLeft, TopRight, 144, -52, -145, -10);
-            Text slot = ShopLabel(row, "Equipped slot", "", 21, SiegeUiTheme.Brass, FontStyle.Bold, TextAnchor.MiddleRight);
-            Place(slot.rectTransform, TopRight, TopRight, -140, -52, -15, -10);
-
-            Text tier = ShopLabel(row, "Weapon level", $"{RarityName(definition.Rarity)}, ур. {weapon.Level}",
-                21, rarity, FontStyle.Bold, TextAnchor.MiddleLeft);
-            Place(tier.rectTransform, TopLeft, TopRight, 144, -77, -15, -50);
-            string damage = definition.CalculateDamage(weapon.Level).ToString("0.#", ShopCulture);
-            string interval = definition.CalculateAttackInterval(weapon.Level).ToString("0.##", ShopCulture);
-            Text stats = ShopLabel(row, "Weapon stats", $"Урон {damage}   Интервал {interval} с",
-                21, SiegeUiTheme.Ink, FontStyle.Normal, TextAnchor.MiddleLeft);
-            Place(stats.rectTransform, TopLeft, TopRight, 144, -105, -15, -77);
-            Text abilities = ShopLabel(row, "Weapon abilities", $"{OffensiveAbilityName(definition)} / {DefensiveAbilityName(definition)}",
-                20, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.UpperLeft);
-            Place(abilities.rectTransform, TopLeft, TopRight, 144, -148, -15, -106);
+            AddWeaponSummary(plate.rectTransform, definition, definition.Name, definition.ImageUrl, weapon.Level);
+            Text slot = ShopLabel(plate.transform, "Equipped slot", "", 22, SiegeUiTheme.Brass, FontStyle.Bold, TextAnchor.MiddleRight);
+            Place(slot.rectTransform, TopRight, TopRight, -148, -58, -22, -13);
             _loadoutRows.Add((weapon.InstanceId, plate, slot));
         }
 
         internal void RenderLoadoutSelection(List<string> selection, bool changed)
         {
-            _loadoutCount.text = $"Занято слотов: {selection.Count} из {OnlineAccountPresenter.MaxLoadoutSize}";
-            _saveLoadout.interactable = changed && selection.Count > 0;
+            _loadoutCount.text = $"Слоты  {selection.Count} / {OnlineAccountPresenter.MaxLoadoutSize}";
+            _saveLoadout.gameObject.SetActive(changed);
+            _saveLoadout.interactable = selection.Count > 0;
+            _profileList.offsetMin = new Vector2(0, changed ? 85 : 8);
             foreach (var (weaponId, plate, label) in _loadoutRows)
             {
                 int slot = selection.IndexOf(weaponId);
@@ -132,7 +99,6 @@ namespace VaticanDefendor.Client.Accounts
         internal void ShowSavedLoadout(WeaponInventory inventory)
         {
             _hubAccount.HasWeapons = inventory.Loadout.Length > 0;
-            ShowHubProfile();
             ShowError("Снаряжение сохранено.");
         }
 
@@ -149,7 +115,8 @@ namespace VaticanDefendor.Client.Accounts
 
         private void AddProfileIdentity(RectTransform content)
         {
-            RectTransform identity = ReliefPanel(content, "Profile identity", highlighted: true);
+            Button edit = ReliefButton(content, "Profile identity", _presenter.EditProfile, active: true);
+            RectTransform identity = (RectTransform)edit.transform;
             identity.gameObject.AddComponent<LayoutElement>().preferredHeight = 215;
             RectTransform art = ShopPanel(identity, "Profile artwork", SiegeUiTheme.Inset);
             Place(art, Vector2.zero, Vector2.one, 9, 12, -9, -9);
@@ -170,7 +137,9 @@ namespace VaticanDefendor.Client.Accounts
                 nickname.font = _font;
             }
             nickname.resizeTextMinSize = 24;
-            Place(nickname.rectTransform, Vector2.zero, Vector2.one, 195, 19, -26, -15);
+            Place(nickname.rectTransform, Vector2.zero, Vector2.one, 195, 19, -65, -15);
+            Text arrow = ShopLabel(identity, "Edit indicator", "›", 52, SiegeUiTheme.Brass, FontStyle.Bold, TextAnchor.MiddleCenter);
+            Place(arrow.rectTransform, BottomRight, TopRight, -65, 4, -15, 0);
         }
 
         private void AddProfileStats(RectTransform content)
@@ -259,8 +228,10 @@ namespace VaticanDefendor.Client.Accounts
             Button save = ShopAction(content, "Сохранить профиль", "Сохранить профиль",
                 () => Run(() => _presenter.SaveProfile(name.text, selectedKey)), primary: true, relief: true);
             save.gameObject.AddComponent<LayoutElement>().preferredHeight = 77;
-            Button cancel = ShopAction(content, "Отмена", "Отмена", ShowHubProfile, relief: true);
+            Button cancel = ShopAction(content, "Отмена", "Отмена", _presenter.ShowProfile, relief: true);
             cancel.gameObject.AddComponent<LayoutElement>().preferredHeight = 70;
+            Button logout = ShopAction(content, "Выйти из аккаунта", "Выйти из аккаунта", _logout, relief: true);
+            logout.gameObject.AddComponent<LayoutElement>().preferredHeight = 70;
         }
     }
 }

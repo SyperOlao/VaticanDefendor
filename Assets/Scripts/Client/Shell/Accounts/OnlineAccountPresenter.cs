@@ -26,12 +26,25 @@ namespace VaticanDefendor.Client.Accounts
         private PlayerProgression _progression;
         private (PlayerEnergy Energy, double ReceivedAt) _lastEnergy;
         private (string AccountId, double RetryAt) _energyCooldown;
-        private PurchaseRequest _pending;
+        // Keep the original journal field names so pending weapon purchases survive upgrades.
+        [Serializable]
+        private sealed class PendingOrder
+        {
+            public string operationId;
+            public string offerId;
+            public string catalogVersion;
+            public string caseId;
+        }
+
+        private PendingOrder _pending;
         private WeaponInventory _weapons;
         private readonly List<string> _selection = new();
         public string MediaBaseUrl => _account?.BaseUrl;
         private long WalletRevision = -1;
         private long WalletBalance;
+        private bool _walletAvailable;
+        private const double ShopWalletFreshSeconds = 60;
+        private double _walletFreshUntil;
         private int RequiredInventoryRevision;
         private bool bPurchasing;
         private string GrantedWeaponInstanceId;
@@ -56,9 +69,13 @@ namespace VaticanDefendor.Client.Accounts
             _progression = null;
             _lastEnergy = default;
             _catalog = null;
+            _gemBalance = _gemRevision = 0;
+            _currencyShop = null;
             _pending = null;
             WalletRevision = -1;
             WalletBalance = 0;
+            _walletFreshUntil = 0;
+            _walletAvailable = false;
             RequiredInventoryRevision = 0;
             GrantedWeaponInstanceId = null;
             _weapons = null;
@@ -97,42 +114,58 @@ namespace VaticanDefendor.Client.Accounts
             await LoadLobby();
         }
 
-        public async Task LoadLobby(bool openProfile = false)
+        public async Task LoadLobby()
         {
             _profile = JsonUtility.FromJson<AccountProfile>(await _account.RequestAsync(HttpMethod.Get, "/v1/profile", null, _cancel));
             if (_profile == null || _profile.version < 1 || !Guid.TryParse(_profile.accountId, out _)) throw new InvalidDataException("Invalid account profile.");
             if (_pending == null && File.Exists(PendingPath))
             {
-                _pending = JsonUtility.FromJson<PurchaseRequest>(File.ReadAllText(PendingPath));
+                _pending = JsonUtility.FromJson<PendingOrder>(File.ReadAllText(PendingPath));
                 if (_pending == null || !Guid.TryParse(_pending.operationId, out _))
                     throw new InvalidDataException("Invalid pending purchase journal.");
             }
-            _avatars = JsonUtility.FromJson<AvatarCatalog>(await _account.RequestAsync(HttpMethod.Get, "/v1/profile/avatars", null, _cancel));
-            if (_avatars?.avatars == null || _avatars.avatars.Length == 0)
+            if (_avatars == null || !string.IsNullOrEmpty(_profile.avatarAssetKey) &&
+                !Array.Exists(_avatars.avatars, avatar => avatar.assetKey == _profile.avatarAssetKey))
             {
-                throw new InvalidDataException("Каталог аватаров недоступен.");
+                var catalog = JsonUtility.FromJson<AvatarCatalog>(
+                    await _account.RequestAsync(HttpMethod.Get, "/v1/profile/avatars", null, _cancel));
+                if (catalog?.avatars == null || catalog.avatars.Length == 0)
+                {
+                    throw new InvalidDataException("Каталог аватаров недоступен.");
+                }
+                _avatars = catalog;
             }
             var unavailable = new List<string>();
-            Task weapons = LoadOptionalWeapons(unavailable);
-            Task<WalletSnapshot> walletTask = ReadOptional<WalletSnapshot>("/v1/wallet", "Кошелёк", unavailable);
-            var energyTask = ReadEnergy(_profile.accountId, unavailable);
-            Task<PlayerProgression> progressionTask = ReadOptional<PlayerProgression>("/v1/progression", "Прогрессия", unavailable);
-            await Task.WhenAll(weapons, walletTask, energyTask, progressionTask);
+            // Reuse the authenticated connection on return too. Parallel TLS handshakes
+            // can time out independently and force retries for otherwise healthy endpoints.
+            await LoadOptionalWeapons(unavailable);
+            var wallet = await ReadOptional<WalletSnapshot>("/v1/wallet", "Кошелёк", unavailable);
+            var (energy, energyReceivedAt) = await ReadEnergy(_profile.accountId, unavailable);
+            var progression = await ReadOptional<PlayerProgression>("/v1/progression", "Прогрессия", unavailable);
             _cancel.ThrowIfCancellationRequested();
-            WalletSnapshot wallet = walletTask.Result;
-            var (energy, energyReceivedAt) = energyTask.Result;
-            _progression = progressionTask.Result;
+            _walletAvailable = false;
+            ApplyProfileStats(wallet, progression);
+            _view.ShowLobby(_profile, _walletAvailable ? WalletBalance : (long?)null, energy, energyReceivedAt, _progression,
+                Array.Find(_avatars.avatars, avatar => avatar.assetKey == _profile.avatarAssetKey), _weapons?.Loadout.Length > 0);
+            ReportUnavailable(unavailable);
+        }
+
+        private void ApplyProfileStats(WalletSnapshot wallet, PlayerProgression progression)
+        {
             if (wallet != null && (wallet.accountId != _profile.accountId || wallet.currencyId != "PRESTIGE" || wallet.balance < 0 || wallet.revision < 1) ||
-                _progression != null && (_progression.accountId != _profile.accountId || _progression.currentLevel < 1))
+                progression != null && (progression.accountId != _profile.accountId || progression.currentLevel < 1))
             {
                 throw new InvalidDataException("Сервер вернул некорректные данные профиля.");
             }
+            _progression = progression;
             if (wallet != null)
             {
-                AcceptWallet(wallet.balance, wallet.revision);
+                AcceptWallet(wallet);
             }
-            _view.ShowLobby(_profile, wallet == null ? (long?)null : WalletBalance, energy, energyReceivedAt, _progression,
-                Array.Find(_avatars.avatars, avatar => avatar.assetKey == _profile.avatarAssetKey), _weapons?.Loadout.Length > 0, openProfile);
+        }
+
+        private void ReportUnavailable(List<string> unavailable)
+        {
             if (unavailable.Count > 0)
             {
                 _view.ShowError("Временно недоступны: " + string.Join(", ", unavailable) + ".");
@@ -163,6 +196,10 @@ namespace VaticanDefendor.Client.Accounts
                             energy.runCost < 0 || energy.runCost > energy.maxEnergy || energy.nextRegenInMs < 0)
                         {
                             throw new InvalidDataException("Сервер вернул некорректные данные энергии.");
+                        }
+                        if (_lastEnergy.Energy?.accountId == accountId && _lastEnergy.Energy.stateVersion > energy.stateVersion)
+                        {
+                            return _lastEnergy;
                         }
                         _lastEnergy = (energy, receivedAt);
                     }
@@ -218,6 +255,12 @@ namespace VaticanDefendor.Client.Accounts
 
         public async Task SaveProfile(string displayName, string avatarAssetKey)
         {
+            if (displayName == _profile.displayName && avatarAssetKey == _profile.avatarAssetKey)
+            {
+                ShowProfile();
+                return;
+            }
+
             AccountProfile saved;
             try
             {
@@ -230,18 +273,29 @@ namespace VaticanDefendor.Client.Accounts
             }
             catch (BackendApiException error) when (error.StatusCode == 409)
             {
-                await LoadLobby(openProfile: true);
+                saved = JsonUtility.FromJson<AccountProfile>(await _account.RequestAsync(HttpMethod.Get, "/v1/profile", null, _cancel));
+                ApplyProfile(saved);
                 _view.ShowError("Версия профиля изменилась. Проверьте данные и повторите изменение.");
                 return;
             }
+            ApplyProfile(saved);
+        }
+
+        private void ApplyProfile(AccountProfile saved)
+        {
             _cancel.ThrowIfCancellationRequested();
             if (saved == null || saved.accountId != _profile.accountId || saved.version <= _profile.version)
             {
-                throw new InvalidDataException("Сервер не подтвердил изменение профиля. Обновите профиль.");
+                throw new InvalidDataException("Сервер не подтвердил изменение профиля. Повторите попытку.");
             }
             _profile = saved;
-            _view.ShowSavedProfile(saved, Array.Find(_avatars.avatars, avatar => avatar.assetKey == saved.avatarAssetKey));
+            _view.UpdateHubProfile(saved, Array.Find(_avatars.avatars, avatar => avatar.assetKey == saved.avatarAssetKey));
+            ShowProfile();
         }
+
+        // Older purchase receipts may omit the inventory revision. Verify the granted ID too.
+        private bool NeedsWeaponRefresh => _weapons == null || _weapons.Revision < RequiredInventoryRevision ||
+            GrantedWeaponInstanceId != null && !Array.Exists(_weapons.Weapons, weapon => weapon.InstanceId == GrantedWeaponInstanceId);
 
         private async Task LoadWeapons()
         {
@@ -281,6 +335,14 @@ namespace VaticanDefendor.Client.Accounts
                 throw new InvalidDataException("Купленное оружие ещё не появилось в инвентаре. Повторите загрузку.");
             }
             _weapons = inventory;
+            _selection.Clear();
+            _selection.AddRange(inventory.Loadout);
+        }
+
+        public Task RefreshShop(bool currency)
+        {
+            _walletFreshUntil = 0;
+            return currency ? LoadCurrencyShop() : LoadShop();
         }
 
         public async Task LoadShop()
@@ -293,6 +355,11 @@ namespace VaticanDefendor.Client.Accounts
             if (_profile == null)
             {
                 await LoadLobby();
+            }
+            if (_pending != null)
+            {
+                _view.ShowPurchasePending();
+                return;
             }
             _view.ShowShopLoading();
             ShopCatalog Catalog = JsonUtility.FromJson<ShopCatalog>(await _account.RequestAsync(HttpMethod.Get, "/v1/shop", null, _cancel));
@@ -309,27 +376,53 @@ namespace VaticanDefendor.Client.Accounts
                     throw new InvalidDataException("Сервер вернул некорректное предложение оружия.");
                 }
             }
-            WalletSnapshot wallet = JsonUtility.FromJson<WalletSnapshot>(await _account.RequestAsync(HttpMethod.Get, "/v1/wallet", null, _cancel));
+            await EnsureShopWallet();
+            Catalog.walletBalance = WalletBalance;
+            _catalog = Catalog;
+            if (NeedsWeaponRefresh)
+            {
+                await LoadWeapons();
+            }
+            _cancel.ThrowIfCancellationRequested();
+            RenderShop();
+        }
+
+        private async Task EnsureShopWallet()
+        {
+            if (_walletAvailable && Time.realtimeSinceStartupAsDouble < _walletFreshUntil)
+            {
+                return;
+            }
+            var wallet = JsonUtility.FromJson<WalletSnapshot>(await _account.RequestAsync(HttpMethod.Get, "/v1/wallet", null, _cancel));
+            _cancel.ThrowIfCancellationRequested();
             if (wallet == null || wallet.accountId != _profile.accountId || wallet.currencyId != "PRESTIGE" ||
                 wallet.balance < 0 || wallet.revision < 1)
             {
                 throw new InvalidDataException("Не удалось подтвердить баланс кошелька.");
             }
-            AcceptWallet(wallet.balance, wallet.revision);
+            AcceptWallet(wallet);
+            if (!_walletAvailable)
+            {
+                throw new InvalidDataException("Не удалось подтвердить баланс кошелька.");
+            }
             _view.UpdateHubPrestige(WalletBalance);
-            Catalog.walletBalance = WalletBalance;
-            _catalog = Catalog;
-            await LoadWeapons();
-            _cancel.ThrowIfCancellationRequested();
-            RenderShop();
         }
 
-        private void AcceptWallet(long Balance, long Revision)
+        private void AcceptWallet(WalletSnapshot wallet)
         {
-            if (Revision >= WalletRevision)
+            if (wallet.revision >= WalletRevision)
             {
-                WalletRevision = Revision;
-                WalletBalance = Balance;
+                WalletRevision = wallet.revision;
+                WalletBalance = wallet.balance;
+                _walletAvailable = true;
+                _walletFreshUntil = Time.realtimeSinceStartupAsDouble + ShopWalletFreshSeconds;
+            }
+            // Wallet creates a GEMS balance on the first transaction.
+            CurrencyBalance gems = wallet.balances?.FirstOrDefault(row => row?.currencyId == "GEMS");
+            if (gems != null && gems.revision >= _gemRevision && gems.balance >= 0)
+            {
+                _gemBalance = gems.balance;
+                _gemRevision = gems.revision;
             }
         }
 
@@ -340,7 +433,7 @@ namespace VaticanDefendor.Client.Accounts
 
         public void ConfirmPurchase(ShopOffer Offer)
         {
-            if (_pending != null || bPurchasing || RequiredInventoryRevision > _weapons.Revision)
+            if (_pending != null || bPurchasing || NeedsWeaponRefresh)
             {
                 _view.ShowError("Сначала уточните предыдущую покупку и обновите инвентарь.");
                 return;
@@ -358,14 +451,27 @@ namespace VaticanDefendor.Client.Accounts
             {
                 throw new InvalidOperationException("Сначала уточните предыдущую покупку.");
             }
-            _pending = new PurchaseRequest { operationId = Guid.NewGuid().ToString("D"), offerId = OfferId, catalogVersion = Version };
-            string TemporaryPath = PendingPath + ".tmp";
-            File.WriteAllText(TemporaryPath, JsonUtility.ToJson(_pending));
-            File.Move(TemporaryPath, PendingPath);
+            await StartPurchase(new PendingOrder { offerId = OfferId, catalogVersion = Version });
+        }
+
+        private async Task StartPurchase(PendingOrder order)
+        {
+            order.operationId = Guid.NewGuid().ToString("D");
+            string temporary = PendingPath + ".tmp";
+            File.WriteAllText(temporary, JsonUtility.ToJson(order));
+            File.Move(temporary, PendingPath);
+            _pending = order;
             bPurchasing = true;
             try
             {
-                await SendPendingPurchase();
+                if (string.IsNullOrEmpty(order.caseId))
+                {
+                    await SendPendingPurchase();
+                }
+                else
+                {
+                    await SendCurrencyPurchase();
+                }
             }
             finally
             {
@@ -379,7 +485,10 @@ namespace VaticanDefendor.Client.Accounts
             try
             {
                 Result = JsonUtility.FromJson<PurchaseReceipt>(await _account.RequestAsync(HttpMethod.Post,
-                    "/v1/purchases", JsonUtility.ToJson(_pending), _cancel));
+                    "/v1/purchases", JsonUtility.ToJson(new PurchaseRequest
+                    {
+                        operationId = _pending.operationId, offerId = _pending.offerId, catalogVersion = _pending.catalogVersion
+                    }), _cancel));
             }
             catch (BackendApiException Error)
             {
@@ -400,45 +509,61 @@ namespace VaticanDefendor.Client.Accounts
 
         private async Task WaitForPurchase(PurchaseReceipt result)
         {
-            if (!MatchesPendingPurchase(result) || result.status != "Pending")
-            {
-                await ApplyPurchase(result);
-                return;
-            }
+            result = await PollPurchase(result, "/v1/purchases/" + _pending.operationId,
+                receipt => MatchesPendingPurchase(receipt) && receipt.status == "Pending");
+            await ApplyPurchase(result);
+        }
 
+        private async Task<T> PollPurchase<T>(T result, string path, Func<T, bool> waiting) where T : class
+        {
+            if (!waiting(result))
+            {
+                return result;
+            }
             _view.ShowPurchasePending(checking: true);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_cancel);
-            deadline.CancelAfter(TimeSpan.FromSeconds(45));
-            string path = "/v1/purchases/" + _pending.operationId;
+            const int timeoutMs = 45000;
+            deadline.CancelAfter(timeoutMs);
+            int delayMs = 1500;
             try
             {
                 while (true)
                 {
-                    await Task.Delay(1500, deadline.Token);
+                    await Task.Delay(delayMs, deadline.Token);
+                    delayMs = Math.Min(8000, delayMs * 2);
                     try
                     {
-                        result = JsonUtility.FromJson<PurchaseReceipt>(
+                        result = JsonUtility.FromJson<T>(
                             await _account.RequestAsync(HttpMethod.Get, path, null, deadline.Token));
+                    }
+                    catch (BackendApiException error) when (error.StatusCode == 429 || error.StatusCode >= 500)
+                    {
+                        if (error.RetryAfter is TimeSpan retryAfter && retryAfter.TotalMilliseconds > delayMs)
+                        {
+                            delayMs = (int)Math.Min(timeoutMs, Math.Ceiling(retryAfter.TotalMilliseconds));
+                        }
+                        continue;
                     }
                     catch (Exception error) when (!deadline.IsCancellationRequested && TemporaryFailure(error))
                     {
                         continue;
                     }
-                    if (!MatchesPendingPurchase(result) || result.status != "Pending")
-                        break;
+                    if (!waiting(result))
+                    {
+                        return result;
+                    }
                 }
             }
             catch (OperationCanceledException) when (!_cancel.IsCancellationRequested)
             {
                 _view.ShowPurchasePending();
-                return;
+                throw new TimeoutException("Проверка заняла больше времени. Уточните покупку позже.");
             }
             catch (Exception error) when (!(error is OperationCanceledException))
             {
                 _view.ShowPurchasePending();
                 throw;
             }
-            await ApplyPurchase(result);
         }
 
         private bool MatchesPendingPurchase(PurchaseReceipt result) =>
@@ -455,7 +580,7 @@ namespace VaticanDefendor.Client.Accounts
             if (Result.status == "Completed")
             {
                 if (Result.currencyId != "PRESTIGE" ||
-                    Result.grantedWeaponInstanceIds == null || Result.grantedWeaponInstanceIds.Length != 1)
+                    Result.grantedWeaponInstanceIds?.Length != 1 || string.IsNullOrEmpty(Result.grantedWeaponInstanceIds[0]))
                 {
                     _view.ShowPurchasePending();
                     throw new InvalidDataException("Некорректное подтверждение покупки.");
@@ -464,6 +589,7 @@ namespace VaticanDefendor.Client.Accounts
                 GrantedWeaponInstanceId = Result.grantedWeaponInstanceIds[0];
             }
             ClearPending();
+            _walletAvailable = false;
             try
             {
                 await LoadShop();
@@ -496,6 +622,11 @@ namespace VaticanDefendor.Client.Accounts
             bPurchasing = true;
             try
             {
+                if (!string.IsNullOrEmpty(_pending.caseId))
+                {
+                    await SendCurrencyPurchase();
+                    return;
+                }
                 PurchaseReceipt Result;
                 try
                 {
@@ -537,13 +668,31 @@ namespace VaticanDefendor.Client.Accounts
             _view.ShowError("Выберите оружие в профиле.");
         }
 
-        public async Task EditLoadout()
+        public async Task OpenProfile()
         {
-            await LoadWeapons();
-            _selection.Clear();
-            _selection.AddRange(_weapons.Loadout);
-            _view.ShowProfileLoadout(_weapons);
-            RenderLoadoutSelection();
+            var unavailable = new List<string>();
+            if (NeedsWeaponRefresh)
+            {
+                await LoadOptionalWeapons(unavailable);
+            }
+            if (!_walletAvailable || _progression == null)
+            {
+                WalletSnapshot wallet = _walletAvailable ? null : await ReadOptional<WalletSnapshot>("/v1/wallet", "Кошелёк", unavailable);
+                PlayerProgression progression = _progression ?? await ReadOptional<PlayerProgression>("/v1/progression", "Прогрессия", unavailable);
+                ApplyProfileStats(wallet, progression);
+            }
+            _cancel.ThrowIfCancellationRequested();
+            ShowProfile();
+            ReportUnavailable(unavailable);
+        }
+
+        public void ShowProfile()
+        {
+            _view.ShowHubProfile(_weapons, _progression, _walletAvailable ? WalletBalance : (long?)null);
+            if (_weapons?.Weapons.Length > 0)
+            {
+                RenderLoadoutSelection();
+            }
         }
 
         public void ToggleWeapon(string instanceId)
@@ -583,12 +732,14 @@ namespace VaticanDefendor.Client.Accounts
             }
             catch (BackendApiException error) when (error.StatusCode == 409)
             {
-                await EditLoadout();
+                await LoadWeapons();
+                ShowProfile();
                 _view.ShowError("Инвентарь обновился. Проверьте снаряжение и повторите выбор.");
                 return;
             }
             _cancel.ThrowIfCancellationRequested();
             AcceptWeapons(JsonUtility.FromJson<WeaponInventory>(json), requested);
+            RenderLoadoutSelection();
             _view.ShowSavedLoadout(_weapons);
         }
 

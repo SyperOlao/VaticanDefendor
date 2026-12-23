@@ -271,7 +271,7 @@ namespace VaticanDefendor.Client.Accounts
                 {
                     throw new InvalidDataException("Сервер вернул некорректные данные престижа.");
                 }
-                AcceptWallet(wallet.balance, wallet.revision);
+                AcceptWallet(wallet);
                 _view.UpdateHubPrestige(WalletBalance);
                 if (requestVersion == _prestigeRequestVersion && _view.IsShowingPrestige)
                 {

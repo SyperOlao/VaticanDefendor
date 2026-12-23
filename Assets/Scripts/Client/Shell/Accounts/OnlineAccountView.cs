@@ -30,6 +30,7 @@ namespace VaticanDefendor.Client.Accounts
         private readonly List<GameObject> _controls = new List<GameObject>();
         private bool _operationInProgress;
         private readonly Dictionary<(string Url, FilterMode Filter), Texture2D> _mediaImages = new();
+        private readonly HashSet<(string Url, FilterMode Filter)> _loadingImages = new();
         private readonly HttpClient _localMedia = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
             Timeout = TimeSpan.FromSeconds(15),
@@ -118,6 +119,7 @@ namespace VaticanDefendor.Client.Accounts
             _loadoutRows.Clear();
             _loadoutCount = null;
             _saveLoadout = null;
+            _profileList = null;
             _loginPage = null;
             _hubPage = nextPage;
             _hubScreen = screen;
@@ -129,7 +131,7 @@ namespace VaticanDefendor.Client.Accounts
         }
 
         internal void ShowLobby(AccountProfile profile, long? prestige, PlayerEnergy energy, double energyReceivedAt,
-            PlayerProgression progression, AvatarOption avatar, bool hasWeapons, bool openProfile)
+            PlayerProgression progression, AvatarOption avatar, bool hasWeapons)
         {
             _localStart = null;
             _hubAccount = new HubAccount
@@ -137,21 +139,13 @@ namespace VaticanDefendor.Client.Accounts
                 Profile = profile, Prestige = prestige, Progression = progression, Avatar = avatar, HasWeapons = hasWeapons
             };
             SetHubEnergy(energy, energyReceivedAt);
-            if (openProfile)
-            {
-                ShowHubProfile();
-            }
-            else
-            {
-                ShowHubHome();
-            }
+            ShowHubHome();
         }
 
-        internal void ShowSavedProfile(AccountProfile profile, AvatarOption avatar)
+        internal void UpdateHubProfile(AccountProfile profile, AvatarOption avatar)
         {
             _hubAccount.Profile = profile;
             _hubAccount.Avatar = avatar;
-            ShowHubProfile();
         }
 
         public void OpenShop(Action Closed)
@@ -175,29 +169,16 @@ namespace VaticanDefendor.Client.Accounts
             ShowHubHome();
         }
 
-        private Color GetRarityColor(WeaponRarity Rarity)
-        {
-            switch (Rarity)
-            {
-                case WeaponRarity.Rare: return new Color(0.38f, 0.65f, 0.85f);
-                case WeaponRarity.Epic: return new Color(0.69f, 0.49f, 0.83f);
-                case WeaponRarity.Legendary: return new Color(0.91f, 0.67f, 0.29f);
-                default: return new Color(0.61f, 0.70f, 0.66f);
-            }
-        }
-
-        private static RectTransform AddWeaponFallback(RawImage target, WeaponConfiguration definition, Color accent,
-            Vector2 size, float rotation)
+        private static void AddWeaponFallback(RawImage target, WeaponConfiguration definition)
         {
             target.raycastTarget = false;
             target.enabled = false;
             var fallback = new GameObject("WeaponFallback", typeof(RectTransform), typeof(WeaponPreviewGraphic));
             fallback.transform.SetParent(target.transform, false);
-            var rectangle = fallback.GetComponent<RectTransform>();
-            rectangle.sizeDelta = size;
-            rectangle.localRotation = Quaternion.Euler(0, 0, rotation);
-            fallback.GetComponent<WeaponPreviewGraphic>().Configure(definition.ModelIndex, accent);
-            return rectangle;
+            var preview = fallback.GetComponent<WeaponPreviewGraphic>();
+            Place(preview.rectTransform, Vector2.zero, Vector2.one, 0, 0, 0, 0);
+            preview.rectTransform.localRotation = Quaternion.Euler(0, 0, -40);
+            preview.Configure(definition.ModelIndex, AccountReliefGraphic.RarityColor(definition.Rarity));
         }
 
         private IEnumerator LoadWeaponImage(string url, RawImage target)
@@ -233,57 +214,75 @@ namespace VaticanDefendor.Client.Accounts
             var key = (address.AbsoluteUri, filter);
             if (!_mediaImages.TryGetValue(key, out Texture2D image))
             {
-                Texture2D downloaded;
-                if (address.Scheme == Uri.UriSchemeHttp)
+                if (_loadingImages.Add(key))
                 {
-                    // The local backend already opted into loopback HTTP. Keep the Player's global HTTP policy.
-                    Task<byte[]> fetch = FetchLocalMediaImage(address);
-                    while (!fetch.IsCompleted)
+                    try
+                    {
+                        yield return DownloadMediaImage(address, filter);
+                    }
+                    finally
+                    {
+                        _loadingImages.Remove(key);
+                    }
+                }
+                else
+                {
+                    while (_loadingImages.Contains(key))
                     {
                         yield return null;
                     }
-                    if (fetch.IsCanceled)
-                    {
-                        yield break;
-                    }
-                    if (fetch.IsFaulted)
-                    {
-                        Debug.LogWarning("Account image request failed: " + fetch.Exception.GetBaseException().Message);
-                        yield break;
-                    }
-                    downloaded = new Texture2D(2, 2);
-                    if (!downloaded.LoadImage(fetch.Result, markNonReadable: true))
-                    {
-                        Destroy(downloaded);
-                        Debug.LogWarning("Account image contains invalid texture data.");
-                        yield break;
-                    }
                 }
-                else
+                if (!_mediaImages.TryGetValue(key, out image))
                 {
-                    using var request = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(address.AbsoluteUri);
-                    request.timeout = 15;
-                    yield return request.SendWebRequest();
-                    if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
-                    {
-                        Debug.LogWarning("Account image request failed: " + request.error);
-                        yield break;
-                    }
-                    downloaded = UnityEngine.Networking.DownloadHandlerTexture.GetContent(request);
-                }
-                if (_mediaImages.TryGetValue(key, out image))
-                {
-                    Destroy(downloaded);
-                }
-                else
-                {
-                    image = downloaded;
-                    image.filterMode = filter;
-                    _mediaImages.Add(key, image);
+                    yield break;
                 }
             }
 
             show(image);
+        }
+
+        private IEnumerator DownloadMediaImage(Uri address, FilterMode filter)
+        {
+            Texture2D downloaded;
+            if (address.Scheme == Uri.UriSchemeHttp)
+            {
+                // The local backend already opted into loopback HTTP. Keep the Player's global HTTP policy.
+                Task<byte[]> fetch = FetchLocalMediaImage(address);
+                while (!fetch.IsCompleted)
+                {
+                    yield return null;
+                }
+                if (fetch.IsCanceled)
+                {
+                    yield break;
+                }
+                if (fetch.IsFaulted)
+                {
+                    Debug.LogWarning("Account image request failed: " + fetch.Exception.GetBaseException().Message);
+                    yield break;
+                }
+                downloaded = new Texture2D(2, 2);
+                if (!downloaded.LoadImage(fetch.Result, markNonReadable: true))
+                {
+                    Destroy(downloaded);
+                    Debug.LogWarning("Account image contains invalid texture data.");
+                    yield break;
+                }
+            }
+            else
+            {
+                using var request = UnityEngine.Networking.UnityWebRequestTexture.GetTexture(address.AbsoluteUri);
+                request.timeout = 15;
+                yield return request.SendWebRequest();
+                if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
+                {
+                    Debug.LogWarning("Account image request failed: " + request.error);
+                    yield break;
+                }
+                downloaded = UnityEngine.Networking.DownloadHandlerTexture.GetContent(request);
+            }
+            downloaded.filterMode = filter;
+            _mediaImages.Add((address.AbsoluteUri, filter), downloaded);
         }
 
         private async Task<byte[]> FetchLocalMediaImage(Uri address)

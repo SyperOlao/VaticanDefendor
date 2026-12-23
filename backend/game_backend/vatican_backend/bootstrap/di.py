@@ -23,6 +23,7 @@ from ..persistence.postgres.unit_of_work import PostgresUnitOfWorkFactory
 from ..migrate import SCHEMA_REVISION
 from .settings import Settings
 from .weapon_catalog import LoadCatalog
+from .currency_shop import load_currency_shop
 from .avatar_catalog import load_avatars
 from ..application.local_runs import LocalRunUseCases,ConfigureLocalRuns
 from ..application.rating_broker import AcceptRatingResult
@@ -170,8 +171,8 @@ class GameProvider(Provider):
         return RunUseCases(uow, settings, inventory, clock=clock)
 
     @provide(scope=Scope.APP)
-    def cases(self, uow: UnitOfWorkFactory, service: EnergyService, clock: Clock) -> CaseUseCases:
-        return CaseUseCases(uow,service,clock)
+    def cases(self, uow: UnitOfWorkFactory, service: EnergyService, clock: Clock, settings: Settings) -> CaseUseCases:
+        return CaseUseCases(uow, service, clock, shop=load_currency_shop(), test_accounts=settings.test_gem_accounts)
 
     publish_prestige = provide(PublishPrestige,scope=Scope.APP)
 

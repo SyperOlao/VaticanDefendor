@@ -1,6 +1,7 @@
 #if !UNITY_SERVER || UNITY_EDITOR
 using System;
 using System.Globalization;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 using VaticanDefendor.Backend;
@@ -20,7 +21,8 @@ namespace VaticanDefendor.Client.Accounts
         private static readonly CultureInfo ShopCulture = CultureInfo.GetCultureInfo("ru-RU");
         private const float ShopMaxWidth = 1040f;
         private const float ShopColumnWidth = 440f;
-        private const float ShopCardHeight = 286f;
+        private const float WeaponSummaryHeight = 212f;
+        private const float ShopCardHeight = WeaponSummaryHeight + 88f;
         private const float ShopCardGap = 14f;
         private const float AccountListScrollbarSpace = 22f;
 
@@ -105,7 +107,7 @@ namespace VaticanDefendor.Client.Accounts
             _shopGrid.cellSize = new Vector2((width - (columns - 1) * ShopCardGap) / columns, ShopCardHeight);
         }
 
-        private void ClearShop(string title, long? balance = null, Action back = null)
+        private void ClearShop(string title, long? balance = null, Action back = null, bool crystals = false)
         {
             bool inHub = !bShopOverlay && (_hubAccount != null || _localStart != null);
             RectTransform page = _body;
@@ -143,7 +145,7 @@ namespace VaticanDefendor.Client.Accounts
                 Place(backButton, Vector2.zero, TopLeft, 0, 14, 72, -10);
             }
 
-            bool showWallet = !inHub && balance.HasValue;
+            bool showWallet = (!inHub || crystals) && balance.HasValue;
             float badgeLeft = showBack ? 84 : 2;
             AccountReliefGraphic badge = AddReliefGraphic(header, "Shop crest");
             badge.ConfigurePlate();
@@ -155,13 +157,13 @@ namespace VaticanDefendor.Client.Accounts
             Place(heading.rectTransform, Vector2.zero, Vector2.one, badgeLeft + 85, 10, showWallet ? -180 : -8, -10);
             if (showWallet && balance is long prestige)
             {
-                AccountReliefGraphic walletPlate = AddReliefGraphic(header, "PrestigeBalance");
+                AccountReliefGraphic walletPlate = AddReliefGraphic(header, crystals ? "CrystalBalance" : "PrestigeBalance");
                 walletPlate.ConfigurePlate();
                 RectTransform wallet = walletPlate.rectTransform;
                 Place(wallet, BottomRight, TopRight, -164, 14, 0, -10);
-                Text label = ShopLabel(wallet, "Currency", "Престиж", 17, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleCenter);
+                Text label = ShopLabel(wallet, "Currency", crystals ? "Кристаллы" : "Престиж", 17, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleCenter);
                 Place(label.rectTransform, TopLeft, TopRight, 37, -29, -8, -7);
-                RectTransform value = ShopPrice(wallet, "Balance", FormatPrestige(prestige), 30);
+                RectTransform value = ShopPrice(wallet, "Balance", FormatPrestige(prestige), 30, crystals ? ShopIcon.Crystal : ShopIcon.Prestige);
                 Place(value, Vector2.zero, TopRight, 10, 8, -10, -24);
             }
 
@@ -171,15 +173,18 @@ namespace VaticanDefendor.Client.Accounts
 
         public void ShowShopUnavailable()
         {
-            ClearShop("Магазин оружия");
-            ShopState("Нужен онлайн-профиль", "Войдите в аккаунт, чтобы покупать оружие за престиж.", icon: ShopIcon.Lock);
+            ClearShop("Магазин");
+            ShopState("Нужен онлайн-профиль", "Войдите в аккаунт, чтобы покупать валюту и оружие.", icon: ShopIcon.Lock);
         }
 
-        public void ShowShopLoading()
+        public void ShowShopLoading(bool currency = false)
         {
-            ClearShop("Магазин оружия");
-            ShopState("Загрузка каталога…", "");
-            AddShopRefresh();
+            ClearShop("Магазин");
+            RectTransform content = ShopTabs(currency);
+            Text loading = ShopLabel(content, "Loading", "Загрузка каталога…", 26, SiegeUiTheme.Muted,
+                FontStyle.Normal, TextAnchor.MiddleCenter);
+            loading.gameObject.AddComponent<LayoutElement>().preferredHeight = 94;
+            AddShopRefresh(currency);
         }
 
         public void ShowPurchasePending(bool checking = false)
@@ -220,15 +225,15 @@ namespace VaticanDefendor.Client.Accounts
                 return;
             }
 
-            ClearShop("Магазин оружия", balance);
+            ClearShop("Магазин", balance);
+            RectTransform content = ShopTabs(currency: false);
             if (catalog.offers.Length == 0)
             {
-                ShopState("Нет предложений", "Каталог можно обновить позже.");
+                ShopLabel(content, "Empty", "Оружия в продаже пока нет", 25, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleCenter);
             }
             else
             {
-                RectTransform content = CreateShopList(grid: true);
-                foreach (ShopOffer offer in catalog.offers)
+                foreach (ShopOffer offer in catalog.offers.OrderBy(item => item.price))
                 {
                     WeaponConfiguration definition = Array.Find(catalog.configurations, entry => entry.Id == offer.weaponConfigurationId);
                     AddShopOffer(content, offer, definition, balance);
@@ -238,44 +243,137 @@ namespace VaticanDefendor.Client.Accounts
             AddShopRefresh();
         }
 
+        private RectTransform ShopTabs(bool currency)
+        {
+            var middle = new Vector2(0.5f, 1);
+            Button weapons = ShopAction(_shopFrame, "WeaponTab", "Оружие", () => Run(_presenter.LoadShop),
+                primary: !currency, relief: true);
+            Button exchange = ShopAction(_shopFrame, "CurrencyTab", "Валюта", () => Run(_presenter.LoadCurrencyShop),
+                primary: currency, relief: true);
+            Place((RectTransform)weapons.transform, TopLeft, middle, 0, -160, -6, -101);
+            Place((RectTransform)exchange.transform, middle, TopRight, 6, -160, 0, -101);
+            return CreateAccountList(_shopFrame, currency ? "CurrencyShopList" : "WeaponShopList", 174, 78, !currency);
+        }
+
+        internal void ShowCurrencyUnavailable()
+        {
+            ClearShop("Магазин");
+            RectTransform content = ShopTabs(currency: true);
+            Text message = ShopLabel(content, "Unavailable", "На этом сервере раздел валюты пока недоступен.",
+                24, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleCenter);
+            message.gameObject.AddComponent<LayoutElement>().preferredHeight = 120;
+            AddShopRefresh(currency: true);
+        }
+
+        internal void ShowCurrencyShop(CurrencyShop catalog, long balance)
+        {
+            ClearShop("Магазин", balance, crystals: true);
+            RectTransform content = ShopTabs(currency: true);
+            foreach (CurrencyOffer offer in catalog.offers)
+            {
+                bool free = offer.kind == "gems";
+                bool available = balance >= offer.price;
+                RectTransform card = ReliefPanel(content, "Offer " + offer.kind, free);
+                card.gameObject.AddComponent<LayoutElement>().preferredHeight = 154;
+                ShopIcon icon = offer.kind switch
+                {
+                    "gems" => ShopIcon.Crystal,
+                    "prestige" => ShopIcon.Prestige,
+                    "energy" => ShopIcon.Energy,
+                    _ => ShopIcon.Shop
+                };
+                AccountReliefGraphic frame = AddReliefGraphic(card, "Artwork");
+                frame.ConfigureInset();
+                Place(frame.rectTransform, Vector2.zero, TopLeft, 16, 20, 130, -20);
+                Place(AddReliefIcon(frame.transform, icon).rectTransform, Vector2.zero, Vector2.one, 8, 8, -8, -8);
+                Text title = ShopHeading(card, "OfferTitle", CurrencyTitle(offer), 36, relief: true);
+                Place(title.rectTransform, Vector2.zero, Vector2.one, 148, 77, -192, -13);
+                if (free)
+                {
+                    Text note = ShopLabel(card, "Test purchase", "Без оплаты и лимита", 21,
+                        SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
+                    FitCardText(note);
+                    Place(note.rectTransform, Vector2.zero, BottomRight, 149, 22, -190, 75);
+                }
+                else
+                {
+                    RectTransform price = ShopPrice(card, "Price", FormatPrestige(offer.price), 31, ShopIcon.Crystal);
+                    Place(price, Vector2.zero, BottomRight, 148, 22, -190, 75);
+                }
+                string action = free ? "Получить" : offer.kind == "weapon" ? "Открыть" : "Купить";
+                Button buy = ShopAction(card, "Buy " + offer.kind, available ? action : "Мало кристаллов",
+                    () => _presenter.ConfirmCurrency(offer), available, relief: true);
+                buy.interactable = available;
+                Place((RectTransform)buy.transform, BottomRight, TopRight, -182, 38, -16, -38);
+            }
+            LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+            AddShopRefresh(currency: true);
+        }
+
+        private static string CurrencyTitle(CurrencyOffer offer) => offer.kind switch
+        {
+            "gems" => FormatPrestige(offer.quantity) + " кристаллов",
+            "prestige" => FormatPrestige(offer.quantity) + " престижа",
+            "energy" => FormatPrestige(offer.quantity) + " энергии",
+            _ => "Кейс с оружием"
+        };
+
+        internal void ShowCurrencyConfirmation(CurrencyOffer offer, long balance)
+        {
+            ClearShop("Покупка", balance, () => Run(_presenter.LoadCurrencyShop), crystals: true);
+            string note = offer.kind == "gems"
+                ? "Тестовое пополнение без оплаты. Можно повторять."
+                : $"Цена в кристаллах — {FormatPrestige(offer.price)}. Останется {FormatPrestige(balance - offer.price)}.";
+            if (offer.kind == "weapon")
+            {
+                note += "\nВ инвентарь попадёт одно случайное оружие.";
+            }
+            ShopState(CurrencyTitle(offer), note, offer.kind == "weapon" ? "Купить и открыть" : "Подтвердить",
+                () => Run(() => _presenter.BuyCurrency(offer)), offer.kind == "weapon" ? ShopIcon.Shop : ShopIcon.Crystal);
+        }
+
+        internal void UpdateShopEnergy(PlayerEnergy energy, double receivedAt)
+        {
+            if (_hubAccount != null)
+            {
+                SetHubEnergy(energy, receivedAt);
+            }
+        }
+
+        internal void ShowCurrencyGrant(CaseReward reward)
+        {
+            string label = reward.rewardRef switch
+            {
+                "PRESTIGE" => "Престиж",
+                "ENERGY" => "Энергия",
+                _ => "Кристаллы"
+            };
+            SetStatus($"{label} +{FormatPrestige(reward.quantity)}");
+        }
+
+        internal void ShowWeaponDrop(WeaponConfiguration weapon, int level)
+        {
+            ClearShop("Кейс открыт", back: () => Run(_presenter.LoadCurrencyShop));
+            RectTransform card = ReliefPanel(CreateShopList(), "Weapon reward", true);
+            card.gameObject.AddComponent<LayoutElement>().preferredHeight = WeaponSummaryHeight + 146;
+            AddWeaponSummary(card, weapon, weapon.Name, weapon.ImageUrl, level);
+            Text note = ShopLabel(card, "Inventory", "Оружие добавлено в инвентарь", 24,
+                SiegeUiTheme.Ink, FontStyle.Bold, TextAnchor.MiddleCenter);
+            FitCardText(note);
+            Place(note.rectTransform, Vector2.zero, BottomRight, 16, 89, -16, 143);
+            Button done = ShopAction(card, "ReturnToCurrency", "В магазин", () => Run(_presenter.LoadCurrencyShop),
+                primary: true, relief: true);
+            Place((RectTransform)done.transform, Vector2.zero, BottomRight, 18, 16, -18, 83);
+        }
+
         private void AddShopOffer(RectTransform content, ShopOffer offer, WeaponConfiguration definition, long balance)
         {
             RectTransform card = ReliefPanel(content, "WeaponShopCard");
-            Color rarity = GetRarityColor(definition.Rarity);
-            RectTransform artwork = ShopPanel(card, "WeaponArtwork", Color.Lerp(ShopBackgroundColor, rarity, 0.16f));
-            Place(artwork, TopLeft, new Vector2(0.33f, 1), 15, -190, -12, -14);
-            SiegeUiTheme.Rule(artwork, rarity, thickness: 3);
-
-            var frame = new GameObject("ArtworkFrame", typeof(RectTransform));
-            frame.transform.SetParent(artwork, false);
-            Place(frame.GetComponent<RectTransform>(), Vector2.zero, Vector2.one, 10, 10, -10, -10);
-            var imageObject = new GameObject("WeaponImage", typeof(RectTransform), typeof(RawImage), typeof(AspectRatioFitter));
-            imageObject.transform.SetParent(frame.transform, false);
-            var fit = imageObject.GetComponent<AspectRatioFitter>();
-            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-            fit.aspectRatio = 1;
-            var image = imageObject.GetComponent<RawImage>();
-            RectTransform fallback = AddWeaponFallback(image, definition, rarity, new Vector2(110, 150), -28);
-            Place(fallback, Vector2.zero, Vector2.one, 0, 0, 0, 0);
-            StartCoroutine(LoadWeaponImage(string.IsNullOrEmpty(offer.imageUrl) ? definition.ImageUrl : offer.imageUrl, image));
-
-            RectTransform details = ShopPanel(card, "WeaponDetails", Color.clear);
-            Place(details, new Vector2(0.33f, 1), TopRight, 5, -198, -20, -14);
-            Text tier = ShopLabel(details, "Rarity", RarityName(definition.Rarity),
-                18, rarity, FontStyle.Bold, TextAnchor.MiddleLeft);
-            Place(tier.rectTransform, TopLeft, TopRight, 0, -24, 0, 0);
-            Text title = ShopHeading(details, "OfferTitle", offer.title, 41, relief: true);
-            Place(title.rectTransform, TopLeft, TopRight, 0, -77, 0, -25);
-
-            AddShopStat(details, 0, 0.48f, "Урон", definition.Damage.ToString("0.#", ShopCulture));
-            AddShopStat(details, 0.51f, 1, "Интервал атаки", definition.AttackInterval.ToString("0.##", ShopCulture) + " с");
-            Text ability = ShopLabel(details, "Ability", AbilityName(definition.SpecialAbility),
-                21, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
-            Place(ability.rectTransform, Vector2.zero, BottomRight, 0, 0, 0, 42);
-
+            string imageUrl = string.IsNullOrEmpty(offer.imageUrl) ? definition.ImageUrl : offer.imageUrl;
+            AddWeaponSummary(card, definition, offer.title, imageUrl);
             RectTransform rule = ShopPanel(card, "PurchaseRule", SiegeUiTheme.Line);
-            Place(rule, TopLeft, TopRight, 14, -201, -14, -200);
-            RectTransform price = ShopPrice(card, "Price", FormatPrestige(offer.price) + " престижа", 31);
+            Place(rule, TopLeft, TopRight, 14, -WeaponSummaryHeight, -14, 1 - WeaponSummaryHeight);
+            RectTransform price = ShopPrice(card, "Price", FormatPrestige(offer.price), 38);
             Place(price, Vector2.zero, new Vector2(0.52f, 0), 17, 13, -8, 77);
 
             bool limit = offer.purchaseLimit > 0 && offer.purchasedCount >= offer.purchaseLimit;
@@ -298,15 +396,74 @@ namespace VaticanDefendor.Client.Accounts
             Place(buy.GetComponent<RectTransform>(), new Vector2(0.52f, 0), BottomRight, 0, 13, -14, 77);
         }
 
-        private void AddShopStat(RectTransform details, float left, float right, string label, string value)
+        private void AddWeaponSummary(RectTransform card, WeaponConfiguration definition, string title,
+            string imageUrl, int? level = null)
         {
-            Text caption = ShopLabel(details, "StatLabel", label, 18, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
-            var min = new Vector2(left, 1);
-            var max = new Vector2(right, 1);
-            Place(caption.rectTransform, min, max, 0, -108, 0, -78);
-            Text number = ShopLabel(details, "StatValue", value, 29, SiegeUiTheme.Ink, FontStyle.Bold, TextAnchor.MiddleLeft);
+            var split = new Vector2(0.30f, 1);
+            AccountReliefGraphic artwork = AddReliefGraphic(card, "Weapon artwork");
+            artwork.ConfigureWeaponFrame(definition.Rarity);
+            Place(artwork.rectTransform, TopLeft, split, 16, 10 - WeaponSummaryHeight, -2, -15);
+
+            var frame = new GameObject("Artwork frame", typeof(RectTransform));
+            frame.transform.SetParent(artwork.transform, false);
+            Place((RectTransform)frame.transform, Vector2.zero, Vector2.one, 10, 32, -10, -9);
+            var imageObject = new GameObject("Weapon image", typeof(RectTransform), typeof(RawImage), typeof(AspectRatioFitter));
+            imageObject.transform.SetParent(frame.transform, false);
+            var fit = imageObject.GetComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fit.aspectRatio = 1;
+            var image = imageObject.GetComponent<RawImage>();
+            AddWeaponFallback(image, definition);
+            StartCoroutine(LoadWeaponImage(imageUrl, image));
+
+            RectTransform details = ShopPanel(card, "Weapon details", Color.clear);
+            Place(details, split, TopRight, 13, -WeaponSummaryHeight, -18, 0);
+            Text heading = ShopHeading(details, "Weapon title", title, 41, relief: true);
+            Place(heading.rectTransform, TopLeft, TopRight, 0, level.HasValue ? -61 : -86, level.HasValue ? -135 : 0, -7);
+            if (level.HasValue)
+            {
+                Text tier = ShopLabel(details, "Rarity", RarityName(definition.Rarity), 22,
+                    AccountReliefGraphic.RarityColor(definition.Rarity), FontStyle.Bold, TextAnchor.MiddleLeft);
+                Place(tier.rectTransform, TopLeft, TopRight, 1, -89, -118, -57);
+                Text levelLabel = ShopLabel(details, "Level", $"Ур. {level}", 21, SiegeUiTheme.Ink,
+                    FontStyle.Bold, TextAnchor.MiddleRight);
+                Place(levelLabel.rectTransform, TopRight, TopRight, -118, -89, -4, -57);
+            }
+
+            float damage = level.HasValue ? definition.CalculateDamage(level.Value) : definition.Damage;
+            float interval = level.HasValue ? definition.CalculateAttackInterval(level.Value) : definition.AttackInterval;
+            AddWeaponStat(details, ShopIcon.Damage, "Урон", damage.ToString("0.#", ShopCulture), 0);
+            AddWeaponStat(details, ShopIcon.Hourglass, "Интервал", interval.ToString("0.##", ShopCulture) + " с", 1);
+
+            Text abilities = ShopLabel(details, "Weapon abilities",
+                $"{OffensiveAbilityName(definition)} / {DefensiveAbilityName(definition)}",
+                20, SiegeUiTheme.Ink, FontStyle.Normal, TextAnchor.MiddleLeft);
+            FitCardText(abilities);
+            Place(abilities.rectTransform, TopLeft, TopRight, 2, -207, 0, -166);
+        }
+
+        private void AddWeaponStat(RectTransform details, ShopIcon icon, string label, string value, int column)
+        {
+            AccountReliefGraphic inset = AddReliefGraphic(details, label);
+            inset.ConfigureInset();
+            RectTransform tile = inset.rectTransform;
+            Place(tile, new Vector2(column * 0.5f, 1), new Vector2((column + 1) * 0.5f, 1),
+                column == 0 ? 0 : 4, -165, column == 0 ? -4 : 0, -93);
+            Place(AddReliefIcon(tile, icon).rectTransform, Vector2.zero, TopLeft, 9, 10, 53, -11);
+            Text caption = ShopLabel(tile, "Stat label", label, 18, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
+            FitCardText(caption);
+            Place(caption.rectTransform, TopLeft, TopRight, 57, -32, -8, -8);
+            Text number = ShopLabel(tile, "Stat value", value, 28, SiegeUiTheme.Ink, FontStyle.Bold, TextAnchor.MiddleLeft);
+            FitCardText(number);
             AddTextReliefShadow(number);
-            Place(number.rectTransform, min, max, 0, -143, 0, -104);
+            Place(number.rectTransform, Vector2.zero, BottomRight, 56, 6, -8, 42);
+        }
+
+        private static void FitCardText(Text text)
+        {
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 14;
+            text.resizeTextMaxSize = text.fontSize;
         }
 
         private RectTransform CreateShopList(bool grid = false) => CreateAccountList(_shopFrame, "WeaponShopList", 108, 78, grid);
@@ -379,21 +536,22 @@ namespace VaticanDefendor.Client.Accounts
             if (!string.IsNullOrEmpty(description))
             {
                 Text detail = ShopLabel(state, "StateDescription", description, 23, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.UpperLeft);
+                FitCardText(detail);
                 Place(detail.rectTransform, TopLeft, TopRight, 129, -151, -22, -82);
             }
             if (callback != null)
             {
-                Button button = ShopAction(state, "RetryPurchase", action, callback, primary: true, relief: true);
+                Button button = ShopAction(state, "ShopAction", action, callback, primary: true, relief: true);
                 Place(button.GetComponent<RectTransform>(), Vector2.zero, BottomRight, 24, 14, -24, 82);
             }
         }
 
-        private void AddShopRefresh()
+        private void AddShopRefresh(bool currency = false)
         {
             bool inHub = _hubPage == HubPage.Shop;
             Place(_status.rectTransform, Vector2.zero, BottomRight,
                 inHub ? 32 : 0, inHub ? HubContentBottom + 1 : 2, inHub ? -203 : -180, inHub ? HubContentBottom + 65 : 65);
-            Button refresh = ShopAction(_shopFrame, "RefreshShop", "Обновить", () => Run(_presenter.LoadShop), relief: true);
+            Button refresh = ShopAction(_shopFrame, "RefreshShop", "Обновить", () => Run(() => _presenter.RefreshShop(currency)), relief: true);
             Place(refresh.GetComponent<RectTransform>(), BottomRight, BottomRight, -164, 4, 0, 66);
         }
 
@@ -425,13 +583,13 @@ namespace VaticanDefendor.Client.Accounts
             return surface.rectTransform;
         }
 
-        private static RectTransform ShopPrice(Transform parent, string name, string value, int size)
+        private static RectTransform ShopPrice(Transform parent, string name, string value, int size, ShopIcon icon = ShopIcon.Prestige)
         {
             var readout = new GameObject(name + " readout", typeof(RectTransform));
             readout.transform.SetParent(parent, false);
             var rect = (RectTransform)readout.transform;
             var middleLeft = new Vector2(0, 0.5f);
-            Place(AddReliefIcon(rect, ShopIcon.Prestige).rectTransform, middleLeft, middleLeft, 0, -19, 38, 19);
+            Place(AddReliefIcon(rect, icon).rectTransform, middleLeft, middleLeft, 0, -19, 38, 19);
             Text amount = ShopHeading(rect, name, value, size, relief: true);
             Place(amount.rectTransform, Vector2.zero, Vector2.one, 44, 0, 0, 0);
             return rect;

@@ -8,7 +8,7 @@ COPY prestige-example.json ./prestige-example.json
 COPY local-run-example.json ./local-run-example.json
 COPY alembic ./alembic
 COPY alembic.ini .
-COPY weapon-catalog.json .
+COPY weapon-catalog.json currency-shop.json ./
 COPY progression-example.json .
 COPY level-reward-bundle-example.json .
 COPY level-reward-effect-example.json .

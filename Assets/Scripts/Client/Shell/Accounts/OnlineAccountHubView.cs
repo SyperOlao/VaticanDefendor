@@ -30,7 +30,6 @@ namespace VaticanDefendor.Client.Accounts
         private const float DockHeight = 142;
         private const float HubContentBottom = DockHeight + 40;
         private const float HubStatusHeight = 78;
-        private const double EnergySyncSeconds = 30;
         private static readonly (HubPage Page, HubIcon Icon, string Name)[] HubTabs =
         {
             (HubPage.Shop, HubIcon.Shop, "Магазин"),
@@ -118,7 +117,7 @@ namespace VaticanDefendor.Client.Accounts
 
             double now = Time.realtimeSinceStartupAsDouble;
             UpdateEnergyTimer(now);
-            if (!_energyRefreshPending && now >= _nextEnergyRefreshAt && now >= _presenter.EnergyRetryAt(_hubAccount.Profile.accountId))
+            if (!_operationInProgress && !_energyRefreshPending && now >= _nextEnergyRefreshAt && now >= _presenter.EnergyRetryAt(_hubAccount.Profile.accountId))
             {
                 _ = RefreshHubEnergy(_hubAccount);
             }
@@ -161,11 +160,20 @@ namespace VaticanDefendor.Client.Accounts
         {
             _hubAccount.Energy = energy;
             bool regenerating = energy != null && energy.currentEnergy < energy.maxEnergy && energy.nextRegenInMs > 0;
-            double delay = regenerating ? energy.nextRegenInMs / 1000.0 : EnergySyncSeconds;
-            _energyRegenAt = regenerating ? receivedAt + delay : 0;
+            _energyRegenAt = regenerating ? receivedAt + energy.nextRegenInMs / 1000.0 : 0;
             double retryAt = _presenter.EnergyRetryAt(_hubAccount.Profile.accountId);
-            _nextEnergyRefreshAt = retryAt > receivedAt ? retryAt : receivedAt +
-                (energy == null ? OnlineAccountPresenter.EnergyRetrySeconds : Math.Clamp(delay, 1, EnergySyncSeconds));
+            if (retryAt > receivedAt)
+            {
+                _nextEnergyRefreshAt = retryAt;
+            }
+            else if (energy == null || energy.currentEnergy < energy.maxEnergy && !regenerating)
+            {
+                _nextEnergyRefreshAt = receivedAt + OnlineAccountPresenter.EnergyRetrySeconds;
+            }
+            else
+            {
+                _nextEnergyRefreshAt = regenerating ? Math.Max(receivedAt + 1, _energyRegenAt) : double.PositiveInfinity;
+            }
             RenderHubEnergy();
         }
 
@@ -254,7 +262,14 @@ namespace VaticanDefendor.Client.Accounts
                     Run(_presenter.LoadPrestige, "");
                     break;
                 case HubPage.Profile:
-                    ShowHubProfile();
+                    if (_hubAccount == null)
+                    {
+                        ShowHubProfile(null, null, null);
+                    }
+                    else
+                    {
+                        Run(_presenter.OpenProfile, "");
+                    }
                     break;
                 case HubPage.Settings:
                     ShowHubSettings();

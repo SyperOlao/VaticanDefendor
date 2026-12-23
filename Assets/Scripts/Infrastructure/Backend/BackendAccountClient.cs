@@ -39,6 +39,7 @@ namespace VaticanDefendor.Backend
     {
         public string accountId;
         public long currentEnergy;
+        public long stateVersion;
         public int maxEnergy;
         public int runCost;
         public long nextRegenInMs;
@@ -50,7 +51,53 @@ namespace VaticanDefendor.Backend
         public int currentLevel;
         public long nextLevelTotalXp;
     }
-    [Serializable] public sealed class WalletSnapshot { public string accountId; public string currencyId; public long balance; public long revision; }
+    [Serializable] public sealed class WalletSnapshot
+    {
+        public string accountId;
+        public string currencyId;
+        public long balance;
+        public long revision;
+        public CurrencyBalance[] balances;
+    }
+    [Serializable] public sealed class CurrencyBalance { public string currencyId; public long balance; public long revision; }
+    [Serializable] public sealed class CurrencyShop { public CurrencyOffer[] offers; }
+    [Serializable] public sealed class CurrencyOffer
+    {
+        public string caseId;
+        public string kind;
+        public long price;
+        public long quantity;
+    }
+    [Serializable] public sealed class OpenCaseRequest { public string requestKey; public string paymentMode; }
+    [Serializable] public sealed class CaseOpening
+    {
+        public string requestKey;
+        public string openingId;
+        public string caseId;
+        public string paymentMode;
+        public string status;
+        public CasePayment paymentReceipt;
+        public CaseReward[] lines;
+    }
+    [Serializable] public sealed class CasePayment { public string code; public string outcome; }
+    [Serializable] public sealed class CaseReward
+    {
+        public string status;
+        public string rewardType;
+        public string rewardRef;
+        public long quantity;
+        public CaseGrant receipt;
+    }
+    [Serializable] public sealed class CaseGrant
+    {
+        public string[] weaponInstanceIds;
+        public int inventoryRevision;
+        public string accountId;
+        public long currentEnergy;
+        public int maxEnergy;
+        public int runCost;
+        public long stateVersion;
+    }
     [Serializable] internal sealed class ProfileNameUpdate { public int expectedVersion; public string displayName; }
     [Serializable] internal sealed class ProfileUpdate { public int expectedVersion; public string displayName; public string avatarAssetKey; }
     [Serializable] internal sealed class RefreshCredential { public string refreshToken; }
@@ -147,6 +194,12 @@ namespace VaticanDefendor.Backend
         {
             if (action != "login" && action != "register" && action != "recover")
                 throw new ArgumentException("Unsupported account action.");
+            if ((action == "login" || action == "register") &&
+                _baseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                // Establish TLS before sending credentials. A lost POST response is ambiguous.
+                using var connection = await GetForEntryAsync("/health/live", null, cancel);
+            }
             if (action == "register" && !string.IsNullOrEmpty(AccessToken))
             {
                 string identityJson = await RequestAsync(HttpMethod.Get, "/v1/auth/me", null, cancel);
@@ -163,6 +216,35 @@ namespace VaticanDefendor.Backend
             AccountSession result = JsonUtility.FromJson<AccountSession>(json);
             Adopt(result);
             return result;
+        }
+
+        private async Task<HttpResponseMessage> GetForEntryAsync(string path, string token, CancellationToken cancel)
+        {
+            // A cold connection can stall during TLS. Retry only small, read-only entry requests.
+            // Any HTTP response ends the retry loop, including auth errors and rate limits.
+            const int maxAttempts = 5;
+            for (int attempt = 1; ; attempt++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                timeout.CancelAfter(TimeSpan.FromSeconds(attempt == maxAttempts ? 6 : 3));
+                try
+                {
+                    return await SendOnceAsync(HttpMethod.Get, path, null, token, timeout.Token);
+                }
+                catch (OperationCanceledException) when (!cancel.IsCancellationRequested && timeout.IsCancellationRequested)
+                {
+                    if (attempt == maxAttempts)
+                    {
+                        throw new TimeoutException("Сервер входа не ответил вовремя. Повторите попытку.");
+                    }
+                }
+                catch (HttpRequestException) when (attempt < maxAttempts && !cancel.IsCancellationRequested)
+                {
+                    // A connection can also close before the handshake finishes.
+                }
+                await Task.Delay(200 * attempt, cancel);
+            }
         }
 
         public async Task<string> RequestAsync(HttpMethod method, string path, string body,
@@ -244,13 +326,23 @@ namespace VaticanDefendor.Backend
             _expiresAt = expiresAt.AddSeconds(-30);
         }
 
-        private async Task<string> SendAsync(HttpMethod method, string path, string body,
+        private async Task<HttpResponseMessage> SendOnceAsync(HttpMethod method, string path, string body,
             string token, CancellationToken cancel)
         {
             using var request = new HttpRequestMessage(method, _baseUrl + path);
             if (!string.IsNullOrEmpty(token)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             if (body != null) request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-            using HttpResponseMessage response = await _http.SendAsync(request, cancel);
+            return await _http.SendAsync(request, cancel);
+        }
+
+        private async Task<string> SendAsync(HttpMethod method, string path, string body,
+            string token, CancellationToken cancel)
+        {
+            // Continuing an existing session starts with the profile itself, without a separate probe.
+            bool entryRead = method == HttpMethod.Get && path is "/v1/profile" or "/v1/profile/avatars";
+            using HttpResponseMessage response = entryRead
+                ? await GetForEntryAsync(path, token, cancel)
+                : await SendOnceAsync(method, path, body, token, cancel);
             string json = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
             {

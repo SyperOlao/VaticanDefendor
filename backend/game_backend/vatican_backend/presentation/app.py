@@ -27,6 +27,7 @@ def create_app(settings=None, *, auth_gateway=None, inventory_gateway=None, deli
     async def lifespan(app):
         try:
             container.get(WeaponDefinitionsUseCases).register_catalog()
+            container.get(CaseUseCases).register_shop()
             yield
         finally:
             container.close()
