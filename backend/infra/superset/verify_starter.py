@@ -46,6 +46,13 @@ def verify(admin):
         assert wood[:5] == (2,0,2,1,100) and weapon[:5] == (2,0.5,2,0.5,0)
         assert math.isclose(wood[5],100*(1-math.sqrt(2)*3.8416/5.8416),abs_tol=1e-6)
         assert math.isclose(wood[6],100) and weapon[5] < 0 < weapon[6]
+        # Historical probes must not claim a grant that shared initialization overwrote.
+        admin.command(f"INSERT INTO {scratch}.starter_joins SELECT '{players[5]}','{runs[5]}',"
+                      "toUnixTimestamp('2026-12-23 15:36:00','UTC') * 1000,150,'sword.common'")
+        admin.insert(scratch + '.starter_roster', [[players[5], 'reset', 'AA', 150, 'sword.common', 1]],
+                     column_names=['player_id','test_login','arm','wood','weapon','pilot'])
+        audit = f"SELECT mismatch, received FROM {scratch}.starter_results WHERE test_login='reset'"
+        assert admin.query(audit).first_row == (1, 'Сброс карты / sword.common')
         print('Starter joins, missing outcomes, retries, isolation and intervals passed')
     finally:
         admin.command('DROP DATABASE ' + scratch)

@@ -43,11 +43,14 @@ namespace VaticanDefendor.Server
         }
 
         internal static void Apply(ServerAssignment assignment, WeaponInventory inventory,
-            ref RunEconomyState state, ServerApprovalSystem approval)
+            ref RunEconomyState state, int pilotBaseline, ServerApprovalSystem approval)
         {
             if (!assignment.weaponsJson.Contains("\"StarterTestId\""))
             {
-                state.Wood = InitialWood(assignment, inventory, checked((int)state.Wood), approval);
+                if (PilotWood(assignment, inventory, pilotBaseline, approval) is int wood)
+                {
+                    state.Resources = new ResourceAmounts(wood, 0, 0);
+                }
                 return;
             }
 
@@ -69,25 +72,25 @@ namespace VaticanDefendor.Server
                 $"wood={kit.StarterWood} stone={kit.StarterStone} iron={kit.StarterIron} weapon={weapon}");
         }
 
-        private static int InitialWood(ServerAssignment assignment, WeaponInventory inventory,
+        private static int? PilotWood(ServerAssignment assignment, WeaponInventory inventory,
             int standard, ServerApprovalSystem approval)
         {
             string path = Environment.GetEnvironmentVariable("VD_STARTER_TEST_FILE");
             if (string.IsNullOrEmpty(path) || assignment.campaignStage != 1)
             {
-                return standard;
+                return null;
             }
             try
             {
                 var roster = JsonUtility.FromJson<StarterExperiment>(File.ReadAllText(path));
                 if (roster.release != assignment.contentReleaseId)
                 {
-                    return standard;
+                    return null;
                 }
                 var entry = Array.Find(roster.participants, p => p.accountId == assignment.accountId);
                 if (entry == null || (entry.wood != standard && entry.wood != standard * 2))
                 {
-                    return standard;
+                    return null;
                 }
                 var first = Array.Find(inventory.Weapons, w => w.InstanceId == inventory.Loadout[0]);
                 var exposure = new Exposure
@@ -103,7 +106,7 @@ namespace VaticanDefendor.Server
             catch (Exception error)
             {
                 Debug.LogError($"[StarterTest] Invalid roster or loadout: {error.Message}");
-                return standard;
+                return null;
             }
         }
 
