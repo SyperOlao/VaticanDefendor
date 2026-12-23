@@ -155,20 +155,24 @@ namespace VaticanDefendor.Client.Accounts
 
             Text heading = ShopHeading(header, "Title", title, 53, relief: true);
             Place(heading.rectTransform, Vector2.zero, Vector2.one, badgeLeft + 85, 10, showWallet ? -180 : -8, -10);
-            if (showWallet && balance is long prestige)
+            if (showWallet && balance is long amount)
             {
-                AccountReliefGraphic walletPlate = AddReliefGraphic(header, crystals ? "CrystalBalance" : "PrestigeBalance");
-                walletPlate.ConfigurePlate();
-                RectTransform wallet = walletPlate.rectTransform;
-                Place(wallet, BottomRight, TopRight, -164, 14, 0, -10);
-                Text label = ShopLabel(wallet, "Currency", crystals ? "Кристаллы" : "Престиж", 17, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleCenter);
-                Place(label.rectTransform, TopLeft, TopRight, 37, -29, -8, -7);
-                RectTransform value = ShopPrice(wallet, "Balance", FormatPrestige(prestige), 30, crystals ? ShopIcon.Crystal : ShopIcon.Prestige);
-                Place(value, Vector2.zero, TopRight, 10, 8, -10, -24);
+                AddWalletBadge(header, amount, crystals);
             }
 
             RectTransform rule = ShopPanel(header, "HeaderRule", SiegeUiTheme.Line);
             Place(rule, Vector2.zero, BottomRight, 0, 0, 0, 2);
+        }
+
+        private void AddWalletBadge(RectTransform header, long amount, bool crystals)
+        {
+            RectTransform wallet = ReliefPanel(header, crystals ? "CrystalBalance" : "PrestigeBalance");
+            Place(wallet, TopRight, TopRight, -164, -80, 0, -10);
+            Text label = ShopLabel(wallet, "Currency", crystals ? "Кристаллы" : "Престиж", 17,
+                SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleCenter);
+            Place(label.rectTransform, TopLeft, TopRight, 37, -29, -8, -7);
+            RectTransform value = ShopPrice(wallet, "Balance", FormatPrestige(amount), 30, crystals ? ShopIcon.Crystal : ShopIcon.Prestige);
+            Place(value, Vector2.zero, TopRight, 10, 8, -10, -24);
         }
 
         public void ShowShopUnavailable()
@@ -271,15 +275,16 @@ namespace VaticanDefendor.Client.Accounts
             RectTransform content = ShopTabs(currency: true);
             foreach (CurrencyOffer offer in catalog.offers)
             {
-                bool free = offer.kind == "gems";
+                bool topUp = offer.kind == "gems";
                 bool available = balance >= offer.price;
-                RectTransform card = ReliefPanel(content, "Offer " + offer.kind, free);
+                RectTransform card = ReliefPanel(content, "Offer " + offer.kind, topUp);
                 card.gameObject.AddComponent<LayoutElement>().preferredHeight = 154;
                 ShopIcon icon = offer.kind switch
                 {
                     "gems" => ShopIcon.Crystal,
                     "prestige" => ShopIcon.Prestige,
                     "energy" => ShopIcon.Energy,
+                    "weapon" => ShopIcon.WeaponCase,
                     _ => ShopIcon.Shop
                 };
                 AccountReliefGraphic frame = AddReliefGraphic(card, "Artwork");
@@ -288,9 +293,9 @@ namespace VaticanDefendor.Client.Accounts
                 Place(AddReliefIcon(frame.transform, icon).rectTransform, Vector2.zero, Vector2.one, 8, 8, -8, -8);
                 Text title = ShopHeading(card, "OfferTitle", CurrencyTitle(offer), 36, relief: true);
                 Place(title.rectTransform, Vector2.zero, Vector2.one, 148, 77, -192, -13);
-                if (free)
+                if (topUp)
                 {
-                    Text note = ShopLabel(card, "Test purchase", "Без оплаты и лимита", 21,
+                    Text note = ShopLabel(card, "Test purchase", "Тестовая покупка без списания", 21,
                         SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.MiddleLeft);
                     FitCardText(note);
                     Place(note.rectTransform, Vector2.zero, BottomRight, 149, 22, -190, 75);
@@ -300,9 +305,12 @@ namespace VaticanDefendor.Client.Accounts
                     RectTransform price = ShopPrice(card, "Price", FormatPrestige(offer.price), 31, ShopIcon.Crystal);
                     Place(price, Vector2.zero, BottomRight, 148, 22, -190, 75);
                 }
-                string action = free ? "Получить" : offer.kind == "weapon" ? "Открыть" : "Купить";
+                string action = topUp
+                    ? offer.testPriceUsd > 0 ? $"Купить за {offer.testPriceUsd} $" : "Получить"
+                    : offer.kind == "weapon" ? "Открыть" : "Купить";
                 Button buy = ShopAction(card, "Buy " + offer.kind, available ? action : "Мало кристаллов",
-                    () => _presenter.ConfirmCurrency(offer), available, relief: true);
+                    topUp ? () => Run(() => _presenter.BuyCurrency(offer), "Пополняем баланс…")
+                          : () => _presenter.ConfirmCurrency(offer), available, relief: true);
                 buy.interactable = available;
                 Place((RectTransform)buy.transform, BottomRight, TopRight, -182, 38, -16, -38);
             }
@@ -321,15 +329,15 @@ namespace VaticanDefendor.Client.Accounts
         internal void ShowCurrencyConfirmation(CurrencyOffer offer, long balance)
         {
             ClearShop("Покупка", balance, () => Run(_presenter.LoadCurrencyShop), crystals: true);
-            string note = offer.kind == "gems"
-                ? "Тестовое пополнение без оплаты. Можно повторять."
-                : $"Цена в кристаллах — {FormatPrestige(offer.price)}. Останется {FormatPrestige(balance - offer.price)}.";
-            if (offer.kind == "weapon")
+            string note = offer.kind switch
             {
-                note += "\nВ инвентарь попадёт одно случайное оружие.";
-            }
+                "weapon" when offer.rarityWeights is { Length: > 0 } => FormatCaseOdds(offer),
+                "weapon" => "Редкое оружие выпадает с шансом 80 %,\nэпическое — с шансом 20 %.\n" +
+                    "После 4 редких подряд выпадет эпическое.",
+                _ => $"Цена в кристаллах — {FormatPrestige(offer.price)}. Останется {FormatPrestige(balance - offer.price)}."
+            };
             ShopState(CurrencyTitle(offer), note, offer.kind == "weapon" ? "Купить и открыть" : "Подтвердить",
-                () => Run(() => _presenter.BuyCurrency(offer)), offer.kind == "weapon" ? ShopIcon.Shop : ShopIcon.Crystal);
+                () => Run(() => _presenter.BuyCurrency(offer)), offer.kind == "weapon" ? ShopIcon.WeaponCase : ShopIcon.Crystal);
         }
 
         internal void UpdateShopEnergy(PlayerEnergy energy, double receivedAt)
@@ -351,7 +359,7 @@ namespace VaticanDefendor.Client.Accounts
             SetStatus($"{label} +{FormatPrestige(reward.quantity)}");
         }
 
-        internal void ShowWeaponDrop(WeaponConfiguration weapon, int level)
+        private void ShowWeaponDrop(WeaponConfiguration weapon, int level)
         {
             ClearShop("Кейс открыт", back: () => Run(_presenter.LoadCurrencyShop));
             RectTransform card = ReliefPanel(CreateShopList(), "Weapon reward", true);
@@ -396,16 +404,10 @@ namespace VaticanDefendor.Client.Accounts
             Place(buy.GetComponent<RectTransform>(), new Vector2(0.52f, 0), BottomRight, 0, 13, -14, 77);
         }
 
-        private void AddWeaponSummary(RectTransform card, WeaponConfiguration definition, string title,
-            string imageUrl, int? level = null)
+        private void AddWeaponImage(RectTransform artwork, WeaponConfiguration definition, string imageUrl)
         {
-            var split = new Vector2(0.30f, 1);
-            AccountReliefGraphic artwork = AddReliefGraphic(card, "Weapon artwork");
-            artwork.ConfigureWeaponFrame(definition.Rarity);
-            Place(artwork.rectTransform, TopLeft, split, 16, 10 - WeaponSummaryHeight, -2, -15);
-
             var frame = new GameObject("Artwork frame", typeof(RectTransform));
-            frame.transform.SetParent(artwork.transform, false);
+            frame.transform.SetParent(artwork, false);
             Place((RectTransform)frame.transform, Vector2.zero, Vector2.one, 10, 32, -10, -9);
             var imageObject = new GameObject("Weapon image", typeof(RectTransform), typeof(RawImage), typeof(AspectRatioFitter));
             imageObject.transform.SetParent(frame.transform, false);
@@ -415,6 +417,17 @@ namespace VaticanDefendor.Client.Accounts
             var image = imageObject.GetComponent<RawImage>();
             AddWeaponFallback(image, definition);
             StartCoroutine(LoadWeaponImage(imageUrl, image));
+        }
+
+        private void AddWeaponSummary(RectTransform card, WeaponConfiguration definition, string title,
+            string imageUrl, int? level = null)
+        {
+            var split = new Vector2(0.30f, 1);
+            AccountReliefGraphic artwork = AddReliefGraphic(card, "Weapon artwork");
+            artwork.ConfigureWeaponFrame(definition.Rarity);
+            Place(artwork.rectTransform, TopLeft, split, 16, 10 - WeaponSummaryHeight, -2, -15);
+
+            AddWeaponImage(artwork.rectTransform, definition, imageUrl);
 
             RectTransform details = ShopPanel(card, "Weapon details", Color.clear);
             Place(details, split, TopRight, 13, -WeaponSummaryHeight, -18, 0);
@@ -527,7 +540,8 @@ namespace VaticanDefendor.Client.Accounts
             ShopIcon icon = ShopIcon.Shop)
         {
             RectTransform state = ReliefPanel(CreateShopList(), "ShopState");
-            state.gameObject.AddComponent<LayoutElement>().preferredHeight = callback != null ? 250 : 164;
+            float extraHeight = icon == ShopIcon.WeaponCase ? 34 : 0;
+            state.gameObject.AddComponent<LayoutElement>().preferredHeight = (callback != null ? 250 : 164) + extraHeight;
             RectTransform badge = ReliefPanel(state, "State badge");
             Place(badge, TopLeft, TopLeft, 17, -122, 113, -24);
             Place(AddReliefIcon(badge, icon).rectTransform, Vector2.zero, Vector2.one, 7, 8, -7, -6);
@@ -537,7 +551,7 @@ namespace VaticanDefendor.Client.Accounts
             {
                 Text detail = ShopLabel(state, "StateDescription", description, 23, SiegeUiTheme.Muted, FontStyle.Normal, TextAnchor.UpperLeft);
                 FitCardText(detail);
-                Place(detail.rectTransform, TopLeft, TopRight, 129, -151, -22, -82);
+                Place(detail.rectTransform, TopLeft, TopRight, 129, -151 - extraHeight, -22, -82);
             }
             if (callback != null)
             {

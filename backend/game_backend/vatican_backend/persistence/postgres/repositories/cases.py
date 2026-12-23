@@ -34,6 +34,21 @@ class CasesRepository:
             'guaranteedRarity':row.guaranteed_rarity,'drops':[{'entryIndex':d.entry_index,'rarity':d.rarity,
                 'weight':d.weight,'reward':rewards.bundle_snapshot(d.reward_bundle_id)} for d in drops]})
 
+    def latest_shop(self, *, lock=False):
+        if lock:
+            self.session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended('currency-shop', 0))))
+        # Version IDs are immutable. Decimal suffixes sort numerically by length, then text.
+        return self.session.scalar(select(Ruleset.id).where(
+            Ruleset.status == RulesetStatus.PUBLISHED,
+            Ruleset.id.startswith('currency-shop-v'),
+            select(CaseDefinition.id).where(CaseDefinition.ruleset_id == Ruleset.id,
+                                            CaseDefinition.code == 'shop.weapon').exists()
+        ).order_by(func.length(Ruleset.id).desc(), Ruleset.id.desc()).limit(1))
+
+    def shop_definitions(self, version):
+        ids = self.session.scalars(select(CaseDefinition.id).where(CaseDefinition.ruleset_id == version)).all()
+        return tuple(self.definition(identity) for identity in ids)
+
     def publish_shop(self, offers):
         rewards = LevelRewardsRepository(self.session)
         version = offers[0].ruleset_id

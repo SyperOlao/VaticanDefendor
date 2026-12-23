@@ -139,7 +139,11 @@ namespace VaticanDefendor.Client.Accounts
                     await LoadWeapons();
                     await EnsureShopWallet();
                     OwnedWeapon weapon = _weapons.Weapons.Single(item => item.InstanceId == GrantedWeaponInstanceId);
-                    _view.ShowWeaponDrop(_weapons.Configurations.Single(w => w.Id == weapon.ConfigurationId), weapon.Level);
+                    WeaponConfiguration granted = _weapons.Configurations.Single(w => w.Id == weapon.ConfigurationId);
+                    string[] ids = result.result?.weaponPool ?? Array.Empty<string>();
+                    WeaponConfiguration[] pool = _weapons.Configurations
+                        .Where(item => item != null && ids.Contains(item.Id)).ToArray();
+                    _view.ShowCaseOpening(granted, weapon.Level, pool);
                 }
                 else
                 {

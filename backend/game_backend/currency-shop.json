@@ -1,6 +1,6 @@
 {
-  "version": 1,
-  "testGems": 100,
+  "version": 2,
+  "testGems": 250,
   "prestige": { "price": 20, "quantity": 200 },
   "energy": { "price": 10, "quantity": 25 },
   "weaponCase": {

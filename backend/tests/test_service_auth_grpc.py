@@ -65,7 +65,7 @@ def test_guest_upgrade_fresh_roles_revocation_and_service_failures(package, auth
             with pytest.raises(error_type) as error:
                 bad_gateway.authenticate(value['accessToken'])
             assert error.value.status_code == 503
-            if package == 'vatican_shop':
+            if package in ('vatican_shop', 'vatican_backend'):
                 assert gateway.authenticate(value['accessToken']).roles == ()
                 with db.begin() as connection:
                     connection.execute(text('INSERT INTO roles (code,description) VALUES (:code, :description) ON CONFLICT DO NOTHING'),

@@ -22,7 +22,10 @@ class AuthHttpGateway:
             body = response.json()
             if not isinstance(body, dict) or type(body.get("isGuest")) is not bool:
                 raise ValueError()
-            return Principal(UUID(body["accountId"]), body["isGuest"])
+            roles = body.get("roles", [])
+            if not isinstance(roles, list) or not all(isinstance(role, str) for role in roles):
+                raise ValueError()
+            return Principal(UUID(body["accountId"]), body["isGuest"], tuple(roles))
         except (ValueError, TypeError, KeyError):
             raise ApplicationError(503, "Auth returned an invalid response") from None
 

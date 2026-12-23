@@ -61,8 +61,13 @@ namespace VaticanDefendor.Backend
     }
     [Serializable] public sealed class CurrencyBalance { public string currencyId; public long balance; public long revision; }
     [Serializable] public sealed class CurrencyShop { public CurrencyOffer[] offers; }
+    [Serializable] public sealed class RarityWeight { public string rarity; public long weight; }
     [Serializable] public sealed class CurrencyOffer
     {
+        public int testPriceUsd;
+        public RarityWeight[] rarityWeights;
+        public int pityThreshold;
+        public string guaranteedRarity;
         public string caseId;
         public string kind;
         public long price;
@@ -78,7 +83,9 @@ namespace VaticanDefendor.Backend
         public string status;
         public CasePayment paymentReceipt;
         public CaseReward[] lines;
+        public CaseDraw result;
     }
+    [Serializable] public sealed class CaseDraw { public string[] weaponPool; }
     [Serializable] public sealed class CasePayment { public string code; public string outcome; }
     [Serializable] public sealed class CaseReward
     {

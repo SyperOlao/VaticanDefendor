@@ -90,11 +90,18 @@ namespace VaticanDefendor.Client.Accounts
 
         private static void DrawEnergy(IconMesh art)
         {
-            art.Face(0xaa6843, 0x754330, new(15, 32), new(-23, -3), new(-5, -6), new(-14, -36));
-            art.Face(0xba7947, 0x7f492e, new(31, 10), new(11, 8), new(-14, -36));
-            art.Face(0xffe4a1, 0xdb982d, new(12, 37), new(-27, 0), new(-4, 0));
-            art.Face(0xffedb4, 0xd89b3d, new(-4, 0), new(-18, -33), new(27, 14), new(6, 14));
-            art.Face(0xe6b057, 0xc18037, new(27, 14), new(6, 14), new(-18, -33));
+            // Split the concave silhouette across the waist so both halves share an edge.
+            art.Face(0xffdb70, 0x9b4518, new(-32, -8), new(-6, 37), new(26, 40), new(9, 11), new(-7, -6));
+            art.Face(0xf39224, 0x863217, new(-7, -6), new(9, 11), new(34, 13), new(-21, -42));
+            art.Face(0xfffbc1, 0xffc333, new(-32, -5), new(-6, 37), new(26, 40), new(5, 9), new(-4, -3));
+            art.Face(0xffef86, 0xffad1c, new(-4, -3), new(5, 9), new(33, 13), new(-21, -39));
+
+            art.Face(0xffef68, 0xffb108, new(-25, -1), new(-4, 33), new(18, 35), new(0, 5), new(-1, 1));
+            art.Face(0xffb419, 0xf07609, new(18, 35), new(26, 40), new(5, 9), new(0, 5));
+            art.Face(0xffd12a, 0xff8a0a, new(-1, 1), new(0, 5), new(23, 9), new(-14, -29));
+            art.Face(0xffaa12, 0xe8600a, new(23, 9), new(33, 13), new(-21, -39), new(-14, -29));
+            art.Solid(0xffffd4, new(-27, -2), new(-6, 37), new(16, 39), new(-3, 32));
+            art.Solid(0xfff59c, new(-1, 1), new(-14, -29), new(-4, -3), new(-24, -2));
         }
 
         private static void DrawGear(IconMesh art)

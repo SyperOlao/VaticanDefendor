@@ -323,7 +323,7 @@ def claim_level_reward(claim_id: ClaimId, request: Request, use_case: FromDishka
 @router.get('/v1/currency-shop', dependencies=[Depends(bearer)])
 @inject_sync
 def currency_shop(request: Request, use_case: FromDishka[CaseUseCases], access: FromDishka[AuthenticatePlayer]):
-    return use_case.currency_shop(access.execute(request.headers.get('authorization')).account_id)
+    return use_case.currency_shop(access.execute(request.headers.get('authorization')))
 
 
 @router.get('/v1/cases')
@@ -338,7 +338,7 @@ def case_catalog(use_case: FromDishka[CaseUseCases], limit: int = Query(default=
 def open_case(case_id: CaseId, body: OpenCase, request: Request, use_case: FromDishka[CaseUseCases],
               access: FromDishka[AuthenticatePlayer]):
     principal = access.execute(request.headers.get('authorization'))
-    result = use_case.open(principal.account_id,case_id,body.requestKey,body.paymentMode)
+    result = use_case.open(principal, case_id, body.requestKey, body.paymentMode)
     return JSONResponse(result,status_code=200 if result['status'] in (OpeningStatus.COMPLETED,OpeningStatus.REJECTED) else 202)
 
 

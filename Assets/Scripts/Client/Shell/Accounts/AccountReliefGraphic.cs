@@ -140,6 +140,7 @@ namespace VaticanDefendor.Client.Accounts
             switch (_symbol)
             {
                 case Symbol.Shop: DrawChest(art); break;
+                case Symbol.WeaponCase: DrawWeaponCase(art); break;
                 case Symbol.Rating: DrawTrophy(art); break;
                 case Symbol.Home: DrawAbbey(art); break;
                 case Symbol.Prestige: DrawGem(art); break;
@@ -280,6 +281,36 @@ namespace VaticanDefendor.Client.Accounts
                 new(26, 12), new(26, -25));
             art.Face(0xffdd9a, 0x966138, new(-10, 7), new(6, 7), new(10, 2), new(10, -9), new(-2, -17), new(-11, -9), new(-11, 2));
             art.Solid(0x44292a, new(-5, 0), new(2, 0), new(3, -5), new(1, -9), new(-3, -9), new(-5, -4));
+        }
+
+        private static void DrawWeaponCase(IconMesh art)
+        {
+            art.Cut(new Rect(-36, -29, 72, 53), 9, 0xffdf8c, 0x99512c);
+            art.Cut(new Rect(-32, -25, 64, 45), 7, 0x9960d8, 0x341e59);
+            art.Box(-31, -23, 31, 4, 0x643da4, 0x281a4d);
+            art.Box(-36, 2, 36, 8, 0xffda83, 0xaf5c2a);
+            art.Box(-35, 0, 35, 2, 0x371b3b, 0x24172f);
+            art.Box(-18, 9, -12, 21, 0xffd988, 0xb2733e);
+            art.Box(12, 9, 18, 21, 0xffd988, 0xb2733e);
+
+            DrawCaseSword(art, -1);
+            DrawCaseSword(art, 1);
+        }
+
+        private static void DrawCaseSword(IconMesh art, int side)
+        {
+            Vector2 Point(int x, int y) => new(side * x, y);
+
+            art.Solid(0x20182f, Point(-28, -12), Point(20, 36), Point(40, 41),
+                Point(35, 21), Point(-12, -27));
+            art.Face(0xffffef, 0x91afcd, Point(-25, -12), Point(21, 34), Point(38, 39), Point(-18, -18));
+            art.Face(0xbdeaff, 0x355486, Point(-18, -18), Point(38, 39), Point(33, 22), Point(-12, -24));
+            art.Solid(0xffffff, Point(10, 11), Point(21, 27), Point(38, 39));
+            art.Face(0xe27650, 0x792945, Point(-38, -30), Point(-23, -15), Point(-15, -23), Point(-30, -38));
+            art.Face(0xffdf87, 0xb65721, Point(-41, -33), Point(-34, -26), Point(-26, -34), Point(-33, -41));
+            art.Face(0xffeaa0, 0xd07826, Point(-36, -7), Point(-30, -1), Point(-1, -30), Point(-7, -36));
+            art.Face(0xffffce, 0xdf8d32, Point(-27, -18), Point(-18, -9), Point(-9, -18), Point(-18, -27));
+            art.Face(0xff8486, 0x9e153b, Point(-23, -18), Point(-18, -13), Point(-13, -18), Point(-18, -23));
         }
 
         private static void DrawTrophy(IconMesh art)
@@ -480,12 +511,29 @@ namespace VaticanDefendor.Client.Accounts
 
         private static void DrawCrystal(IconMesh art)
         {
-            art.Face(0xd0faff, 0x2a466a, new(-29, 13), new(1, 41), new(29, 14), new(20, -23), new(-4, -41), new(-25, -19));
-            art.Face(0x9feafa, 0x3186ae, new(-25, 12), new(1, 36), new(-8, 8), new(-21, -17));
-            art.Face(0xbaffff, 0x56caef, new(1, 36), new(25, 13), new(12, 6), new(-8, 8));
-            art.Face(0x62dcfa, 0x3371b2, new(-8, 8), new(12, 6), new(-4, -36), new(-21, -17));
-            art.Face(0x408eca, 0x223d8a, new(12, 6), new(25, 13), new(17, -21), new(-4, -36));
-            art.Solid(0xf0ffff, new(-8, 8), new(2, 7), new(-6, 4), new(-15, -7));
+            art.Face(0xd9ffff, 0x284fb5, new(6, 41), new(32, 19), new(23, -20),
+                new(-6, -41), new(-32, -19), new(-23, 20));
+
+            Vector2 top = new(6, 37), upperRight = new(28, 18), lowerRight = new(20, -18);
+            Vector2 bottom = new(-6, -37), lowerLeft = new(-28, -18), upperLeft = new(-20, 18);
+            Vector2 a = new(-10, 12), b = new(13, 16), c = new(7, -11), d = new(-16, -14);
+
+            art.Face(0xf2ffff, 0x6ee5ff, upperLeft, top, a);
+            art.Face(0xbfffff, 0x36c8ff, a, top, b);
+            art.Face(0x71eaff, 0x2685ee, top, upperRight, b);
+            art.Face(0xcaedff, 0x467cff, b, upperRight, c);
+            art.Face(0x3288ff, 0x3222a1, upperRight, lowerRight, c);
+            art.Face(0x93faff, 0x0e91e5, upperLeft, a, lowerLeft);
+            art.Face(0x43e2ff, 0x1758db, a, d, lowerLeft);
+            art.Face(0x69f7ff, 0x0076ed, a, b, c, d);
+            art.Face(0xb8ffff, 0x48eaff, a, b, new(0, 7), new(-14, -6));
+            art.Face(0x29baff, 0x3731cc, lowerLeft, d, bottom);
+            art.Face(0x1239c2, 0x18eaff, d, c, bottom);
+            art.Face(0x182cab, 0x7373ff, c, lowerRight, bottom);
+
+            // The highlight sits on the junction of the crown and the left facet.
+            art.Solid(0xffffff, new(-10, 12), new(-12, 14), new(-8, 26), new(-8, 14), new(1, 12),
+                new(-8, 10), new(-12, 1), new(-12, 10), new(-21, 12), new(-12, 14));
         }
 
         private static void DrawGem(IconMesh art)

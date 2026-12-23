@@ -6,3 +6,6 @@
 **/__pycache__
 **/*.pyc
 tests
+
+shop_console/node_modules
+shop_console/dist

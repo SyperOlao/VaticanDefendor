@@ -1,4 +1,5 @@
 from collections import defaultdict
+from decimal import Decimal
 from hashlib import sha256
 from uuid import UUID,uuid4
 from ..domain.prestige import PrestigeRules,PurchaseStatus,IDENTIFIER,MAX_AMOUNT
@@ -13,6 +14,13 @@ class PublishPrestige:
     def execute(self,rules: PrestigeRules):
         rules=PrestigeRules(rules.snapshot())
         with self.uow() as work:return {'rulesetId':rules.snapshot()['rulesetId'],'replayed':not work.prestige.publish(rules)}
+
+
+def victory_rate(work, settings, mode, target, default):
+    key, version = work.prestige.active_rules(settings.prestige_ruleset_id)
+    if not version:
+        return default
+    return work.prestige.limits(key).get(('prestige.' + mode, target), default)
 
 
 class PrestigeUseCases:
@@ -33,15 +41,70 @@ class PrestigeUseCases:
             'attempts':message.attempts,'lastError':message.last_error,'paymentReceipt':row.receipt,
             'result':row.result,'completedAt':row.completed_at.isoformat() if row.completed_at else None,'replayed':replayed}
 
+    def _editor(self, work, lock=False):
+        key, version = work.prestige.active_rules(self.settings.prestige_ruleset_id, lock=lock)
+        value = work.prestige.configuration(key) if key else None
+        if not value:
+            raise ApplicationError(503, 'Prestige configuration unavailable')
+        limits = work.prestige.limits(key) if version else {}
+        rates = {'dedicated': {k: v.per_church_level for k,v in self.settings.reward_policies.items()},
+                 'local': work.local_runs.prestige_rates()}
+        for mode, targets in rates.items():
+            for target in targets:
+                targets[target] = limits.get(('prestige.' + mode, target), targets[target])
+        return {**value, 'version': version, 'rates': rates,
+                'disabled': sorted(target for name,target in limits if name == 'prestige.disabled')}
+
+    def editor(self):
+        with self.uow() as work:
+            return self._editor(work)
+
+    def update(self, body):
+        with self.uow() as work:
+            current = self._editor(work, lock=True)
+            if (body['rulesetId'], body['version']) != (current['rulesetId'], current['version']):
+                raise ApplicationError(409, 'Prestige catalog changed')
+            version = current['version'] + 1
+            key = f'prestige-live-v{version}-{uuid4().hex}'
+            try:
+                rules = PrestigeRules(dict(schemaVersion=body['schemaVersion'], rulesetId=key, upgrades=body['upgrades']))
+            except ValueError:
+                raise ApplicationError(422, 'Invalid prestige upgrade levels') from None
+            def identities(items):
+                return {(u['code'],u['target'],u['stat']) for u in items}
+            codes = {u['code'] for u in current['upgrades']}
+            disabled = set(body['disabled'])
+            if identities(body['upgrades']) != identities(current['upgrades']) or not disabled <= codes:
+                raise ApplicationError(422, 'Unknown prestige upgrade')
+            limits = {('prestige.disabled', code): 0 for code in disabled}
+            if body['rates'].keys() != current['rates'].keys():
+                raise ApplicationError(422, 'Invalid reward modes')
+            for mode, targets in body['rates'].items():
+                if targets.keys() != current['rates'][mode].keys():
+                    raise ApplicationError(409, 'Reward policies changed')
+                for target, rate in targets.items():
+                    if not (0 if mode == 'local' else 1) <= rate <= 1_000_000:
+                        raise ApplicationError(422, 'Invalid victory reward')
+                    limits[('prestige.' + mode, target)] = rate
+            for (code, level), bonus in work.prestige.protected_bonuses().items():
+                item = rules.upgrade(code)
+                if item and level < len(item['levels']) and Decimal(item['levels'][level]['modifierValue']) <= bonus:
+                    raise ApplicationError(422, 'Prestige bonus conflicts with purchased level')
+            work.prestige.publish_live(self.settings.prestige_ruleset_id, version, rules, limits)
+            return {**rules.snapshot(), 'version': version, 'disabled': sorted(disabled), 'rates': body['rates']}
+
     def catalog(self,account):
         with self.uow() as work:
             self._lock(work,account)
-            key=self.settings.prestige_ruleset_id
+            key, version = work.prestige.active_rules(self.settings.prestige_ruleset_id)
+            limits = work.prestige.limits(key) if version else {}
             value=work.prestige.configuration(key) if key else None
             upgrades=[]
             if value:
                 rules=PrestigeRules(value)
                 for item in rules.snapshot()['upgrades']:
+                    if ('prestige.disabled', item['code']) in limits:
+                        continue
                     progress=work.prestige.progress(account,item['code']);level=progress.level if progress else 0
                     upgrades.append({**item,'currentLevel':level,'maxLevel':len(item['levels']),
                         'requiresReview':progress is not None and progress.bonus_snapshot is None,
@@ -74,7 +137,8 @@ class PrestigeUseCases:
                 if (prior.ruleset_id,prior.code,prior.from_level)!=(ruleset,code,expected_level):raise ApplicationError(409,'Prestige request payload changed')
                 return self._response(work,prior,True)
             not_created=GameErrorCode.PRESTIGE_PURCHASE_NOT_CREATED
-            if ruleset!=self.settings.prestige_ruleset_id:raise ApplicationError(409,'Prestige catalog changed',code=not_created)
+            current, version = work.prestige.active_rules(self.settings.prestige_ruleset_id, lock=True)
+            if ruleset != current or (version and ('prestige.disabled', code) in work.prestige.limits(current)):raise ApplicationError(409,'Prestige catalog changed',code=not_created)
             value=work.prestige.configuration(ruleset)
             if value is None:raise ApplicationError(503,'Prestige configuration unavailable')
             upgrade=PrestigeRules(value).upgrade(code)

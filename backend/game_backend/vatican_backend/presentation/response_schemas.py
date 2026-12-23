@@ -204,11 +204,20 @@ class LevelRewardList(BaseModel):
     offset: int
 
 
+class RarityWeight(BaseModel):
+    rarity: str
+    weight: int
+
+
 class CurrencyOffer(BaseModel):
     caseId: UUID
     kind: Literal['gems', 'prestige', 'energy', 'weapon']
     price: int
     quantity: int
+    testPriceUsd: int | None = Field(default=None, gt=0, description="Display only. No money is charged.")
+    rarityWeights: list[RarityWeight] | None = None
+    pityThreshold: int | None = None
+    guaranteedRarity: str | None = None
 
 
 class CurrencyShop(BaseModel):
