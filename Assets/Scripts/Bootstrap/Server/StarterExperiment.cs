@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using UnityEngine;
 using VaticanDefendor.Backend;
+using VaticanDefendor.RunEconomy;
 
 namespace VaticanDefendor.Server
 {
@@ -30,7 +31,45 @@ namespace VaticanDefendor.Server
         [SerializeField] private string release;
         [SerializeField] private Participant[] participants;
 
-        internal static int InitialWood(ServerAssignment assignment, WeaponInventory inventory,
+        // A reservation pins the test kit in the server-only combat snapshot.
+        [Serializable]
+        private sealed class MatchKit
+        {
+            public string StarterTestId;
+            public string StarterGroup;
+            public int StarterWood;
+            public int StarterStone;
+            public int StarterIron;
+        }
+
+        internal static void Apply(ServerAssignment assignment, WeaponInventory inventory,
+            ref RunEconomyState state, ServerApprovalSystem approval)
+        {
+            if (!assignment.weaponsJson.Contains("\"StarterTestId\""))
+            {
+                state.Wood = InitialWood(assignment, inventory, checked((int)state.Wood), approval);
+                return;
+            }
+
+            MatchKit kit = JsonUtility.FromJson<MatchKit>(assignment.weaponsJson);
+            if (!Guid.TryParse(kit.StarterTestId, out Guid experiment) ||
+                string.IsNullOrEmpty(kit.StarterGroup) ||
+                (uint)kit.StarterWood > 1000000 || (uint)kit.StarterStone > 1000000 ||
+                (uint)kit.StarterIron > 1000000)
+            {
+                throw new InvalidOperationException("Invalid starter kit in server assignment.");
+            }
+
+            state.Wood = kit.StarterWood;
+            state.Stone = kit.StarterStone;
+            state.Iron = kit.StarterIron;
+            string weapon = inventory.Weapons[0].ConfigurationId;
+            approval.OnFirstApproval = () => Debug.Log(
+                $"[StarterTest] test={experiment} group={kit.StarterGroup} run={assignment.runId} " +
+                $"wood={kit.StarterWood} stone={kit.StarterStone} iron={kit.StarterIron} weapon={weapon}");
+        }
+
+        private static int InitialWood(ServerAssignment assignment, WeaponInventory inventory,
             int standard, ServerApprovalSystem approval)
         {
             string path = Environment.GetEnvironmentVariable("VD_STARTER_TEST_FILE");

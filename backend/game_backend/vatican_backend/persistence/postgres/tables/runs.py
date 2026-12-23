@@ -43,6 +43,7 @@ class Run(IdentityMixin, CreatedAtMixin, Base):
     outcome: Mapped[str | None] = mapped_column(String(16))
     permanent_reward: Mapped[int] = mapped_column(BigInteger, server_default="0")
     reward_per_church_level: Mapped[int | None] = mapped_column(BigInteger)
+    starter_snapshot: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     weapon_snapshot: Mapped[dict | None] = mapped_column(JSONB)
     prestige_snapshot: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     xp_rules_snapshot: Mapped[dict | None] = mapped_column(JSONB)
@@ -55,6 +56,7 @@ class Run(IdentityMixin, CreatedAtMixin, Base):
         CheckConstraint("campaign_stage >= 1", name="campaign_stage"),
         CheckConstraint("reward_per_church_level >= 0", name="reward_rate_nonnegative"),
         Index("ix_runs_pending_expiry", "assignment_expires_at", postgresql_where=text("status = 'pending' AND started_at IS NULL")),
+        Index("starter_results", "account_id", "created_at", postgresql_where=text("starter_snapshot IS NOT NULL")),
         Index("runs_account_idx", "account_id", text("created_at DESC")),
         Index("runs_live_account_idx", "account_id", unique=True, postgresql_where=text("status IN ('pending', 'ready')")),
         Index("runs_live_server_idx", "server_id", unique=True, postgresql_where=text("status IN ('pending', 'ready')")),

@@ -7,6 +7,7 @@ from fastapi.security import HTTPBearer
 from sqlalchemy import text
 
 from ..application.catalog import PERMISSION_MAP
+from ..application.ports import UnitOfWorkFactory
 from ..application.access import (
     AuthorizeUseCase, CreatePermissionUseCase, CreateRoleUseCase, GrantRoleUseCase,
     ListAuditUseCase, ListPermissionsUseCase, ListRolesUseCase, RevokeRoleUseCase, UpdateRoleUseCase,
@@ -16,7 +17,7 @@ from ..application.use_cases import (
 )
 from ..migrate import SCHEMA_REVISION
 from ..persistence.postgres.database import Database
-from .access import AuthorizedRoute, bearer_token, require_permission
+from .access import AuthorizedRoute, bearer_token, require_permission, require_roles
 from .documentation import endpoint_docs
 from .errors import SchemaNotReady
 from .examples import ACCOUNT_ID, REQUEST_EXAMPLES
@@ -54,6 +55,15 @@ async def ready(database: FromDishka[Database]):
 @router.post("/v1/guests", response_model=GuestResponse, status_code=201, **endpoint_docs("create_guest"))
 async def create_guest(request: Request, use_case: FromDishka[CreateGuestUseCase]):
     return await use_case.execute(client_ip(request))
+
+
+@router.post("/v1/auth/experiment-logins", include_in_schema=False)
+@require_roles("ADMIN")
+async def experiment_logins(players: Annotated[list[UUID], Body(min_length=1, max_length=250)],
+                            response: Response, uow: FromDishka[UnitOfWorkFactory]):
+    response.headers["Cache-Control"] = "no-store"
+    async with uow() as work:
+        return await work.credentials.logins(players)
 
 
 @router.post("/v1/auth/register", response_model=CredentialResponse, status_code=201, **endpoint_docs("register"))

@@ -343,3 +343,14 @@ def test_additional_builtin_roles_follow_catalog_policy_without_repository_speci
     assert client.put(f"/v1/admin/accounts/{reader['accountId']}/roles/{roles['CATALOG_READER']['id']}", headers=headers(admin)).status_code == 200
     assert client.get("/v1/admin/roles", headers=headers(reader)).status_code == 200
     assert client.get("/v1/admin/permissions", headers=headers(reader)).status_code == 403
+
+
+def test_experiment_logins_are_admin_only(client):
+    player = register(client, "test_participant")
+    path = "/v1/auth/experiment-logins"
+    keys = [player["accountId"], str(uuid4())]
+    assert client.post(path, json=keys).status_code == 401
+    assert client.post(path, headers=headers(player), json=keys).status_code == 403
+    reply = client.post(path, headers=headers(admin_account(client)), json=keys)
+    assert reply.json() == {keys[0]: "test_participant"}
+    assert reply.headers["Cache-Control"] == "no-store"

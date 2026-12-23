@@ -1,3 +1,4 @@
+from .repositories.experiments import ExperimentsRepository
 from .repositories.prestige import PrestigeRepository
 from .repositories.content import ContentRepository
 from .repositories.cases import CasesRepository
@@ -22,6 +23,7 @@ class UnitOfWork:
     def __enter__(self):
         self._transaction = self.database.transaction()
         session = self._transaction.__enter__()
+        self.experiments = ExperimentsRepository(session)
         self.prestige = PrestigeRepository(session)
         self.content = ContentRepository(session)
         self.local_runs = LocalRunsRepository(session)

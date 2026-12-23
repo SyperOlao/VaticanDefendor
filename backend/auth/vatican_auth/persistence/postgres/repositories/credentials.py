@@ -21,6 +21,10 @@ class PostgresCredentialsRepository:
         ).where(condition))).first()
         return CredentialsRecord(*row) if row else None
 
+    async def logins(self, players: list[UUID]) -> dict[str, str]:
+        query = select(AccountLogin.account_id, AccountLogin.login).where(AccountLogin.account_id.in_(players))
+        return {str(key): login for key, login in await self.session.execute(query)}
+
     async def by_login(self, login: str) -> CredentialsRecord | None:
         return await self._find(AccountLogin.login == login)
 
