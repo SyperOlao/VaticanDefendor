@@ -277,6 +277,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: VaticanDefendor.Client.Accounts::VaticanDefendor.Client.Accounts.AbbeyDusk
   _scenery: {fileID: 7127233252481357632}
+  _firelight: {fileID: 2340491630900555272}
+  _sparkDuration: 1.6
   _focus: {x: -0.72, y: -1.69, z: 0}
   _dragDegrees: 5
   _windDuration: 1.8

@@ -158,7 +158,8 @@ namespace VaticanDefendor.Server
                     TargetMaximumHealth = target.MaximumHealth,
                     TargetSpawnForwardMeters = target.SpawnForwardMeters
                 });
-                int initialWood = economy.InitialWood;
+                Entity economyEntity = RunEconomySession.Create(entities, economy.InitialWood, economy.WoodPerKill,
+                    economy.ExperiencePerKill);
 #if UNITY_SERVER || UNITY_EDITOR
                 WeaponInventory assignedWeapons = null;
                 if (assignment != null)
@@ -166,13 +167,13 @@ namespace VaticanDefendor.Server
                     assignedWeapons = JsonUtility.FromJson<WeaponInventory>(assignment.weaponsJson);
                     if (checkpoint == null)
                     {
-                        initialWood = StarterExperiment.InitialWood(assignment, assignedWeapons, initialWood,
+                        RunEconomyState bank = entities.GetComponentData<RunEconomyState>(economyEntity);
+                        StarterExperiment.Apply(assignment, assignedWeapons, ref bank,
                             world.GetExistingSystemManaged<ServerApprovalSystem>());
+                        entities.SetComponentData(economyEntity, bank);
                     }
                 }
 #endif
-                RunEconomySession.Create(entities, initialWood, economy.WoodPerKill,
-                    economy.ExperiencePerKill);
                 ChurchSnapshot church = release.Church;
                 if (string.IsNullOrEmpty(church.StableId) || church.MaximumHealth <= 0f ||
                     church.InitialLevel < 1)

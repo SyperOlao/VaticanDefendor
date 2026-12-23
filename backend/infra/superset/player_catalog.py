@@ -125,6 +125,8 @@ def board(demo=False, reference_at=None):
     note='### Статистика выбранного игрока\n\nИтоги, покупки, действия в забегах и история подтверждённых операций.'
     if demo:
         note+=f' Синтетические данные · срез {reference_at:%d.%m.%Y %H:%M} UTC.'
+    else:
+        note='### Статистика выбранного игрока\n\nВыберите ID игрока и нажмите «Apply filters». Здесь доступны и участники A/B-теста. Полный ID указан в таблице действий.'
     return Board('vatican-demo-player' if demo else 'vatican-player',prefix+'Игрок',note,rows,
         'player_id',dataset,intro_sections=(
             ('Выбор игрока','- Выберите одного игрока по **ID**.\n- Найдите его поиском или вставьте ID целиком.\n- Все показатели используют один выбор.'),

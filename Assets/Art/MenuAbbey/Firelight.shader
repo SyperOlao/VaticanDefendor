@@ -41,12 +41,21 @@ Shader "VaticanDefendor/Menu/Firelight"
             Varyings Vert(Vertex v)
             {
                 Varyings o;
-                float3 p = TransformObjectToWorld(v.position);
                 float seed = v.sizeSeed.y;
+                // The shared mesh contains both ambient lights and tap sparks.
+                // A negative touch age selects the ambient draw only.
+                if ((seed < 0) != (_Touch.w >= 0))
+                {
+                    o.position = float4(0, 0, 0, 1);
+                    o.corner = 0;
+                    o.light = 0;
+                    return o;
+                }
+                float3 p = TransformObjectToWorld(v.position);
                 float intensity = 1;
                 if (seed < 0)
                 {
-                    float age = saturate((_Clock - _Touch.w) / 1.6);
+                    float age = _Touch.w;
                     float2 spread = float2(sin(seed * 3.8), cos(seed * 3.8)) * (0.3 + frac(seed * 0.37) * 2.2);
                     p = _Touch.xyz + float3(spread * (1 - pow(1 - age, 4)) + float2(age, 2.5 * age * age), 0);
                     intensity = (1 - age) * 2.4;
