@@ -38,24 +38,7 @@ namespace VaticanDefendor.Client.Accounts
 
         public Task BuyCurrency(CurrencyOffer offer)
         {
-            if (offer.kind == "energy" || offer.kind == "prestige")
-            {
-                if (_currencyShop?.offers.Contains(offer) != true || _gemBalance < offer.price ||
-                    offer.kind == "energy" && _lastEnergy.Energy == null)
-                {
-                    throw new InvalidOperationException("Недостаточно кристаллов.");
-                }
-                AccountOperationKind Kind = AccountOperationKind.Exchange;
-                if (offer.kind == "energy")
-                {
-                    Kind = AccountOperationKind.Energy;
-                }
-                return EnqueueAccountOperation(new AccountOperation
-                {
-                    Kind = Kind, OfferIdentity = offer.caseId, Price = offer.price, Quantity = offer.quantity
-                });
-            }
-            if (HasAccountOperations || bPurchasing || _pending != null || _currencyShop?.offers.Contains(offer) != true || _gemBalance < offer.price)
+            if (bPurchasing || _pending != null || _currencyShop?.offers.Contains(offer) != true || _gemBalance < offer.price)
             {
                 throw new InvalidOperationException("Данные магазина изменились. Проверьте предложение.");
             }

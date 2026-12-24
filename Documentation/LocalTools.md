@@ -51,20 +51,3 @@ unity command run_script --file Tools/WallTorchVerification.cs --entry WallTorch
 ```
 
 Для создания префаба `WallTorch` и его меша использовался временный сценарий `Temp/WallTorch.cs` через Unity Pipeline `run_script`. Сценарий `Temp/WallLightingReview.cs` сравнивал пять пролётов трёх уровней с факелами и без них в копии сцены ActiveCombat. Оба сценария находятся в рабочем каталоге Unity и не нужны для сборки игры.
-
-## Оптимистические операции аккаунта
-
-`Tools/OptimisticAccountServer.py` запускает изолированный HTTP API на loopback-порту 9278. Перед прогоном запускайте новый процесс сервера, чтобы получить отдельный аккаунт и исходное состояние. Сервер имитирует задержку, потерю ответа и бизнес-отказы. Настоящие backend и аккаунты не используются.
-
-`Tools/OptimisticAccountVerification.cs` проверяет клиентскую очередь, локальное применение, откаты, восстановление после перезапуска и сохранение выбранного оружия после серверной выдачи. Проверка создаёт собственный временный интерфейс и закрывает его по завершении.
-
-```powershell
-python Tools/OptimisticAccountServer.py
-```
-
-В другом процессе выполняется проверка. Перед прогоном включите Play Mode через Unity CLI.
-
-```powershell
-unity command editor_play --project-path M:/Prototypes/VaticanDefendor --caller plugin --skill unity-pipeline --format json
-unity command run_script --file Tools/OptimisticAccountVerification.cs --entry OptimisticAccountVerification.Main --timeout 60 --timeout_ms 55000 --project-path M:/Prototypes/VaticanDefendor --caller plugin --skill unity-pipeline --format json
-```

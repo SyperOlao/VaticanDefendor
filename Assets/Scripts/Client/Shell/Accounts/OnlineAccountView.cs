@@ -148,45 +148,8 @@ namespace VaticanDefendor.Client.Accounts
 
         internal void UpdateHubProfile(AccountProfile profile, AvatarOption avatar)
         {
-            if (_hubAccount == null)
-            {
-                return;
-            }
             _hubAccount.Profile = profile;
             _hubAccount.Avatar = avatar;
-        }
-
-        internal void RefreshOptimisticAccount(WeaponInventory Weapons, PlayerProgression Progression,
-            long Prestige, long Crystals, PrestigeUpgradesResponse Upgrades, ShopCatalog Shop, CurrencyShop Currency)
-        {
-            if (!_body.gameObject.activeInHierarchy || !_canvas.enabled)
-            {
-                return;
-            }
-            if (_hubPage == HubPage.Profile && _hubScreen != HubScreen.ProfileEditor)
-            {
-                _loadoutRows.Clear();
-                _presenter.ShowProfile();
-            }
-            else if (_hubPage == HubPage.Prestige && Upgrades != null)
-            {
-                ShowHubPrestige(Upgrades);
-            }
-            else if (_shopFrame != null && !bPurchaseConfirmation)
-            {
-                if (_currencyTab && Currency != null)
-                {
-                    ShowCurrencyShop(Currency, Crystals);
-                }
-                else if (!_currencyTab && Shop != null)
-                {
-                    ShowShop(Shop, Prestige);
-                }
-            }
-            else if (_hubPage == HubPage.Home)
-            {
-                ShowHubHome();
-            }
         }
 
         public void OpenShop(Action Closed)
@@ -440,7 +403,6 @@ namespace VaticanDefendor.Client.Accounts
 
         public void Hide()
         {
-            _presenter.CancelPendingStart();
             _shopRefresh?.Cancel();
             FinishHubSlide();
             // The next lobby is a fresh display, even if the previous page is still in _controls.
