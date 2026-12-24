@@ -30,11 +30,10 @@ namespace VaticanDefendor.Combat
             float Delta = SystemAPI.Time.DeltaTime * Activity.Speed;
             CombatFeelConfiguration Feel = SystemAPI.ManagedAPI.GetSingleton<CombatFeelSettings>().Configuration;
             NavigationFlowSystem Navigation = World.GetExistingSystemManaged<NavigationFlowSystem>();
-            bool bServer = World.IsServer();
             using NativeArray<Entity> Candidates = Bodies.ToEntityArray(Allocator.Temp);
             using var Crowd = new EnemyCrowd(EntityManager, Candidates);
             foreach (var (Impact, Position, Health, Entity) in SystemAPI.Query<RefRW<CombatImpactState>,
-                RefRW<LocalTransform>, RefRO<CombatHealth>>().WithAll<Simulate>().WithEntityAccess())
+                RefRW<LocalTransform>, RefRO<CombatHealth>>().WithAll<PredictedGhost, Simulate>().WithEntityAccess())
             {
                 Impact.ValueRW.FlashRemaining = math.max(0, Impact.ValueRO.FlashRemaining - Delta);
                 if (Health.ValueRO.Dead != 0)
@@ -56,7 +55,7 @@ namespace VaticanDefendor.Combat
                 }
                 if (Impact.ValueRO.SkeletalFlight != 0)
                 {
-                    if (bServer && Delta > 0)
+                    if (Delta > 0)
                     {
                         EnemySkeletalImpact.Simulate(ref Impact.ValueRW, ref Position.ValueRW, Navigation, Delta);
                     }

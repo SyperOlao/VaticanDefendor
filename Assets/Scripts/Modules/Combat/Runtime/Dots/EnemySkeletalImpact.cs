@@ -4,7 +4,7 @@ using VaticanDefendor.Navigation;
 
 namespace VaticanDefendor.Combat
 {
-    internal static class EnemySkeletalImpact
+    public static class EnemySkeletalImpact
     {
         private const float Gravity = 16f;
         private const float PelvisHeight = 0.85f;

@@ -10,10 +10,11 @@ namespace VaticanDefendor.Client.Shell
     public sealed partial class ClientShellView
     {
         private float _cameraZoom = 1;
+        private const float MaximumCameraZoom = 1.65f;
         private RectTransform _mapFrame;
         private GameObject _closeMap;
         private RectTransform _mapControls;
-        private const float MapButtonBottom = 24;
+        private const float MapButtonBottom = 118;
         public bool MapBuilding => MapExpanded && _selectedKind != 0 && !_placingWall && _wallOperation == 0;
         public bool DrawingMapWall => MapBuilding && _selectedKind == StructureKind.Wall;
         private int _mapSibling;
@@ -161,9 +162,10 @@ namespace VaticanDefendor.Client.Shell
 
         public void AdjustCameraZoom(float Scale)
         {
-            if (!UsesTacticalMap)
+            _cameraZoom = Mathf.Clamp(_cameraZoom * Scale, 1, MaximumCameraZoom);
+            if (Scale > 1 && _cameraZoom >= MaximumCameraZoom)
             {
-                _cameraZoom = Mathf.Clamp(_cameraZoom * Scale, 1, 1.65f);
+                ToggleMap();
             }
         }
 

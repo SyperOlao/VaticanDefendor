@@ -1,6 +1,7 @@
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Rendering;
+using Unity.Transforms;
 
 public struct CharacterBonePose
 {
@@ -127,6 +128,20 @@ public struct CharacterVisualRoot : IComponentData
     public float BreathPhase;
     public float ReactionRemaining;
     public EnemyMotionState Enemy;
+}
+
+public struct CharacterImpactPreview : IComponentData
+{
+    public VaticanDefendor.Combat.CombatImpactState Impact;
+    public LocalTransform Transform;
+    public Entity Attacker;
+    public uint AttackSequence;
+    public uint ImpulseSequence;
+    public uint ContactTick;
+    public VaticanDefendor.Combat.CombatImpactPreviewStage Stage;
+    public byte Active;
+    public float Remaining;
+    public float Reconciliation;
 }
 
 public struct EnemyMotionState

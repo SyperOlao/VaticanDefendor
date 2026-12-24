@@ -44,10 +44,11 @@ namespace VaticanDefendor.Combat
         [GhostField] public float PushDuration;
         [GhostField] public float LaunchHeight;
         [GhostField] public byte SkeletalFlight;
-        [GhostField(Quantization = 1000)] public float3 PelvisPosition;
-        [GhostField(Quantization = 1000)] public float3 ChestPosition;
-        [GhostField(SendData = false)] public float3 PelvisVelocity;
-        [GhostField(SendData = false)] public float3 ChestVelocity;
+        [GhostField] public uint ImpulseSequence;
+        [GhostField(Quantization = 1000, Smoothing = SmoothingAction.Interpolate)] public float3 PelvisPosition;
+        [GhostField(Quantization = 1000, Smoothing = SmoothingAction.Interpolate)] public float3 ChestPosition;
+        [GhostField(Quantization = 1000)] public float3 PelvisVelocity;
+        [GhostField(Quantization = 1000)] public float3 ChestVelocity;
         [GhostField] public float FlashRemaining;
         [GhostField] public float DeathElapsed;
         [GhostField] public float LastDamage;
@@ -63,6 +64,29 @@ namespace VaticanDefendor.Combat
             PelvisVelocity = float3.zero;
             ChestVelocity = float3.zero;
         }
+    }
+
+    public enum CombatImpactPreviewStage : byte
+    {
+        AutomaticAttack,
+        Movement,
+        Finish,
+        Defense
+    }
+
+    public struct CombatImpactPreviewRequest : IBufferElementData
+    {
+        public Entity Target;
+        public Entity Attacker;
+        public uint AttackSequence;
+        public CombatImpactPreviewStage Stage;
+        public uint ImpulseSequence;
+        public uint ContactTick;
+        public float2 Direction;
+        public float Push;
+        public float Duration;
+        public byte KeepStronger;
+        public float Height;
     }
 
     [System.Serializable]

@@ -43,22 +43,14 @@ namespace VaticanDefendor.Combat
             {
                 return true;
             }
-            if (Entities.HasComponent<EnemyCombatTuning>(Victim))
+            if (IsBlocked(Entities, Victim, Direction))
             {
-                EnemyCombatTuning Enemy = Entities.GetComponentData<EnemyCombatTuning>(Victim);
-                if (Enemy.Kind == EnemyCombatConfiguration.ShieldBearer)
+                if (Entities.World.IsServer())
                 {
-                    float2 Facing = math.normalizesafe(Entities.GetComponentData<EnemyCombatAttackState>(Victim).Direction, new float2(0, 1));
-                    if (math.dot(Facing, math.normalizesafe(-Direction)) >= Enemy.ShieldCosine)
-                    {
-                        if (Entities.World.IsServer())
-                        {
-                            Health.BlockSequence++;
-                            Entities.SetComponentData(Victim, Health);
-                        }
-                        return true;
-                    }
+                    Health.BlockSequence++;
+                    Entities.SetComponentData(Victim, Health);
                 }
+                return true;
             }
             // Client contact checks drive the attacker's predicted phase/recoil only.
             // Never mutate another ghost: its HP, impacts and hit ledger may be on a
@@ -125,6 +117,7 @@ namespace VaticanDefendor.Combat
                     }
                     if (!bKeepStronger || ExistingSpeed <= Speed)
                     {
+                        Impact.ImpulseSequence++;
                         if (bSkeletalEnemy)
                         {
                             float3 Position = Entities.GetComponentData<LocalTransform>(Victim).Position;
@@ -190,6 +183,21 @@ namespace VaticanDefendor.Combat
             return true;
         }
 
+        public static bool IsBlocked(EntityManager Entities, Entity Victim, float2 Direction)
+        {
+            if (!Entities.HasComponent<EnemyCombatTuning>(Victim))
+            {
+                return false;
+            }
+            EnemyCombatTuning Enemy = Entities.GetComponentData<EnemyCombatTuning>(Victim);
+            if (Enemy.Kind != EnemyCombatConfiguration.ShieldBearer)
+            {
+                return false;
+            }
+            float2 Facing = math.normalizesafe(Entities.GetComponentData<EnemyCombatAttackState>(Victim).Direction, new float2(0, 1));
+            return math.dot(Facing, math.normalizesafe(-Direction)) >= Enemy.ShieldCosine;
+        }
+
         public static bool InWeaponArea(float2 Position, float2 Start, float2 End, float2 Direction,
             float Radius, float HalfWidth, int ModelIndex, bool bSpecial, float TipWidthScale)
         {
@@ -238,6 +246,8 @@ namespace VaticanDefendor.Combat
         private EntityQuery _heroes;
         private EntityQuery _targets;
         private EntityQuery _projectiles;
+        private EntityQuery ImpactPreviews;
+        private EntityQuery NetworkClock;
 
         protected override void OnCreate()
         {
@@ -249,6 +259,8 @@ namespace VaticanDefendor.Combat
                 Any = new[] { ComponentType.ReadOnly<CombatTargetTag>(), ComponentType.ReadOnly<DestructibleTree>(), ComponentType.ReadOnly<DestructibleRock>() }
             });
             _projectiles = GetEntityQuery(typeof(ChurchTag), typeof(CombatProjectileState), typeof(Simulate));
+            ImpactPreviews = GetEntityQuery(typeof(CombatImpactPreviewRequest));
+            NetworkClock = GetEntityQuery(typeof(NetworkTime));
             RequireForUpdate<HeroActionTuning>();
             RequireForUpdate<CombatRunTuning>();
             RequireForUpdate<NavigationGridConfig>();
@@ -339,7 +351,7 @@ namespace VaticanDefendor.Combat
                         if (Action.DefensePulseRemaining <= 0)
                         {
                             Action.DefensePulseRemaining = DefenseWeapon.DefensePulse;
-                            PushCircle(Position, DefenseWeapon.DefenseRadius, DefenseWeapon.DefensePush, Targets, Navigation, Feel);
+                            PushCircle(Hero, Action.AttackSequence, Position, DefenseWeapon.DefenseRadius, DefenseWeapon.DefensePush, Targets, Navigation, Feel);
                         }
                     }
                 }
@@ -600,7 +612,7 @@ namespace VaticanDefendor.Combat
                 }
                 Action.DamageBonusRemaining = Weapon.DefenseDamageDuration;
                 Action.DamageBonusPercent = Weapon.DefenseDamageBonus;
-                PushCircle(Position, Weapon.DefenseRadius, Weapon.DefensePush, Targets, Navigation, Feel);
+                PushCircle(Hero, Action.AttackSequence, Position, Weapon.DefenseRadius, Weapon.DefensePush, Targets, Navigation, Feel);
                 ClearHostileProjectiles(Position, Position, Action.Facing, Weapon.DefenseRadius, 0, 2);
             }
             else if (Weapon.SpecialAbility == SpecialAbilityKind.Guard)
@@ -705,7 +717,12 @@ namespace VaticanDefendor.Combat
                     uint Seed = math.hash(new uint3(Action.AttackSequence, TargetId, 7919));
                     ActualDamage *= 1 + ((Seed & 65535) / 32767.5f - 1) * Feel.DashDamageVariation;
                 }
-                if (Hit(Hero, Target, ref Action, math.round(ActualDamage), Direction, Push, Duration, Height, false, Feel) && bHasContact && World.IsServer())
+                CombatImpactPreviewStage PreviewStage = CombatImpactPreviewStage.Movement;
+                if (bFinish)
+                {
+                    PreviewStage = CombatImpactPreviewStage.Finish;
+                }
+                if (Hit(Hero, Target, ref Action, math.round(ActualDamage), Direction, Push, Duration, Height, false, Feel, PreviewStage) && bHasContact && World.IsServer())
                 {
                     Contact.Attacker = Hero;
                     if (bFinish)
@@ -743,7 +760,7 @@ namespace VaticanDefendor.Combat
             }
         }
 
-        private void PushCircle(float2 Position, float Radius, float Push, NativeArray<Entity> Targets,
+        private void PushCircle(Entity Hero, uint AttackSequence, float2 Position, float Radius, float Push, NativeArray<Entity> Targets,
             NavigationFlowSystem Navigation, CombatFeelConfiguration Feel)
         {
             foreach (Entity Target in Targets)
@@ -751,13 +768,18 @@ namespace VaticanDefendor.Combat
                 float2 Candidate = EntityManager.GetComponentData<LocalTransform>(Target).Position.xz;
                 if (math.distance(Position, Candidate) <= Radius + 0.4f && CombatDamage.HasLineOfSight(Navigation, Position, Candidate, Target))
                 {
-                    CombatDamage.Hit(EntityManager, Target, 0, math.normalizesafe(Candidate - Position), Push, Feel.SpecialPushDuration, 0, false, Feel);
+                    float2 Direction = math.normalizesafe(Candidate - Position);
+                    if (CombatDamage.Hit(EntityManager, Target, 0, Direction, Push, Feel.SpecialPushDuration, 0, false, Feel))
+                    {
+                        QueueImpactPreview(Hero, Target, AttackSequence, CombatImpactPreviewStage.Defense, Direction, Push, Feel.SpecialPushDuration, 0, false);
+                    }
                 }
             }
         }
 
         private bool Hit(Entity Hero, Entity Target, ref HeroActionState Action, float Damage, float2 Direction,
-            float Push, float Duration, float Height, bool bKeepStronger, CombatFeelConfiguration Feel)
+            float Push, float Duration, float Height, bool bKeepStronger, CombatFeelConfiguration Feel,
+            CombatImpactPreviewStage PreviewStage = CombatImpactPreviewStage.AutomaticAttack)
         {
             if (Action.DamageBonusRemaining > 0)
             {
@@ -766,6 +788,15 @@ namespace VaticanDefendor.Combat
             Damage = math.round(Damage * Feel.HeroDamageMultiplier);
             float PreviousHealth = EntityManager.GetComponentData<CombatHealth>(Target).Current;
             bool bHit = CombatDamage.Hit(EntityManager, Target, Damage, Direction, Push, Duration, Height, bKeepStronger, Feel, MatchDamageSource.Hero);
+            if (bHit)
+            {
+                uint Sequence = Action.AttackSequence;
+                if (PreviewStage == CombatImpactPreviewStage.AutomaticAttack)
+                {
+                    Sequence++;
+                }
+                QueueImpactPreview(Hero, Target, Sequence, PreviewStage, Direction, Push, Duration, Height, bKeepStronger);
+            }
             float ActualDamage = PreviousHealth - math.max(0, EntityManager.GetComponentData<CombatHealth>(Target).Current);
             if (bHit && ActualDamage > 0 && World.IsServer())
             {
@@ -773,6 +804,32 @@ namespace VaticanDefendor.Combat
                 Action.ComboIdle = 0;
             }
             return bHit;
+        }
+
+        private void QueueImpactPreview(Entity Hero, Entity Target, uint AttackSequence, CombatImpactPreviewStage Stage,
+            float2 Direction, float Push, float Duration, float Height, bool bKeepStronger)
+        {
+            if (!World.IsClient() || Push <= 0 || ImpactPreviews.IsEmptyIgnoreFilter || NetworkClock.IsEmptyIgnoreFilter ||
+                !EntityManager.HasComponent<GhostOwnerIsLocal>(Hero) || !EntityManager.IsComponentEnabled<GhostOwnerIsLocal>(Hero) ||
+                !NetworkClock.GetSingleton<NetworkTime>().IsFirstTimeFullyPredictingTick ||
+                !EntityManager.HasComponent<CombatTargetRole>(Target) || EntityManager.GetComponentData<CombatTargetRole>(Target).AgentControlled == 0 ||
+                EntityManager.GetComponentData<EnemyCombatTuning>(Target).Kind == EnemyCombatConfiguration.Catapult ||
+                EntityManager.HasComponent<CombatInvulnerability>(Target) || CombatDamage.IsBlocked(EntityManager, Target, Direction))
+            {
+                return;
+            }
+            byte KeepStronger = 0;
+            if (bKeepStronger)
+            {
+                KeepStronger = 1;
+            }
+            ImpactPreviews.GetSingletonBuffer<CombatImpactPreviewRequest>().Add(new CombatImpactPreviewRequest
+            {
+                Target = Target, Attacker = Hero, AttackSequence = AttackSequence, Stage = Stage,
+                ImpulseSequence = EntityManager.GetComponentData<CombatImpactState>(Target).ImpulseSequence,
+                ContactTick = NetworkClock.GetSingleton<NetworkTime>().ServerTick.SerializedData,
+                Direction = Direction, Push = Push, Duration = Duration, Height = Height, KeepStronger = KeepStronger
+            });
         }
     }
 

@@ -11,6 +11,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using VaticanDefendor;
+using VaticanDefendor.Client.Presentation;
 using VaticanDefendor.Client.Shell;
 using VaticanDefendor.Combat;
 using VaticanDefendor.Maps;
@@ -66,8 +67,11 @@ public static class CombatHudVerification
     private static IEnumerator Run()
     {
         _touchscreen = InputSystem.AddDevice<Touchscreen>("CombatHudVerificationTouchscreen");
+        ClientControlMode OriginalControlMode = ClientControlSettings.Mode;
         try
         {
+            ClientControlSettings.Mode = ClientControlMode.MapSwipe;
+            yield return new WaitForSecondsRealtime(0.2f);
             Canvas.ForceUpdateCanvases();
             ClientJoystickGraphic Joystick = _view.GetComponentInChildren<ClientJoystickGraphic>();
             ClientPointerSurface Surface = Joystick.GetComponent<ClientPointerSurface>();
@@ -101,7 +105,14 @@ public static class CombatHudVerification
             yield return new WaitForSecondsRealtime(0.1f);
             Require(Surface.GestureOrigin == OriginalCenter, "A second combat finger stole the first gesture.");
             Touch(2, UnityEngine.InputSystem.TouchPhase.Ended, _origin + Vector2.right * 180 * Scale);
-            Check("Second combat finger preserves the active gesture");
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, _walking);
+            yield return new WaitForSecondsRealtime(0.2f);
+            Require(!Surface.IsGestureActive && !_view.MapExpanded &&
+                math.lengthsq(_server.EntityManager.GetComponentData<HeroMoveInput>(_hero).Direction) < 0.01f,
+                "A stationary two-finger gesture opened the map or retained movement.");
+            Check("A second combat finger cancels movement without opening the map on touch alone");
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began, _origin);
+            yield return new WaitForSecondsRealtime(0.1f);
             float BeforeSprint = _server.EntityManager.GetComponentData<HeroCombatStamina>(_hero).Current;
             // Dash back inland. A dash blocked by the riverbank costs no stamina.
             Vector2 SprintPosition = _origin + Vector2.right * 95 * Scale;
@@ -346,6 +357,53 @@ public static class CombatHudVerification
             Require(!_view.MapExpanded && map.rect.size == mapSize, "Repeated tap did not restore the minimap.");
             Check("Fullscreen map opens, pans and closes with the button or a second tap");
 
+            Vector2 CombatFocus = new Vector2(UnityEngine.Device.Screen.width * 0.4f, UnityEngine.Device.Screen.height * 0.45f);
+            foreach (ClientControlMode ControlMode in new[] { ClientControlMode.MapSwipe, ClientControlMode.TapConstruction })
+            {
+                ClientControlSettings.Mode = ControlMode;
+                yield return new WaitForSecondsRealtime(0.2f);
+                yield return PinchMap(CombatFocus, center.x * 0.4f, center.x * 0.36f);
+                Require(!_view.MapExpanded && !Surface.IsGestureActive,
+                    "A small battle zoom-out should keep the battle visible and release both fingers.");
+                yield return PinchMap(CombatFocus, center.x * 0.36f, center.x * 0.44f, true);
+                Require(!_view.MapExpanded, "Spreading the combat fingers should not open the map.");
+                previousOperation = Construction().LastOperationId;
+                yield return PinchMap(CombatFocus, center.x * 0.44f, center.x * 0.16f,
+                    ControlMode == ClientControlMode.TapConstruction);
+                Require(_view.MapExpanded && !Surface.IsGestureActive && !_view.ChoicesOpen &&
+                    Construction().LastOperationId == previousOperation &&
+                    !serverClock.GetSingleton<RunActivityState>().bMapSlowMotion &&
+                    math.lengthsq(_server.EntityManager.GetComponentData<HeroMoveInput>(_hero).Direction) < 0.01f,
+                    "Battle pinch should open the map without movement, construction or slow motion.");
+                var CloseMap = (RectTransform)_view.transform.Find("CloseMap");
+                var CloseCorners = new Vector3[4];
+                CloseMap.GetWorldCorners(CloseCorners);
+                Require(CloseMap.anchorMin == Vector2.right && CloseMap.anchorMax == Vector2.right &&
+                    CloseCorners[0].y >= UnityEngine.Device.Screen.safeArea.yMin &&
+                    CloseCorners[2].y < UnityEngine.Device.Screen.height * 0.5f &&
+                    CloseCorners[2].x <= UnityEngine.Device.Screen.safeArea.xMax,
+                    "The map close button must be inside the bottom-right safe area.");
+                hammer.GetComponent<RectTransform>().GetWorldCorners(corners);
+                Require(corners[0].y > CloseCorners[2].y, "Construction controls overlap the map close button.");
+                Capture("BattlePinchMap" + ControlMode);
+                yield return PinchMap(center, center.x * 0.2f, center.x * 0.3f);
+                Require(_view.MapExpanded, "Map pinch after the transition closed the map.");
+                yield return Tap(CloseMap);
+                Require(!_view.MapExpanded && map.rect.size == mapSize,
+                    "The bottom-right close button did not restore the minimap after battle pinch.");
+                Touch(1, UnityEngine.InputSystem.TouchPhase.Began, _origin);
+                yield return new WaitForSecondsRealtime(0.1f);
+                Touch(1, UnityEngine.InputSystem.TouchPhase.Moved, _walking);
+                yield return new WaitForSecondsRealtime(0.3f);
+                Require(Surface.IsGestureActive && _server.EntityManager.GetComponentData<HeroMoveInput>(_hero).Direction.x < -0.2f,
+                    "The joystick did not regain input after closing the pinched map.");
+                Touch(1, UnityEngine.InputSystem.TouchPhase.Ended, _walking);
+                yield return new WaitForSecondsRealtime(0.2f);
+                Check("Battle pinch opens the map, preserves input ownership and closes at bottom right in " + ControlMode);
+            }
+            ClientControlSettings.Mode = ClientControlMode.MapSwipe;
+            yield return new WaitForSecondsRealtime(0.2f);
+
             Vector2 mapCenter = RectTransformUtility.WorldToScreenPoint(null, map.TransformPoint(map.rect.center));
             Touch(1, UnityEngine.InputSystem.TouchPhase.Began, mapCenter);
             yield return new WaitForSecondsRealtime(0.1f);
@@ -460,6 +518,7 @@ public static class CombatHudVerification
         }
         finally
         {
+            ClientControlSettings.Mode = OriginalControlMode;
             _view.GetComponentInChildren<ClientJoystickGraphic>(true).GetComponent<ClientPointerSurface>().CancelInput();
             InputSystem.RemoveDevice(_touchscreen);
         }

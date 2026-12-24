@@ -66,6 +66,20 @@ public partial class EcsWorldPresentationSystem
                 }
                 BuildingVisualState State = EntityManager.GetComponentData<BuildingVisualState>(Building);
                 BuildingOcclusion Shape = EntityManager.GetComponentData<BuildingOcclusion>(Building);
+                Sources.Add(new GroundFootprint
+                {
+                    Kind = InfluenceKind.Building, Position = State.Position.xz, Radius = math.length(Shape.Extents.xz) + 1.4f,
+                    HalfExtents = Shape.Extents.xz, Rotation = Shape.Rotation, Opacity = Shape.Opacity
+                });
+                if (State.Kind == StructureKind.Wall &&
+                    EntityManager.GetComponentData<StructureInstance>(Building).StructureId % _presentation.WallTorchInterval != 0)
+                {
+                    if (_lanterns.Remove(Building, out Light RemovedLantern))
+                    {
+                        Object.Destroy(RemovedLantern.gameObject);
+                    }
+                    continue;
+                }
                 Light Template = _presentation.BuildingLantern;
                 if (State.Kind == StructureKind.Church)
                 {
@@ -106,11 +120,6 @@ public partial class EcsWorldPresentationSystem
                 }
                 Lamp.intensity = Template.intensity * Brightness;
                 Lamp.range = Template.range * (1 + 0.1f * (State.Level - 1));
-                Sources.Add(new GroundFootprint
-                {
-                    Kind = InfluenceKind.Building, Position = State.Position.xz, Radius = math.length(Shape.Extents.xz) + 1.4f,
-                    HalfExtents = Shape.Extents.xz, Rotation = Shape.Rotation, Opacity = Shape.Opacity
-                });
             }
         }
         foreach (var (Structure, Transform, Health, Appearance) in SystemAPI.Query<RefRO<StructureInstance>,

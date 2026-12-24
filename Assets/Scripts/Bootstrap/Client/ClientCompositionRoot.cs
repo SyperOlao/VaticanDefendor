@@ -11,6 +11,7 @@ using VaticanDefendor.Network;
 using VaticanDefendor.Construction;
 using VaticanDefendor.RunRules;
 using VaticanDefendor.Gameplay;
+using VaticanDefendor.Combat;
 
 namespace VaticanDefendor.Client
 {
@@ -78,6 +79,7 @@ namespace VaticanDefendor.Client
                     entities.CreateEntity(typeof(ClientTutorialStatus));
                 }
                 entities.AddBuffer<ClientConstructionOffer>(clientState);
+                entities.AddBuffer<CombatImpactPreviewRequest>(clientState);
                 entities.SetComponentData(clientState, new ClientConstructionState
                 {
                     NextOperationId = 1u

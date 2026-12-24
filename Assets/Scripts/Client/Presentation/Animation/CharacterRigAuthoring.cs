@@ -76,6 +76,7 @@ public sealed class CharacterRigAuthoring : MonoBehaviour
             });
             AddComponent(Root, new CharacterVisualRoot { Color = new float4(1), Scale = 1 });
             AddComponent<CharacterHandPose>(Root);
+            AddComponent<CharacterImpactPreview>(Root);
             DynamicBuffer<CharacterPoseMatrix> Matrices = AddBuffer<CharacterPoseMatrix>(Root);
             Matrices.ResizeUninitialized(File.BonePaths.Length);
             DynamicBuffer<CharacterAnimationParameter> Parameters = AddBuffer<CharacterAnimationParameter>(Root);

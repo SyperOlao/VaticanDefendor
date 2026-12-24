@@ -38,6 +38,7 @@ namespace VaticanDefendor.Content
         [SerializeField] private Light _churchLantern;
         [SerializeField] private Light _buildingLantern;
         [SerializeField] private Light _wallTorch;
+        [SerializeField, Min(1)] private int WallTorchSegmentInterval = 3;
         [SerializeField] private Material _obstructingBuildingMaterial;
         [SerializeField, Range(0.05f, 0.5f)] private float _obstructingBuildingOpacity = 0.14f;
         [SerializeField] private GameObject _buildingSmoke;
@@ -49,6 +50,8 @@ namespace VaticanDefendor.Content
         [SerializeField, Min(0.01f)] private float _buildingFadeOutSeconds = 0.22f;
 
         [SerializeField] private float _cameraImpactScale = 0.5f;
+        [SerializeField, Min(0.1f)] private float ImpactPreviewTimeoutSeconds = 1.5f;
+        [SerializeField, Min(0.01f)] private float ImpactReconciliationSeconds = 0.12f;
         [SerializeField, Min(0.1f)] private float _pickupMeshScale = 1;
         [SerializeField] private Mesh _woodPickupMesh;
         [SerializeField] private Material _woodPickupMaterial;
@@ -76,6 +79,8 @@ namespace VaticanDefendor.Content
         public Material IronChestMaterial => _ironChestMaterial;
 
         public float CameraImpactScale => _cameraImpactScale;
+        public float ImpactPreviewTimeout => ImpactPreviewTimeoutSeconds;
+        public float ImpactReconciliationDuration => ImpactReconciliationSeconds;
         public Vector3 BattleCameraOffset => _battleCameraOffset;
         public Shader BattleBackdropShader => _battleBackdropShader;
         public float MapHeight => _mapHeight;
@@ -96,6 +101,7 @@ namespace VaticanDefendor.Content
         public Light ChurchLantern => _churchLantern;
         public Light BuildingLantern => _buildingLantern;
         public Light WallTorch => _wallTorch;
+        public int WallTorchInterval => WallTorchSegmentInterval;
         public Material ObstructingBuildingMaterial => _obstructingBuildingMaterial;
         public float ObstructingBuildingOpacity => _obstructingBuildingOpacity;
         public GameObject BuildingSmoke => _buildingSmoke;

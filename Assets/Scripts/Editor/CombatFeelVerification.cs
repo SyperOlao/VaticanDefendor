@@ -23,6 +23,7 @@ namespace VaticanDefendor.Editor
         public static string Run()
         {
             VerifySkeletalImpact();
+            VerifyClientSkeletalImpact();
             VerifyTutorialDamageProtection();
             foreach (WorldFlags Flags in new[] { WorldFlags.GameServer, WorldFlags.GameClient })
             {
@@ -131,6 +132,52 @@ namespace VaticanDefendor.Editor
             Fixture.TickClock();
             Impacts.Update();
             Require(math.distancesq(Fixture.Position(Enemy), DeathPosition) == 0, "The dead combat target moved.");
+        }
+
+        private static void VerifyClientSkeletalImpact()
+        {
+            using var Server = new CombatFixture(WorldFlags.GameServer, 0);
+            using var Client = new CombatFixture(WorldFlags.GameClient, 0);
+            Entity ServerEnemy = Server.CreateEnemy(new float2(2, 0), 0);
+            Entity ClientEnemy = Client.CreateEnemy(new float2(2, 0), 0);
+            Server.Entities.AddComponentData(ServerEnemy, new CombatTargetRole { AgentControlled = 1 });
+            CombatDamage.Hit(Server.Entities, ServerEnemy, 5, new float2(1, 0), 1.5f, 0.3f, 0.25f, true, Server.Feel);
+            CombatImpactState Snapshot = Server.Entities.GetComponentData<CombatImpactState>(ServerEnemy);
+            Client.Entities.SetComponentData(ClientEnemy, Snapshot);
+            LocalTransform InitialTransform = Client.Entities.GetComponentData<LocalTransform>(ClientEnemy);
+            var ServerImpacts = Server.World.GetOrCreateSystemManaged<CombatImpactSystem>();
+            var ClientImpacts = Client.World.GetOrCreateSystemManaged<CombatImpactSystem>();
+            for (int Frame = 0; Frame < 90; Frame++)
+            {
+                Server.TickClock();
+                Client.TickClock();
+                ServerImpacts.Update();
+                ClientImpacts.Update();
+                CombatImpactState ServerImpact = Server.Entities.GetComponentData<CombatImpactState>(ServerEnemy);
+                CombatImpactState ClientImpact = Client.Entities.GetComponentData<CombatImpactState>(ClientEnemy);
+                Require(math.distance(ServerImpact.PelvisPosition, ClientImpact.PelvisPosition) < 0.0001f &&
+                    math.distance(ServerImpact.ChestPosition, ClientImpact.ChestPosition) < 0.0001f &&
+                    ServerImpact.SkeletalFlight == ClientImpact.SkeletalFlight,
+                    "Client skeletal prediction diverged from the authoritative flight.");
+            }
+            float2 Landed = Client.Position(ClientEnemy);
+            Client.Entities.SetComponentData(ClientEnemy, Snapshot);
+            Client.Entities.SetComponentData(ClientEnemy, InitialTransform);
+            for (int Frame = 0; Frame < 90; Frame++)
+            {
+                Client.TickClock();
+                ClientImpacts.Update();
+            }
+            Require(math.distance(Landed, Client.Position(ClientEnemy)) < 0.0001f,
+                "Replaying a skeletal snapshot added a second impulse.");
+            Client.Entities.SetComponentData(ClientEnemy, Snapshot);
+            Client.Entities.SetComponentData(ClientEnemy, InitialTransform);
+            Client.Entities.RemoveComponent<PredictedGhost>(ClientEnemy);
+            Client.TickClock();
+            ClientImpacts.Update();
+            Require(math.distance(Client.Position(ClientEnemy), InitialTransform.Position.xz) < 0.0001f &&
+                math.distance(Client.Entities.GetComponentData<CombatImpactState>(ClientEnemy).PelvisPosition, Snapshot.PelvisPosition) < 0.0001f,
+                "The client simulated an interpolated skeletal ghost.");
         }
 
         private static void VerifyAuto(WorldFlags Flags, int Model)
@@ -730,7 +777,7 @@ namespace VaticanDefendor.Editor
                     GoalRefreshSeconds = 0.1f, GoalMoveThresholdMeters = 0.5f, MaximumDynamicObstacles = 128
                 }, Array.Empty<float3>());
                 Hero = Entities.CreateEntity(typeof(LocalTransform), typeof(CombatHealth), typeof(HeroActionState),
-                    typeof(CombatImpactState), typeof(HeroCombatStamina), typeof(HeroMoveInput), typeof(HeroMovementTuning), typeof(Simulate));
+                    typeof(CombatImpactState), typeof(HeroCombatStamina), typeof(HeroMoveInput), typeof(HeroMovementTuning), typeof(PredictedGhost), typeof(Simulate));
                 Entities.SetComponentData(Hero, LocalTransform.Identity);
                 Entities.SetComponentData(Hero, new CombatHealth { Current = 100, Maximum = 100 });
                 Entities.SetComponentData(Hero, new HeroActionState { Facing = new float2(0, 1) });
@@ -765,7 +812,7 @@ namespace VaticanDefendor.Editor
             {
                 EnemyCombatConfiguration Profile = EnemyCombatConfiguration.CreateDefaults()[Kind];
                 Entity Enemy = Entities.CreateEntity(typeof(CombatTargetTag), typeof(CombatHealth), typeof(CombatImpactState), typeof(CombatHitState),
-                    typeof(LocalTransform), typeof(EnemyCombatTuning), typeof(EnemyCombatAttackState), typeof(PersistentTargetId), typeof(Simulate));
+                    typeof(LocalTransform), typeof(EnemyCombatTuning), typeof(EnemyCombatAttackState), typeof(PersistentTargetId), typeof(PredictedGhost), typeof(Simulate));
                 Entities.SetComponentData(Enemy, LocalTransform.FromPosition(new float3(Position.x, 0, Position.y)));
                 Entities.SetComponentData(Enemy, new CombatHealth { Current = 1000, Maximum = 1000 });
                 Entities.SetComponentData(Enemy, new PersistentTargetId { Value = Enemy.Index });

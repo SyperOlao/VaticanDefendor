@@ -1063,7 +1063,7 @@ namespace VaticanDefendor.Client.Shell
             _mapControls = (RectTransform)new GameObject("MapControls", typeof(RectTransform)).transform;
             _mapControls.SetParent(_mapArea, false);
             _mapControls.gameObject.SetActive(false);
-            _closeMap = MakeButton(transform, "CloseMap", "", Vector2.one, new Vector2(-20, -20),
+            _closeMap = MakeButton(transform, "CloseMap", "", Vector2.right, new Vector2(-20, 20),
                 new Vector2(82, 82), ToggleMap, combat: true).gameObject;
             // The embossed face sits three units above the shadow's center.
             for (int i = 0; i < 2; i++)
@@ -1684,7 +1684,7 @@ namespace VaticanDefendor.Client.Shell
                 _mapControls.offsetMin = _mapControls.offsetMax = Vector2.zero;
                 LayoutResourceStock();
                 var close = (RectTransform)_closeMap.transform;
-                close.anchoredPosition = (Bounds.max - new Vector2(Screen.width, Screen.height)) / scale - Vector2.one * 20;
+                close.anchoredPosition = new Vector2(Bounds.xMax - Screen.width, Bounds.yMin) / scale + new Vector2(-20, 20);
                 // Scale the marker layer together with the live map, keeping the texture at display resolution.
                 RectTransform image = _mapSurface.Image.rectTransform;
                 image.anchorMin = image.anchorMax = image.pivot = new Vector2(0.5f, 0.5f);

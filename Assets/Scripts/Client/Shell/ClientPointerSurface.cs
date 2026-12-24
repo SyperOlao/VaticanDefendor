@@ -77,8 +77,8 @@ namespace VaticanDefendor.Client.Shell
                     _mapTap = false;
                     _view.CancelBuildGesture();
                 }
-                bool canZoom = map ? _view.MapExpanded : !_view.UsesTacticalMap;
-                if (canZoom && _primaryTouch && bTouch && _ownership.TryAcquire(eventData.pointerId, _region))
+                bool bCanZoom = _region == PointerRegion.Combat || (map && _view.MapExpanded);
+                if (bCanZoom && _primaryTouch && bTouch && _ownership.TryAcquire(eventData.pointerId, _region))
                 {
                     _zoomPointer = eventData.pointerId;
                     _zoomTouchPosition = eventData.position;

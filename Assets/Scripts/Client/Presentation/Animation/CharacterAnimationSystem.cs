@@ -82,7 +82,7 @@ public partial struct CharacterPoseJob : IJobEntity
     [ReadOnly] public ComponentLookup<EnemyCombatTuning> EnemyTuning;
     [ReadOnly] public BufferLookup<EquippedWeapon> Weapons;
 
-    private void Execute(ref CharacterVisualRoot Root, ref CharacterHandPose Hands, in CharacterAnimationGraphData Data,
+    private void Execute(ref CharacterVisualRoot Root, ref CharacterHandPose Hands, ref CharacterImpactPreview Preview, in CharacterAnimationGraphData Data,
         DynamicBuffer<CharacterPoseMatrix> Poses, DynamicBuffer<CharacterAnimationParameter> Parameters)
     {
         if (!Positions.HasComponent(Root.Owner))
@@ -104,6 +104,27 @@ public partial struct CharacterPoseJob : IJobEntity
             return;
         }
         Impacts.TryGetComponent(Root.Owner, out CombatImpactState SkeletalImpact);
+        bool bConfirmedFlight = SkeletalImpact.SkeletalFlight != 0;
+        if (Preview.Active == 0 && Preview.Reconciliation >= 1)
+        {
+            Root.SkeletalBlend = 0;
+            Preview.Reconciliation = 0;
+        }
+        if (Preview.Active != 0)
+        {
+            float PreviewWeight = 1 - Preview.Reconciliation;
+            OwnerTransform.Position = math.lerp(OwnerTransform.Position, Preview.Transform.Position, PreviewWeight);
+            Position = OwnerTransform.Position;
+            if (bConfirmedFlight)
+            {
+                SkeletalImpact.PelvisPosition = math.lerp(SkeletalImpact.PelvisPosition, Preview.Impact.PelvisPosition, PreviewWeight);
+                SkeletalImpact.ChestPosition = math.lerp(SkeletalImpact.ChestPosition, Preview.Impact.ChestPosition, PreviewWeight);
+            }
+            else
+            {
+                SkeletalImpact = Preview.Impact;
+            }
+        }
         bool bEnemy = EnemyAttacks.TryGetComponent(Root.Owner, out EnemyCombatAttackState Attack);
         if (SkeletalImpact.SkeletalFlight != 0)
         {
@@ -112,6 +133,10 @@ public partial struct CharacterPoseJob : IJobEntity
         else
         {
             Root.SkeletalBlend = math.max(0, Root.SkeletalBlend - Delta * 3.2f);
+        }
+        if (Preview.Active != 0 && !bConfirmedFlight)
+        {
+            Root.SkeletalBlend = 1 - Preview.Reconciliation;
         }
         if (Delta > 0 || Root.Initialized == 0)
         {
@@ -306,7 +331,7 @@ public partial struct CharacterPoseJob : IJobEntity
         if (PredictionTransitions.HasComponent(Root.Owner) &&
             WorldTransforms.TryGetComponent(Root.Owner, out LocalToWorld Smoothed))
         {
-            Position += Smoothed.Position - OwnerTransform.Position;
+            Position += Smoothed.Position - Positions[Root.Owner].Position;
         }
         Root.WorldMatrix = float4x4.TRS(Position, Rotation, new float3(OwnerTransform.Scale * Root.Scale));
         float Weight = 1;

@@ -46,6 +46,7 @@ MonoBehaviour:
   _churchLantern: {fileID: 5992844300107111571, guid: 5fc11a88d8b90994f8d0c97a89c7f393, type: 3}
   _buildingLantern: {fileID: 7972271831890993913, guid: 1c29d85598f8627499050924b957a54a, type: 3}
   _wallTorch: {fileID: 7157806286515249731, guid: 4423ea97408f4ea408b04bff2060b92f, type: 3}
+  WallTorchSegmentInterval: 3
   _obstructingBuildingMaterial: {fileID: 2100000, guid: 8dcf7d7a3d4bb6247a2198b0c174b9de, type: 2}
   _obstructingBuildingOpacity: 0.14
   _buildingSmoke: {fileID: 8594137832583839042, guid: 22568eac8160d304fa39117b4abad0c1, type: 3}
@@ -56,6 +57,8 @@ MonoBehaviour:
   _buildingFadeInSeconds: 0.11
   _buildingFadeOutSeconds: 0.22
   _cameraImpactScale: 0.5
+  ImpactPreviewTimeoutSeconds: 1.5
+  ImpactReconciliationSeconds: 0.12
   _pickupMeshScale: 1
   _woodPickupMesh: {fileID: 4300000, guid: 947d5da36d55ecb4698c7074cd15a394, type: 2}
   _woodPickupMaterial: {fileID: 2100000, guid: 9bf14d99baa607142a4fd076b81b6ca2, type: 2}

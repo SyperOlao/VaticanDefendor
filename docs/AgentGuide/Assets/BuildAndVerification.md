@@ -2,6 +2,14 @@
 
 Обязательные инструкции для Assets. Область действия, даты, исключения и разрешения исходного Assets/AGENTS.md сохранены.
 
+## Метаданные NetCode при сборке Player
+
+NetCode 6.6 создаёт `Assets/netcode-build-assets-temp/script-order.asset` и добавляет его в Preloaded Assets. После сборки пакет удаляет временный каталог через файловый API. При следующей сборке состояние AssetDatabase может ещё содержать уже удалённый каталог. Создание ассета тогда завершается ошибкой, но без StrictMode Unity может выпустить APK с результатом Succeeded. При создании сетевого мира такой Player выдаёт `invalid count for saved GhostBehaviourSortOrder, found 0 instances`.
+
+`Assets/Scripts/Editor/NetcodeBuildAssets.cs` перед обработчиком пакета с порядком 1000 создаёт каталог на диске и синхронно обновляет AssetDatabase. Затем отдельный обработчик с порядком 1001 проверяет наличие сохранённого ассета и ровно одного GhostBehaviourSortOrder в Preloaded Assets. Нарушение останавливает сборку через BuildFailedException. Обработчики действуют для Player всех платформ и пропускают AssetBundle. Не заменять это исправление постоянной копией временного ассета или правкой Library/PackageCache.
+
+При проверке сборочного пути выполнять две последовательные сборки в одном Editor, проверять ноль ошибок в обоих BuildReport и наличие `script-order.asset` в упакованных ассетах. Для Android дополнительно проверять холодный запуск и фактический вход в матч на телефоне. Открытое главное меню не доказывает создание сетевого мира. В логе матча NetCode должен подтвердить успешную загрузку GhostBehaviourSortOrder.
+
 ## Android и Play Asset Delivery
 
 Android использует `Assets/Plugins/Android/mainTemplate.gradle`, созданный из шаблона Unity 6000.6.6f1, и включённый Custom Main Gradle Template. Зависимость `com.google.android.play:asset-delivery:2.3.0` предоставляет `AssetPackManager`, который проверяет Android Player при запуске. Все игровые ресурсы APK по-прежнему поставляются вместе с приложением. При обновлении Unity нужно сверять шаблон с установленным Editor и сохранять зависимость. Проверка включает наличие класса в DEX и холодный запуск на телефоне без `ClassNotFoundException`.
