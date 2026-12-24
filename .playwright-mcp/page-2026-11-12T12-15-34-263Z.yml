@@ -1,0 +1,30 @@
+- iframe [ref=f10e2]:
+  - generic [ref=f11e2]:
+    - generic [ref=f11e3]:
+      - generic [ref=f11e4]:
+        - text: Ландшафт
+        - combobox "Ландшафт" [ref=f11e5]:
+          - option "Река с двумя бродами" [selected]
+      - generic [ref=f11e6]:
+        - text: Seed
+        - combobox "Seed" [ref=f11e7]:
+          - option "100"
+          - option "105" [selected]
+          - option "111"
+      - generic [ref=f11e8]:
+        - text: Уровень жидкости
+        - combobox "Уровень жидкости" [ref=f11e9]:
+          - option "Исходный" [selected]
+          - option "Подъём на 60 см"
+    - generic [ref=f11e10]: "Размер карты: 96 × 96 м"
+    - img "Трёхмерный процедурный ландшафт. Перетаскивание поворачивает камеру, колесо меняет расстояние." [ref=f11e11]
+    - generic [ref=f11e12]:
+      - generic [ref=f11e13]:
+        - checkbox "Пути к церкви" [checked] [ref=f11e14]
+        - generic [ref=f11e15]: Пути к церкви
+      - generic [ref=f11e16]:
+        - checkbox "Проверка ровности земли" [ref=f11e17]
+        - generic [ref=f11e18]: Проверка ровности земли
+      - button "Вид сверху" [ref=f11e19] [cursor=pointer]
+      - button "Объёмный вид" [ref=f11e20] [cursor=pointer]
+    - generic [ref=f11e21]: Зелёные точки обозначают проверенные центры круглой опоры радиусом 1,4 метра. Линии показывают геометрические пути. Входы обозначены стрелками, ресурсы — деревом и камнем. Это геометрический эксперимент без проверки игрового боя.
