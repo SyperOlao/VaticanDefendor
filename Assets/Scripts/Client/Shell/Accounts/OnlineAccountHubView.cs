@@ -628,6 +628,7 @@ namespace VaticanDefendor.Client.Accounts
 
         private void StartHubTutorial()
         {
+            _presenter.CancelPendingStart();
             ShowConnectionLoading();
             _tutorialStart();
         }

@@ -38,6 +38,12 @@ namespace VaticanDefendor.Client.Accounts
         [SerializeField, Min(1)] private float _shopEdgeHeight = 42;
         private ShopScrollRect _shopList;
         private bool _currencyTab;
+        private bool bPurchaseConfirmation;
+
+        internal void InvalidateWeaponCatalog()
+        {
+            _nextShopRefresh = 0;
+        }
         private double _nextShopRefresh;
         private CancellationTokenSource _shopRefresh;
         private Rect _shopRegion;
@@ -46,6 +52,7 @@ namespace VaticanDefendor.Client.Accounts
 
         private void ResetShopLayout()
         {
+            bPurchaseConfirmation = false;
             _shopRefresh?.Cancel();
             _shopList = null;
             _shopFrame = null;
@@ -267,6 +274,7 @@ namespace VaticanDefendor.Client.Accounts
         {
             // Keep the original cards, artwork and scroll position while the player confirms.
             _shopRefresh?.Cancel();
+            bPurchaseConfirmation = true;
             RectTransform catalog = _shopFrame;
             catalog.gameObject.SetActive(false);
             RectTransform confirmation = ShopPanel(catalog.parent, "Purchase confirmation", ShopBackgroundColor);
@@ -282,6 +290,7 @@ namespace VaticanDefendor.Client.Accounts
 
             void Close()
             {
+                bPurchaseConfirmation = false;
                 confirmation.gameObject.SetActive(false);
                 _controls.Remove(confirmation.gameObject);
                 Destroy(confirmation.gameObject);
@@ -534,7 +543,7 @@ namespace VaticanDefendor.Client.Accounts
             RectTransform price = ShopPrice(card, "Price", FormatPrestige(offer.price), 38);
             Place(price, Vector2.zero, new Vector2(0.52f, 0), 17, 13, -8, 77);
 
-            bool limit = offer.purchaseLimit > 0 && offer.purchasedCount >= offer.purchaseLimit;
+            bool limit = offer.purchaseLimit > 0 && offer.purchasedCount + _presenter.PendingOfferCount(offer.id) >= offer.purchaseLimit;
             bool canBuy = offer.available && !limit && balance >= offer.price;
             string action = "Купить";
             if (limit || (!offer.available && offer.unavailableReason == "PurchaseLimitReached"))

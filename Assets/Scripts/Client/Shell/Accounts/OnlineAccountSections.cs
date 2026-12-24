@@ -69,6 +69,7 @@ namespace VaticanDefendor.Client.Accounts
         public int maxLevel;
         public bool requiresReview;
         public PrestigeUpgradeLevel nextLevel;
+        public PrestigeUpgradeLevel[] levels;
     }
 
     [Serializable]
@@ -271,6 +272,11 @@ namespace VaticanDefendor.Client.Accounts
 
         public async Task LoadPrestige()
         {
+            if (HasAccountOperations && PrestigeCatalog != null)
+            {
+                _view.ShowHubPrestige(PrestigeCatalog);
+                return;
+            }
             if (!HasSession)
             {
                 _view.ShowHubPrestige();
@@ -307,6 +313,20 @@ namespace VaticanDefendor.Client.Accounts
                     throw new InvalidDataException("Сервер вернул некорректные данные престижа.");
                 }
                 AcceptWallet(wallet);
+                if (HasAccountOperations && PrestigeCatalog == null)
+                {
+                    OperationJournal.Prestige = CopyAccountValue(catalog);
+                    ProjectAccountOperations();
+                    SaveAccountOperations();
+                }
+                else if (!HasAccountOperations)
+                {
+                    PrestigeCatalog = catalog;
+                }
+                if (PrestigeCatalog != null)
+                {
+                    catalog = PrestigeCatalog;
+                }
                 _view.UpdateHubPrestige(WalletBalance);
                 if (requestVersion == _prestigeRequestVersion && _view.IsShowingPrestige)
                 {
@@ -323,21 +343,18 @@ namespace VaticanDefendor.Client.Accounts
             }
         }
 
-        public Task BuyPrestige(string rulesetId, PrestigeUpgrade upgrade)
+        public Task BuyPrestige(string RulesetId, PrestigeUpgrade Upgrade)
         {
-            if (_buyingPrestige || File.Exists(PrestigeJournal) || File.Exists(PrestigeResetJournal))
+            if (PrestigeCatalog?.rulesetId != RulesetId || Upgrade.requiresReview || Upgrade.nextLevel == null ||
+                WalletBalance < Upgrade.nextLevel.cost)
             {
-                return Task.CompletedTask;
+                throw new InvalidOperationException("Улучшение больше недоступно.");
             }
-
-            var request = new PrestigePurchaseRequest
+            return EnqueueAccountOperation(new AccountOperation
             {
-                requestKey = Guid.NewGuid().ToString("D"),
-                rulesetId = rulesetId,
-                code = upgrade.code,
-                expectedLevel = upgrade.currentLevel
-            };
-            return ResolvePrestigePurchase(null, request);
+                Kind = AccountOperationKind.Prestige, OfferIdentity = Upgrade.code, Version = RulesetId,
+                Level = Upgrade.currentLevel, Price = Upgrade.nextLevel.cost
+            });
         }
 
         public async Task ResolvePrestigePurchase(PrestigePurchase pending, PrestigePurchaseRequest newRequest = null)
@@ -435,7 +452,7 @@ namespace VaticanDefendor.Client.Accounts
 
         public async Task ResolvePrestigeReset(PrestigeReset pending, PrestigeResetQuote quote = null)
         {
-            if (_buyingPrestige || quote != null && (File.Exists(PrestigeJournal) || File.Exists(PrestigeResetJournal)))
+            if (HasAccountOperations || _buyingPrestige || quote != null && (File.Exists(PrestigeJournal) || File.Exists(PrestigeResetJournal)))
             {
                 return;
             }
