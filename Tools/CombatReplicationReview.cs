@@ -10,6 +10,7 @@ using Unity.NetCode;
 using Unity.Networking.Transport.Utilities;
 using Unity.Transforms;
 using UnityEngine;
+using VaticanDefendor;
 using VaticanDefendor.Agents;
 using VaticanDefendor.Client;
 using VaticanDefendor.Combat;
@@ -98,6 +99,12 @@ public static class CombatReplicationReview
     {
         World Server = (World)typeof(RiverNetworkPlayVerification).GetField("_server", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
         return await Measure(Server, World.DefaultGameObjectInjectionWorld, false, false);
+    }
+
+    public static async Task<object> ShieldProbe()
+    {
+        World Server = (World)typeof(RiverNetworkPlayVerification).GetField("_server", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+        return await Measure(Server, World.DefaultGameObjectInjectionWorld, false, true, true);
     }
 
     public static object SerializerProbe()
@@ -261,6 +268,7 @@ public static class CombatReplicationReview
             double ServerHit = -1;
             double ClientHit = -1;
             double FirstPreview = -1;
+            string FirstPreviewStage = null;
             int PreviewSamples = 0;
             int Samples = 0;
             int PositionChanges = 0;
@@ -296,12 +304,13 @@ public static class CombatReplicationReview
                     }
                     PreviousVisualPosition = VisualPosition;
                     bHadVisual = true;
-                    if (Preview.Active != 0)
+                    if (Preview.Active != 0 && (!bDash || Preview.Stage == CombatImpactPreviewStage.Movement))
                     {
                         PreviewSamples++;
                         if (FirstPreview < 0)
                         {
                             FirstPreview = Elapsed;
+                            FirstPreviewStage = Preview.Stage.ToString();
                         }
                     }
                 }
@@ -339,12 +348,15 @@ public static class CombatReplicationReview
             using EntityQuery Acknowledgements = ClientEntities.CreateEntityQuery(typeof(NetworkSnapshotAck), typeof(NetworkStreamInGame));
             float RoundTripMilliseconds = Acknowledgements.GetSingleton<NetworkSnapshotAck>().EstimatedRTT;
             bool bCompleted = ClientHit >= 0 && ServerHit >= 0 && (!bDash || ClientDash >= 0);
+            CombatHealth ServerHealth = ServerEntities.GetComponentData<CombatHealth>(Target);
             if (bShield)
             {
-                bCompleted = ClientDash >= 0 && FirstPreview < 0 && ServerHit < 0 && ClientHit < 0 && ServerEntities.GetComponentData<CombatHealth>(Target).Current == 10000;
+                bCompleted = ClientDash >= 0 && FirstPreview < 0 && ServerHit < 0 && ClientHit < 0 &&
+                    ServerHealth.Current == 10000 && ServerHealth.BlockSequence > 0;
             }
             return new { Completed = bCompleted, Predicted = bPredicted, Dash = bDash, Shield = bShield, RoundTripMilliseconds,
-                FirstPreviewMilliseconds = Math.Round(FirstPreview, 1), PreviewSamples, ClientDashMilliseconds = Math.Round(ClientDash, 1),
+                ServerBlockSequence = ServerHealth.BlockSequence,
+                FirstPreviewMilliseconds = Math.Round(FirstPreview, 1), FirstPreviewStage, PreviewSamples, ClientDashMilliseconds = Math.Round(ClientDash, 1),
                 ServerHitMilliseconds = Math.Round(ServerHit, 1), ClientHitMilliseconds = Math.Round(ClientHit, 1),
                 ConfirmationDelayMilliseconds = Math.Round(ClientHit - ServerHit, 1), Samples, PositionChanges,
                 FrozenAirborneSamples, MaximumClientVelocity, MaximumBackwardVisualStep, Timeline,
